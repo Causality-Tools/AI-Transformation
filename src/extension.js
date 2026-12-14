@@ -3,6 +3,7 @@
 const path = require('path');
 const vscode = require('vscode');
 const model = require('./wikiModel');
+const { wikiPlugin } = require('./markdownIt');
 
 // The built-in Markdown preview as an editor. Its rendering loads markdown-it plugins; the rich Markdown editor's
 // does not, so pages open here.
@@ -212,6 +213,12 @@ function activate(context) {
   );
 
   load();
+
+  return {
+    extendMarkdownIt(md) {
+      return wikiPlugin(md, { rootFor });
+    },
+  };
 }
 
 function deactivate() {}

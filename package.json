@@ -1,7 +1,7 @@
 {
   "name": "wiki-viewer",
   "displayName": "Wiki Viewer",
-  "description": "Read GitHub and Azure DevOps wikis in VS Code: a side bar of pages in the wiki's own order, opened in the Markdown preview.",
+  "description": "Read GitHub and Azure DevOps wikis in VS Code: pages in the wiki's own order, and wiki links and [[_TOC_]] working in the Markdown preview.",
   "version": "0.1.0",
   "publisher": "causality-tools",
   "license": "Apache-2.0",
@@ -91,6 +91,10 @@
         }
       ]
     },
+    "markdown.markdownItPlugins": true,
+    "markdown.previewStyles": [
+      "./media/toc.css"
+    ],
     "configuration": {
       "title": "Wiki Viewer",
       "properties": {

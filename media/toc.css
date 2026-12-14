@@ -1,0 +1,23 @@
+/* The table of contents drawn for [[_TOC_]]. */
+.wiki-toc {
+  display: inline-block;
+  min-width: 14em;
+  margin: 0 0 1em;
+  padding: 0.5em 1.25em 0.5em 0.75em;
+  border: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.35));
+  border-radius: 4px;
+}
+
+.wiki-toc .wiki-toc-title {
+  font-weight: 600;
+  margin-bottom: 0.25em;
+}
+
+.wiki-toc ul {
+  margin: 0;
+  padding-left: 1.25em;
+}
+
+.wiki-toc > ul {
+  padding-left: 1em;
+}

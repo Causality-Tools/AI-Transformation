@@ -1,0 +1,219 @@
+'use strict';
+
+const path = require('path');
+const vscode = require('vscode');
+const model = require('./wikiModel');
+
+// The built-in Markdown preview as an editor. Its rendering loads markdown-it plugins; the rich Markdown editor's
+// does not, so pages open here.
+const PREVIEW = 'vscode.markdown.preview.editor';
+const ALWAYS_EXCLUDED = ['**/.git/**', '**/node_modules/**', '**/target/**'];
+const MARKER = /(^|[\\/])(\.order|_Sidebar\.md)$/;
+
+/** Wikis found in the workspace, [{ kind, dir, label }]. */
+let wikis = [];
+
+/** The wiki that holds a file: the deepest known root, else an Azure DevOps root found on disk. */
+function rootFor(fsPath) {
+  let best;
+  for (const wiki of wikis) {
+    if (model.isInside(fsPath, wiki.dir) && (!best || wiki.dir.length > best.dir.length)) best = wiki;
+  }
+  if (best) return best;
+  const dir = model.adoRootFor(path.dirname(fsPath));
+  return dir ? { kind: 'ado', dir } : undefined;
+}
+
+/** `files.exclude` and `search.exclude`, so a folder kept out of search is kept out of the tree too. */
+function excludeGlob() {
+  const globs = new Set(ALWAYS_EXCLUDED);
+  for (const key of ['files.exclude', 'search.exclude']) {
+    const setting = vscode.workspace.getConfiguration().get(key) || {};
+    for (const [glob, on] of Object.entries(setting)) {
+      // A glob group cannot nest inside the one built here; `when` conditions are left out.
+      if (on === true && !/[{}]/.test(glob)) globs.add(glob);
+    }
+  }
+  return `{${[...globs].join(',')}}`;
+}
+
+async function detect() {
+  const folders = vscode.workspace.workspaceFolders || [];
+  const configured = vscode.workspace.getConfiguration('wikiViewer').get('roots') || [];
+  let roots;
+  if (configured.length) {
+    roots = configured
+      .map((p) => (path.isAbsolute(p) ? p : folders[0] && path.join(folders[0].uri.fsPath, p)))
+      .filter((dir) => dir && model.isDir(dir))
+      .map((dir) => ({ kind: model.kindOf(dir), dir }));
+  } else {
+    const found = await vscode.workspace.findFiles('**/{.order,_Sidebar.md}', excludeGlob());
+    roots = model.findWikiRoots(found.filter((u) => u.scheme === 'file').map((u) => u.fsPath));
+  }
+  return roots.map((r) => {
+    const relative = vscode.workspace.asRelativePath(r.dir, folders.length > 1);
+    return { ...r, label: relative && relative !== r.dir ? relative : path.basename(r.dir) };
+  });
+}
+
+class WikiTree {
+  constructor() {
+    this.changed = new vscode.EventEmitter();
+    this.onDidChangeTreeData = this.changed.event;
+    this.roots = [];
+    this.byFile = new Map();
+  }
+
+  rebuild() {
+    this.byFile.clear();
+    this.roots = wikis.map((wiki) => {
+      const node = {
+        kind: 'wiki',
+        label: wiki.label,
+        wiki,
+        children: model.buildTree(wiki),
+      };
+      this.link(node, undefined, `wiki:${wiki.dir}`);
+      return node;
+    });
+    this.changed.fire();
+  }
+
+  link(node, parent, id) {
+    node.parent = parent;
+    node.id = id;
+    if (node.file && !this.byFile.has(node.file)) this.byFile.set(node.file, node);
+    const used = new Map();
+    for (const child of node.children) {
+      const key = child.file || `${child.kind}:${child.name}`;
+      const n = (used.get(key) || 0) + 1;
+      used.set(key, n);
+      this.link(child, node, `${id}/${key}${n > 1 ? `#${n}` : ''}`);
+    }
+  }
+
+  nodeFor(fsPath) {
+    return this.byFile.get(fsPath);
+  }
+
+  getChildren(node) {
+    return node ? node.children : this.roots;
+  }
+
+  getParent(node) {
+    return node.parent;
+  }
+
+  getTreeItem(node) {
+    const { Collapsed, Expanded, None } = vscode.TreeItemCollapsibleState;
+    const state = node.children.length === 0 ? None : node.kind === 'wiki' && this.roots.length === 1 ? Expanded : Collapsed;
+    const item = new vscode.TreeItem(node.label, state);
+    item.id = node.id;
+    switch (node.kind) {
+      case 'wiki':
+        item.iconPath = new vscode.ThemeIcon('book');
+        item.description = node.wiki.kind === 'github' ? 'GitHub wiki' : 'Azure DevOps wiki';
+        item.tooltip = node.wiki.dir;
+        break;
+      case 'section':
+        item.iconPath = new vscode.ThemeIcon('list-tree');
+        break;
+      case 'folder':
+        item.iconPath = vscode.ThemeIcon.Folder;
+        break;
+      case 'missing':
+        item.iconPath = new vscode.ThemeIcon('warning');
+        item.description = 'no such page';
+        item.tooltip = `The sidebar links to "${node.name}", which has no page.`;
+        break;
+      default:
+        item.resourceUri = vscode.Uri.file(node.file);
+        item.tooltip = vscode.workspace.asRelativePath(node.file);
+        item.contextValue = 'page';
+        item.command = { command: 'wikiViewer.openPage', title: 'Open Page', arguments: [node] };
+    }
+    return item;
+  }
+}
+
+function activeUri() {
+  const tab = vscode.window.tabGroups.activeTabGroup && vscode.window.tabGroups.activeTabGroup.activeTab;
+  const input = tab && tab.input;
+  if (input instanceof vscode.TabInputText || input instanceof vscode.TabInputCustom) return input.uri;
+  if (input instanceof vscode.TabInputTextDiff) return input.modified;
+  return undefined;
+}
+
+function activate(context) {
+  const tree = new WikiTree();
+  const view = vscode.window.createTreeView('wikiViewer.pages', { treeDataProvider: tree, showCollapseAll: true });
+
+  const reveal = (focus = false) => {
+    if (!view.visible && !focus) return;
+    const uri = activeUri();
+    const node = uri && uri.scheme === 'file' ? tree.nodeFor(uri.fsPath) : undefined;
+    if (node) view.reveal(node, { select: true, focus, expand: false }).then(undefined, () => {});
+  };
+
+  const load = async () => {
+    try {
+      wikis = await detect();
+    } catch (err) {
+      console.error('[wiki-viewer] finding wikis failed', err);
+      wikis = [];
+    }
+    tree.rebuild();
+    view.message = wikis.length
+      ? undefined
+      : 'No wiki found: no folder holds a _Sidebar.md or an .order file. Set wikiViewer.roots to name one.';
+    reveal();
+  };
+
+  let timer;
+  const later = (fn) => {
+    clearTimeout(timer);
+    timer = setTimeout(fn, 300);
+  };
+  const onFile = (uri, created) => {
+    if (MARKER.test(uri.fsPath)) {
+      if (created || !rootFor(uri.fsPath) || wikis.length === 0) later(load);
+      else later(() => (tree.rebuild(), reveal()));
+    } else if (wikis.some((w) => model.isInside(uri.fsPath, w.dir))) {
+      later(() => (tree.rebuild(), reveal()));
+    }
+  };
+  const watcher = vscode.workspace.createFileSystemWatcher('**/{.order,*.md}');
+
+  context.subscriptions.push(
+    view,
+    watcher,
+    watcher.onDidCreate((uri) => onFile(uri, true)),
+    watcher.onDidDelete((uri) => onFile(uri, true)),
+    watcher.onDidChange((uri) => MARKER.test(uri.fsPath) && onFile(uri, false)),
+    vscode.commands.registerCommand('wikiViewer.refresh', load),
+    vscode.commands.registerCommand('wikiViewer.revealCurrent', () => reveal(true)),
+    vscode.commands.registerCommand('wikiViewer.openPage', (node) =>
+      vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(node.file), PREVIEW, {
+        preview: true,
+        preserveFocus: true,
+      }),
+    ),
+    vscode.commands.registerCommand('wikiViewer.openSource', (node) => {
+      const target = node && node.file ? vscode.Uri.file(node.file) : activeUri();
+      if (target) vscode.window.showTextDocument(target, { preview: false });
+    }),
+    vscode.window.tabGroups.onDidChangeTabs(() => reveal()),
+    vscode.window.tabGroups.onDidChangeTabGroups(() => reveal()),
+    view.onDidChangeVisibility((e) => e.visible && reveal()),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => later(load)),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (['wikiViewer', 'files.exclude', 'search.exclude'].some((k) => e.affectsConfiguration(k))) later(load);
+    }),
+  );
+
+  load();
+}
+
+function deactivate() {}
+
+module.exports = { activate, deactivate };

@@ -1,0 +1,108 @@
+{
+  "name": "wiki-viewer",
+  "displayName": "Wiki Viewer",
+  "description": "Read GitHub and Azure DevOps wikis in VS Code: a side bar of pages in the wiki's own order, opened in the Markdown preview.",
+  "version": "0.1.0",
+  "publisher": "causality-tools",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Causality-Tools/vsc-wiki-viewer.git"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "wiki",
+    "markdown",
+    "azure devops",
+    "github wiki"
+  ],
+  "main": "./src/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/.order",
+    "workspaceContains:**/_Sidebar.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "contributes": {
+    "views": {
+      "explorer": [
+        {
+          "id": "wikiViewer.pages",
+          "name": "Wiki",
+          "icon": "$(book)"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "wikiViewer.refresh",
+        "title": "Refresh",
+        "category": "Wiki",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "wikiViewer.revealCurrent",
+        "title": "Reveal Current Page",
+        "category": "Wiki",
+        "icon": "$(target)"
+      },
+      {
+        "command": "wikiViewer.openSource",
+        "title": "Open Source",
+        "category": "Wiki",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "wikiViewer.openPage",
+        "title": "Open Page",
+        "category": "Wiki"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "wikiViewer.revealCurrent",
+          "when": "view == wikiViewer.pages",
+          "group": "navigation@1"
+        },
+        {
+          "command": "wikiViewer.refresh",
+          "when": "view == wikiViewer.pages",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "wikiViewer.openSource",
+          "when": "view == wikiViewer.pages && viewItem == page",
+          "group": "inline"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "wikiViewer.openPage",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Wiki Viewer",
+      "properties": {
+        "wikiViewer.roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Wiki folders to show, as absolute paths or relative to the first workspace folder. Leave empty to find every folder holding a `_Sidebar.md` (GitHub) or an `.order` file (Azure DevOps), outside `files.exclude` and `search.exclude`."
+        }
+      }
+    }
+  }
+}

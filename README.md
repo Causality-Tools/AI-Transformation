@@ -1,4 +1,14 @@
-# Wiki Viewer for VS Code
+# AI Transformation
+
+A delivery workbench built as an extension of official VS Code. It brings together a project's living wiki,
+backlog, repositories and pipelines, for developers and project managers alike. This is early work: today the
+extension is the Wiki Viewer described below. The plan, the decisions and the backlog are in the
+[wiki](https://github.com/Causality-Tools/AI-Transformation/wiki).
+
+The repository was called `vsc-wiki-viewer`. The extension keeps its identity, `causality-tools.wiki-viewer`,
+and every `wikiViewer.*` command and setting, so an installed copy updates in place.
+
+## Wiki Viewer
 
 Read a GitHub wiki or an Azure DevOps wiki inside VS Code, the way the site shows it: pages in the wiki's own
 order in the side bar, and links, images and `[[_TOC_]]` working in the Markdown preview.
@@ -20,7 +30,7 @@ resolves GitHub-style links that leave out `.md`. This extension adds only what 
 
 It is plain JavaScript with no dependencies and no build step.
 
-## Install
+### Install
 
 1. Clone this repo.
 2. In VS Code, run **Developer: Install Extension from Location…** from the Command Palette and choose the
@@ -30,7 +40,7 @@ It is plain JavaScript with no dependencies and no build step.
 To try a change without installing it, open the folder in VS Code and press F5. That starts an Extension
 Development Host window with the extension loaded.
 
-## How it finds wikis
+### How it finds wikis
 
 It searches the workspace for `_Sidebar.md` and `.order` files and treats them as follows:
 
@@ -45,7 +55,7 @@ To keep a folder of copies out of the tree, add it to `search.exclude`.
 To name the wikis yourself, set `wikiViewer.roots`. It takes absolute paths, or paths relative to the first
 workspace folder.
 
-## Page order
+### Page order
 
 - **Azure DevOps:**
   - Each line `X` of a folder's `.order` is the page `X.md`, with its sub-pages in folder `X/`.
@@ -57,7 +67,7 @@ workspace folder.
   - Pages the sidebar leaves out are listed under "Other pages".
   - With no sidebar, Home comes first and the rest follow alphabetically.
 
-## Notes
+### Notes
 
 - Pages open in the classic **Markdown Preview**. VS Code's newer rich Markdown editor does not load
   extensions' markdown-it plugins, so links and `[[_TOC_]]` would not work there.

@@ -168,6 +168,8 @@ function activate(context) {
       ? undefined
       : 'No wiki found: no folder holds a _Sidebar.md or an .order file. Set wikiViewer.roots to name one.';
     reveal();
+    // The Refresh command returns what it found, for scripts and tests.
+    return wikis.map(({ kind, dir, label }) => ({ kind, dir, label }));
   };
 
   let timer;

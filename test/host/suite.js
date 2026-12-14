@@ -101,6 +101,22 @@ exports.run = async function run() {
       assert.ok(shown, 'the preview tab did not open');
     });
 
+    await check('the AI Transformation colour themes load', async () => {
+      const workbench = vscode.workspace.getConfiguration('workbench');
+      const { Dark, Light } = vscode.ColorThemeKind;
+      try {
+        for (const [label, kind] of [
+          ['AI Transformation Light', Light],
+          ['AI Transformation Dark', Dark],
+        ]) {
+          await workbench.update('colorTheme', label, vscode.ConfigurationTarget.Global);
+          assert.ok(await until(() => vscode.window.activeColorTheme.kind === kind), `${label} did not apply`);
+        }
+      } finally {
+        await workbench.update('colorTheme', undefined, vscode.ConfigurationTarget.Global);
+      }
+    });
+
     await check('wikiViewer.roots limits the wikis to the ones named', async () => {
       const config = vscode.workspace.getConfiguration('wikiViewer');
       await config.update('roots', ['github-wiki'], vscode.ConfigurationTarget.Workspace);

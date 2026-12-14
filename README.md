@@ -28,7 +28,7 @@ resolves GitHub-style links that leave out `.md`. This extension adds only what 
   - It finds file names that keep a literal `%2D`, as Azure DevOps writes them.
 - **`[[_TOC_]]`.** It becomes the page's table of contents, linked to the preview's own heading anchors.
 
-It is plain JavaScript with no dependencies and no build step.
+The Wiki Viewer is plain JavaScript and runs without a build.
 
 ### Install
 
@@ -75,20 +75,43 @@ workspace folder.
   Azure DevOps wikis, set `markdown.validate.fileLinks.enabled` to `ignore`.
 - Not supported: `[[_TOSP_]]`, `::: mermaid` blocks, and GitHub's `[[Page Name]]` links.
 
+## Design system
+
+`src/design/tokens.mts` names one colour per role (surfaces, text, accent, borders, states, code), for a dark
+and a light theme. The values are a starting palette, not an approved brand. The same tokens produce:
+
+- the colour themes **AI Transformation Dark** and **AI Transformation Light** (`themes/`), which carry the
+  palette into the native workbench and the editor;
+- `--at-*` CSS custom properties for the Studio's webviews. In VS Code's high-contrast themes these defer to the
+  theme's own colours.
+
+A unit test measures every foreground and background pairing the product draws against WCAG 2.2 AA: 4.5:1 for
+text, 3:1 for control borders and focus.
+
 ## Develop
 
+Node 22.18 or later. Install the locked development tools (install scripts are off, see `.npmrc`):
+
 ```sh
-npm test            # node --test: the tree, sidebar, titles, link rewriting and table of contents
-npm run test:host   # the same extension in a real VS Code window, on made-up wikis
+npm ci
+npm run build       # themes/ from the tokens, and dist/ for the Studio
+npm run check       # type-check the TypeScript
+npm test            # node --test: wiki model, link rewriting, table of contents, design tokens
+npm run test:host   # the extension in a real VS Code window, on made-up wikis
 ```
 
-Both build small made-up wikis in a temporary folder. `npm run test:host` starts the installed VS Code as an
+The Wiki Viewer's own files are JavaScript. New code is TypeScript in `.mts` files, which Node runs directly, so
+`npm test` needs no build. `dist/` is built output and is not committed; `themes/` is committed, and a test
+fails when it no longer matches the tokens.
+
+The tests build small made-up wikis in a temporary folder. `npm run test:host` starts the installed VS Code as an
 Extension Development Host, with its own empty profile, and closes it when the checks finish. It checks:
 
 - activation and the commands;
 - that both kinds of wiki are found, and that `wikiViewer.roots` is honoured;
 - the preview's real HTML for root-relative links, `%2D` names, attachments and `[[_TOC_]]` anchors;
-- that a page opens in the Markdown preview.
+- that a page opens in the Markdown preview;
+- that both colour themes load.
 
 Set `VSCODE_BIN` when VS Code is not installed in the usual place.
 

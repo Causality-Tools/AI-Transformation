@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { colorTheme } from '../src/design/colorTheme.mts';
+import { audit, contrast } from '../src/design/contrast.mts';
+import { tokensCss } from '../src/design/css.mts';
+import { TOKENS, TOKEN_NAMES, cssVar, type ThemeKind } from '../src/design/tokens.mts';
+
+const KINDS: ThemeKind[] = ['dark', 'light'];
+const HEX = /^#[0-9A-F]{6}$/;
+
+test('tokens: every name has a #RRGGBB value in both themes', () => {
+  for (const kind of KINDS) {
+    assert.deepEqual(Object.keys(TOKENS[kind]).sort(), [...TOKEN_NAMES].sort());
+    for (const name of TOKEN_NAMES) assert.match(TOKENS[kind][name], HEX, `${kind} ${name}`);
+  }
+});
+
+test('contrast: the WCAG formula gives 21 for black on white and 1 for a colour on itself', () => {
+  assert.equal(contrast('#000000', '#FFFFFF'), 21);
+  assert.equal(contrast('#FFFFFF', '#000000'), 21);
+  assert.equal(contrast('#39DFBF', '#39DFBF'), 1);
+  assert.throws(() => contrast('red', '#000000'));
+});
+
+test('contrast: every pairing the product draws reaches WCAG 2.2 AA in both themes', () => {
+  const measured = audit();
+  assert.ok(measured.length >= 50, 'too few pairings measured');
+  const failing = measured.filter((m) => !m.ok).map((m) => `${m.theme} ${m.fg} on ${m.bg}: ${m.ratio.toFixed(2)} < ${m.min}`);
+  assert.deepEqual(failing, []);
+});
+
+test('css: each theme kind defines every token, and names become --at- properties', () => {
+  assert.equal(cssVar('surface.base'), '--at-surface-base');
+  assert.equal(cssVar('brand.onAccent'), '--at-brand-on-accent');
+  const css = tokensCss();
+  for (const selector of ['body.vscode-dark {', 'body.vscode-light {', 'body.vscode-high-contrast, body.vscode-high-contrast-light {']) {
+    const start = css.indexOf(selector);
+    assert.ok(start >= 0, selector);
+    const body = css.slice(start, css.indexOf('}', start));
+    for (const name of TOKEN_NAMES) assert.ok(body.includes(`${cssVar(name)}:`), `${selector} ${name}`);
+  }
+  assert.ok(css.includes(`--at-surface-base: ${TOKENS.dark['surface.base']};`));
+});
+
+test('colour themes: built from the tokens, and the committed files are up to date', () => {
+  for (const kind of KINDS) {
+    const theme = colorTheme(kind);
+    assert.equal(theme.type, kind);
+    for (const [key, value] of Object.entries(theme.colors)) assert.match(value, HEX, `${kind} ${key}`);
+    assert.equal(theme.colors['editor.background'], TOKENS[kind]['surface.base']);
+    assert.equal(theme.colors['focusBorder'], TOKENS[kind]['brand.accent']);
+    const file = new URL(`../themes/ai-transformation-${kind}.json`, import.meta.url);
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), theme, `run npm run build to refresh themes/ (${kind})`);
+  }
+});

@@ -27,8 +27,11 @@
     "workspaceContains:**/_Sidebar.md"
   ],
   "scripts": {
-    "test": "node --test test/*.test.js",
-    "test:host": "node test/host/run.js"
+    "build": "node scripts/build.mjs",
+    "check": "tsc -p .",
+    "test": "node --test test/*.test.js test/*.test.mts",
+    "test:host": "node test/host/run.js",
+    "vscode:prepublish": "npm run build"
   },
   "contributes": {
     "views": {
@@ -96,6 +99,18 @@
     "markdown.previewStyles": [
       "./media/toc.css"
     ],
+    "themes": [
+      {
+        "label": "AI Transformation Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/ai-transformation-dark.json"
+      },
+      {
+        "label": "AI Transformation Light",
+        "uiTheme": "vs",
+        "path": "./themes/ai-transformation-light.json"
+      }
+    ],
     "configuration": {
       "title": "Wiki Viewer",
       "properties": {
@@ -109,5 +124,11 @@
         }
       }
     }
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "@types/vscode": "1.90.0",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
   }
 }

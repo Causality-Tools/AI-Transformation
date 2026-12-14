@@ -12,6 +12,8 @@ export const OVERVIEW_VIEW_TYPE = 'aiTransformation.overview';
 export interface WikiApi {
   /** The wikis found, or undefined before the first search finishes. */
   list(): WikiInfo[] | undefined;
+  /** When the wikis were last read, or undefined before the first read. */
+  observedAt(): Date | undefined;
   onDidChange: vscode.Event<unknown>;
   openPage(file: string): Thenable<unknown>;
 }
@@ -81,7 +83,7 @@ export class OverviewPanel {
       payload: overviewState({
         wikis: this.wiki.list(),
         workspace: vscode.workspace.name ?? folders?.[0]?.name,
-        observedAt: new Date(),
+        observedAt: this.wiki.observedAt(),
       }),
     };
     void this.panel.webview.postMessage(message);

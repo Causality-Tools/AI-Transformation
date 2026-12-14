@@ -67,6 +67,8 @@ class WikiTree {
 
   rebuild() {
     this.byFile.clear();
+    // When the pages were last read from disk, for anything that reports them.
+    this.builtAt = new Date();
     this.roots = wikis.map((wiki) => {
       const node = {
         kind: 'wiki',
@@ -166,14 +168,22 @@ function loadStudio(context, wiki) {
     require('../dist/studio.js').activate(context, wiki);
   } catch (err) {
     console.error('[wiki-viewer] the Studio views did not load; the wiki still works', err);
+    const notice = 'The Studio views could not load. The Wiki views still work. Details are in the extension log.';
     try {
       const nav = vscode.window.createTreeView('aiTransformation.nav', {
         treeDataProvider: { getChildren: () => [], getTreeItem: (x) => x },
       });
-      nav.message = 'The Studio views could not load. The Wiki views still work. Details are in the extension log.';
+      nav.message = notice;
       context.subscriptions.push(nav);
     } catch {
       // The Studio got as far as registering its own view.
+    }
+    try {
+      context.subscriptions.push(
+        vscode.commands.registerCommand('aiTransformation.openOverview', () => vscode.window.showWarningMessage(notice)),
+      );
+    } catch {
+      // The Studio got as far as registering its own command.
     }
   }
 }
@@ -263,6 +273,7 @@ function activate(context) {
   loadStudio(context, {
     list: () =>
       loaded ? tree.roots.map((n) => ({ kind: n.wiki.kind, dir: n.wiki.dir, label: n.wiki.label, ...pagesOf(n) })) : undefined,
+    observedAt: () => (loaded ? tree.builtAt : undefined),
     onDidChange: tree.onDidChangeTreeData,
     openPage: (file) => vscode.commands.executeCommand('wikiViewer.openPage', { file }),
   });

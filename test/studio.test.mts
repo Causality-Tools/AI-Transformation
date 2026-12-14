@@ -40,10 +40,17 @@ test('overview: wikis get opaque ids, and no folder path reaches the webview', (
   assert.ok(state.sections.every((s) => s.availability === 'unavailable'));
 });
 
-test('overview: wikis not read yet are null, and a missing workspace name is said plainly', () => {
+test('overview: wikis not read yet are null with no time, and a missing workspace name is said plainly', () => {
   const state = overviewState({ wikis: undefined, workspace: undefined, observedAt: AT });
   assert.equal(state.wikis, null);
+  assert.equal(state.observedAt, null);
   assert.equal(state.workspace, 'No folder open');
+});
+
+test('overview: the time shown is when the wikis were read, passed in, not when the state is built', () => {
+  const readEarlier = new Date('2026-12-14T09:15:00Z');
+  assert.equal(overviewState({ wikis: WIKIS, workspace: 'demo', observedAt: readEarlier }).observedAt, '2026-12-14T09:15:00.000Z');
+  assert.equal(overviewState({ wikis: WIKIS, workspace: 'demo', observedAt: undefined }).observedAt, null);
 });
 
 test('protocol: the extension accepts exactly the three webview messages', () => {
@@ -90,7 +97,7 @@ test('protocol: the webview accepts a state the extension built, and nothing tha
   const payload = overviewState({ wikis: WIKIS, workspace: 'demo', observedAt: AT });
   const message = { v, requestId: 'state-1', type: 'overview.state', payload };
   assert.deepEqual(parseToWebview(message), message);
-  assert.ok(parseToWebview({ ...message, payload: { ...payload, wikis: null } }));
+  assert.ok(parseToWebview({ ...message, payload: { ...payload, wikis: null, observedAt: null } }));
 
   const wiki = payload.wikis![0]!;
   const bad: unknown[] = [

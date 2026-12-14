@@ -95,8 +95,7 @@ function state(x: unknown): x is OverviewState {
   return (
     isObj(x) &&
     hasOnly(x, ['observedAt', 'workspace', 'wikis', 'sections']) &&
-    typeof x.observedAt === 'string' &&
-    !Number.isNaN(Date.parse(x.observedAt)) &&
+    (x.observedAt === null || (typeof x.observedAt === 'string' && !Number.isNaN(Date.parse(x.observedAt)))) &&
     isText(x.workspace, 500) &&
     (x.wikis === null || (Array.isArray(x.wikis) && x.wikis.length <= 100 && x.wikis.every(wiki))) &&
     Array.isArray(x.sections) &&

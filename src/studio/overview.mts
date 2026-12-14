@@ -31,8 +31,8 @@ export interface SectionCard {
 }
 
 export interface OverviewState {
-  /** When the extension last read the wikis, as ISO UTC. */
-  observedAt: string;
+  /** When the extension last read the wikis, as ISO UTC; null while they are still being read. */
+  observedAt: string | null;
   workspace: string;
   /** Null while the wikis are still being read. */
   wikis: WikiSummary[] | null;
@@ -47,10 +47,11 @@ export function wikiId(index: number): string {
 export function overviewState(input: {
   wikis: readonly WikiInfo[] | undefined;
   workspace: string | undefined;
-  observedAt: Date;
+  /** When the wikis were read: not when this state is built, which may be much later. */
+  observedAt: Date | undefined;
 }): OverviewState {
   return {
-    observedAt: input.observedAt.toISOString(),
+    observedAt: input.wikis && input.observedAt ? input.observedAt.toISOString() : null,
     workspace: input.workspace || 'No folder open',
     wikis: input.wikis
       ? input.wikis.map((w, i) => ({ id: wikiId(i), label: w.label, kind: w.kind, pages: w.pages, hasHome: !!w.home }))

@@ -68,7 +68,13 @@ function WikiCard({ state, send }: { state: OverviewState; send: (m: ToExtension
         </>
       )}
       <footer className="card-foot">
-        Source: files in this workspace · observed <Time iso={state.observedAt} />
+        Source: files in this workspace
+        {state.observedAt && (
+          <>
+            {' '}
+            · read at <Time iso={state.observedAt} />
+          </>
+        )}
       </footer>
     </section>
   );
@@ -118,7 +124,15 @@ export function App({ post }: { post: Post }) {
         <p className="context" aria-live="polite">
           {state ? (
             <>
-              {state.workspace} · observed <Time iso={state.observedAt} />
+              {state.workspace}
+              {state.observedAt ? (
+                <>
+                  {' '}
+                  · wikis read at <Time iso={state.observedAt} />
+                </>
+              ) : (
+                ' · reading the wikis…'
+              )}
             </>
           ) : (
             'Loading…'

@@ -7,7 +7,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Causality-Tools/vsc-wiki-viewer.git"
+    "url": "https://github.com/Causality-Tools/AI-Transformation.git"
   },
   "engines": {
     "vscode": "^1.90.0"

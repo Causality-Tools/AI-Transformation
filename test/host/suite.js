@@ -101,6 +101,23 @@ exports.run = async function run() {
       assert.ok(shown, 'the preview tab did not open');
     });
 
+    await check('the Studio views and the Open Overview command are registered', async () => {
+      const known = new Set(await vscode.commands.getCommands(true));
+      assert.ok(known.has('aiTransformation.openOverview'), 'aiTransformation.openOverview is missing');
+      await vscode.commands.executeCommand('aiTransformation.nav.focus');
+      await vscode.commands.executeCommand('aiTransformation.wiki.focus');
+    });
+
+    await check('Open Overview shows the dashboard panel', async () => {
+      await vscode.commands.executeCommand('aiTransformation.openOverview');
+      const shown = await until(() => {
+        const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+        const input = tab && tab.input;
+        return input instanceof vscode.TabInputWebview && input.viewType.endsWith('aiTransformation.overview');
+      });
+      assert.ok(shown, 'the Overview tab did not open');
+    });
+
     await check('the AI Transformation colour themes load', async () => {
       const workbench = vscode.workspace.getConfiguration('workbench');
       const { Dark, Light } = vscode.ColorThemeKind;

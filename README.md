@@ -1,12 +1,40 @@
 # AI Transformation
 
 A delivery workbench built as an extension of official VS Code. It brings together a project's living wiki,
-backlog, repositories and pipelines, for developers and project managers alike. This is early work: today the
-extension is the Wiki Viewer described below. The plan, the decisions and the backlog are in the
-[wiki](https://github.com/Causality-Tools/AI-Transformation/wiki).
+backlog, repositories and pipelines, for developers and project managers alike. This is early work. Today the
+extension is the Wiki Viewer described below, with the first Studio views beside it. The plan, the decisions and
+the backlog are in the [wiki](https://github.com/Causality-Tools/AI-Transformation/wiki).
 
 The repository was called `vsc-wiki-viewer`. The extension keeps its identity, `causality-tools.wiki-viewer`,
 and every `wikiViewer.*` command and setting, so an installed copy updates in place.
+
+## Install
+
+1. Clone this repo, then build it: `npm ci && npm run build`.
+2. In VS Code, run **Developer: Install Extension from Location…** from the Command Palette and choose the
+   clone's folder.
+3. Run **Developer: Reload Window**.
+
+To try a change without installing it, open the folder in VS Code and press F5. That starts an Extension
+Development Host window with the extension loaded.
+
+Without the build, the Wiki Viewer still works and the Studio side bar says that it could not load.
+
+## Studio
+
+The **AI Transformation** icon in the activity bar opens the Studio side bar, which has two views:
+
+- **Studio** lists the sections. Overview and Living Wiki work today. Backlog, Repositories, Pipelines, Quality &
+  Evidence and Project Graph are listed as "Not available yet" until they have a data source.
+- **Living Wiki** shows the same page tree as the Explorer's Wiki view.
+
+**AI Transformation: Open Overview** opens a dashboard in the editor area. It shows only what it has read: the
+wikis in this workspace, their page counts and when they were read, with a button to open each one. A section
+with no data source says so; nothing on it is made up.
+
+The dashboard is a webview built with React. It loads only its own bundled files, under a strict content security
+policy, and exchanges a short, fixed set of messages with the extension (`src/studio/protocol.mts`). Each side
+checks every message and drops anything else, and no message can run a command, read a file or open an address.
 
 ## Wiki Viewer
 
@@ -29,16 +57,6 @@ resolves GitHub-style links that leave out `.md`. This extension adds only what 
 - **`[[_TOC_]]`.** It becomes the page's table of contents, linked to the preview's own heading anchors.
 
 The Wiki Viewer is plain JavaScript and runs without a build.
-
-### Install
-
-1. Clone this repo.
-2. In VS Code, run **Developer: Install Extension from Location…** from the Command Palette and choose the
-   clone's folder.
-3. Run **Developer: Reload Window**.
-
-To try a change without installing it, open the folder in VS Code and press F5. That starts an Extension
-Development Host window with the extension loaded.
 
 ### How it finds wikis
 
@@ -94,14 +112,14 @@ Node 22.18 or later. Install the locked development tools (install scripts are o
 
 ```sh
 npm ci
-npm run build       # themes/ from the tokens, and dist/ for the Studio
+npm run build       # themes/ from the tokens; dist/ with the Studio and its webview
 npm run check       # type-check the TypeScript
 npm test            # node --test: wiki model, link rewriting, table of contents, design tokens
-npm run test:host   # the extension in a real VS Code window, on made-up wikis
+npm run test:host   # builds, then runs the extension in a real VS Code window, on made-up wikis
 ```
 
-The Wiki Viewer's own files are JavaScript. New code is TypeScript in `.mts` files, which Node runs directly, so
-`npm test` needs no build. `dist/` is built output and is not committed; `themes/` is committed, and a test
+The Wiki Viewer's own files are JavaScript. New code is TypeScript: `.mts` files, which Node runs directly, so
+`npm test` needs no build, and `.tsx` for the webviews, which esbuild bundles. `dist/` is built output and is not committed; `themes/` is committed, and a test
 fails when it no longer matches the tokens.
 
 The tests build small made-up wikis in a temporary folder. `npm run test:host` starts the installed VS Code as an
@@ -111,6 +129,7 @@ Extension Development Host, with its own empty profile, and closes it when the c
 - that both kinds of wiki are found, and that `wikiViewer.roots` is honoured;
 - the preview's real HTML for root-relative links, `%2D` names, attachments and `[[_TOC_]]` anchors;
 - that a page opens in the Markdown preview;
+- the Studio's views and command, and that Open Overview opens the dashboard;
 - that both colour themes load.
 
 Set `VSCODE_BIN` when VS Code is not installed in the usual place.
@@ -120,6 +139,8 @@ A script cannot click, so after a change also check by hand:
 1. Click the links in a page of each kind of wiki, and each `[[_TOC_]]` entry.
 2. Switch tabs and follow a link: the tree should highlight the page each time.
 3. Edit an `.order` file or `_Sidebar.md`: the tree should refresh.
+4. In the Overview, press **Open** on a wiki and **Show all pages**; switch between a dark, a light and a
+   high-contrast theme.
 
 ## Licence
 

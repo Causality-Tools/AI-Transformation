@@ -1,0 +1,70 @@
+// The Studio's sections, in the order the navigation shows them. A section that is not built yet stays visible,
+// labelled unavailable, so nobody mistakes it for live data.
+
+export type Availability = 'live' | 'unavailable';
+
+export interface Section {
+  id: string;
+  label: string;
+  /** A codicon name. */
+  icon: string;
+  availability: Availability;
+  /** What the section shows, or will show. */
+  detail: string;
+  /** The command a click runs, for a live section. */
+  command?: string;
+}
+
+export const SECTIONS: readonly Section[] = [
+  {
+    id: 'overview',
+    label: 'Overview',
+    icon: 'dashboard',
+    availability: 'live',
+    detail: 'The project at a glance.',
+    command: 'aiTransformation.openOverview',
+  },
+  {
+    id: 'wiki',
+    label: 'Living Wiki',
+    icon: 'book',
+    availability: 'live',
+    detail: 'Pages in the wiki’s own order, read in the Markdown preview.',
+    command: 'aiTransformation.wiki.focus',
+  },
+  {
+    id: 'backlog',
+    label: 'Backlog',
+    icon: 'checklist',
+    availability: 'unavailable',
+    detail: 'Work items for the current iteration, read-only at first.',
+  },
+  {
+    id: 'repositories',
+    label: 'Repositories',
+    icon: 'repo',
+    availability: 'unavailable',
+    detail: 'Each repository’s branch, local changes and pull requests.',
+  },
+  {
+    id: 'pipelines',
+    label: 'Pipelines',
+    icon: 'rocket',
+    availability: 'unavailable',
+    detail: 'Recent runs, their stages and results.',
+  },
+  {
+    id: 'quality',
+    label: 'Quality & Evidence',
+    icon: 'verified',
+    availability: 'unavailable',
+    detail: 'Test results and release evidence, each linked to its source.',
+  },
+  {
+    id: 'graph',
+    label: 'Project Graph',
+    icon: 'type-hierarchy',
+    availability: 'unavailable',
+    detail: 'How requirements, decisions, code and builds link up.',
+  },
+];

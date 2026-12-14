@@ -1,0 +1,256 @@
+/* The Overview. Colours come only from the --at-* tokens (tokens.css), so the dark, light and high-contrast
+   themes all apply. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--at-surface-base);
+  color: var(--at-text-primary);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size, 13px);
+  line-height: 1.5;
+}
+
+.page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 32px 32px 48px;
+}
+
+.masthead {
+  border-bottom: 1px solid var(--at-border-subtle);
+  padding-bottom: 20px;
+  margin-bottom: 20px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: var(--at-brand-accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.mark {
+  width: 18px;
+  height: 18px;
+  background: var(--at-brand-accent);
+  mask: url(studio.svg) center / contain no-repeat;
+  -webkit-mask: url(studio.svg) center / contain no-repeat;
+}
+
+h1 {
+  margin: 0;
+  font-size: 2.2rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.context {
+  margin: 8px 0 0;
+  color: var(--at-text-secondary);
+}
+
+.notice {
+  margin: 0 0 24px;
+  padding: 12px 16px;
+  border-left: 3px solid var(--at-status-warning);
+  background: var(--at-surface-panel);
+  color: var(--at-text-secondary);
+  border-radius: 0 6px 6px 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  background: var(--at-surface-panel);
+  border: 1px solid var(--at-border-subtle);
+  border-radius: 10px;
+}
+
+.card-wide {
+  grid-column: span 2;
+}
+
+@media (max-width: 620px) {
+  .card-wide {
+    grid-column: auto;
+  }
+}
+
+.card-planned {
+  background: transparent;
+  border-style: dashed;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.pill {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pill-live {
+  color: var(--at-brand-accent);
+}
+
+.pill-planned {
+  color: var(--at-text-secondary);
+  border-style: dashed;
+}
+
+.muted {
+  margin: 0;
+  color: var(--at-text-secondary);
+}
+
+.metric {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+}
+
+.metric-value {
+  font-size: 2.6rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-label {
+  color: var(--at-text-secondary);
+}
+
+.wiki-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--at-border-subtle);
+}
+
+.wiki-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--at-border-subtle);
+}
+
+.wiki-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wiki-label {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.wiki-kind,
+.wiki-pages {
+  color: var(--at-text-secondary);
+  font-size: 0.9em;
+}
+
+.wiki-pages {
+  font-variant-numeric: tabular-nums;
+}
+
+.button {
+  justify-self: start;
+  padding: 5px 14px;
+  border: 1px solid var(--at-brand-accent);
+  border-radius: 6px;
+  background: var(--at-brand-accent);
+  color: var(--at-brand-on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.button-quiet {
+  align-self: flex-start;
+  background: transparent;
+  border-color: var(--at-border-control);
+  color: var(--at-text-primary);
+}
+
+.button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.button-quiet:hover {
+  background: var(--at-surface-hover);
+  filter: none;
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--at-brand-accent);
+  outline-offset: 2px;
+}
+
+.card-foot {
+  margin-top: auto;
+  padding-top: 8px;
+  color: var(--at-text-secondary);
+  font-size: 0.85em;
+}
+
+code {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.95em;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

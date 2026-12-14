@@ -145,15 +145,56 @@ function activeUri() {
   return undefined;
 }
 
+/** Pages in a tree node, and the first page in the wiki's own order. */
+function pagesOf(node) {
+  let pages = 0;
+  let home;
+  const walk = (n) => {
+    if (n.file) {
+      pages += 1;
+      home = home || n.file;
+    }
+    n.children.forEach(walk);
+  };
+  walk(node);
+  return { pages, home };
+}
+
+/** The Studio (dist/studio.js, built from src/studio). Loaded in a guard: without it the wiki still works. */
+function loadStudio(context, wiki) {
+  try {
+    require('../dist/studio.js').activate(context, wiki);
+  } catch (err) {
+    console.error('[wiki-viewer] the Studio views did not load; the wiki still works', err);
+    try {
+      const nav = vscode.window.createTreeView('aiTransformation.nav', {
+        treeDataProvider: { getChildren: () => [], getTreeItem: (x) => x },
+      });
+      nav.message = 'The Studio views could not load. The Wiki views still work. Details are in the extension log.';
+      context.subscriptions.push(nav);
+    } catch {
+      // The Studio got as far as registering its own view.
+    }
+  }
+}
+
 function activate(context) {
   const tree = new WikiTree();
-  const view = vscode.window.createTreeView('wikiViewer.pages', { treeDataProvider: tree, showCollapseAll: true });
+  // The same pages in two places: the Explorer, and the Studio's own side bar.
+  const explorer = vscode.window.createTreeView('wikiViewer.pages', { treeDataProvider: tree, showCollapseAll: true });
+  const studio = vscode.window.createTreeView('aiTransformation.wiki', { treeDataProvider: tree, showCollapseAll: true });
+  const views = [explorer, studio];
+  let loaded = false;
 
+  // Highlights the current page in each view that is showing. Revealing in a hidden view would open it, so a
+  // hidden view is left alone unless asked to focus, and then only the Explorer's opens.
   const reveal = (focus = false) => {
-    if (!view.visible && !focus) return;
     const uri = activeUri();
     const node = uri && uri.scheme === 'file' ? tree.nodeFor(uri.fsPath) : undefined;
-    if (node) view.reveal(node, { select: true, focus, expand: false }).then(undefined, () => {});
+    if (!node) return;
+    const showing = views.filter((v) => v.visible);
+    const targets = showing.length ? showing : focus ? [explorer] : [];
+    targets.forEach((v, i) => v.reveal(node, { select: true, focus: focus && i === 0, expand: false }).then(undefined, () => {}));
   };
 
   const load = async () => {
@@ -163,10 +204,12 @@ function activate(context) {
       console.error('[wiki-viewer] finding wikis failed', err);
       wikis = [];
     }
+    loaded = true;
     tree.rebuild();
-    view.message = wikis.length
+    const message = wikis.length
       ? undefined
       : 'No wiki found: no folder holds a _Sidebar.md or an .order file. Set wikiViewer.roots to name one.';
+    for (const v of views) v.message = message;
     reveal();
     // The Refresh command returns what it found, for scripts and tests.
     return wikis.map(({ kind, dir, label }) => ({ kind, dir, label }));
@@ -188,7 +231,8 @@ function activate(context) {
   const watcher = vscode.workspace.createFileSystemWatcher('**/{.order,*.md}');
 
   context.subscriptions.push(
-    view,
+    explorer,
+    studio,
     watcher,
     watcher.onDidCreate((uri) => onFile(uri, true)),
     watcher.onDidDelete((uri) => onFile(uri, true)),
@@ -207,7 +251,7 @@ function activate(context) {
     }),
     vscode.window.tabGroups.onDidChangeTabs(() => reveal()),
     vscode.window.tabGroups.onDidChangeTabGroups(() => reveal()),
-    view.onDidChangeVisibility((e) => e.visible && reveal()),
+    ...views.map((v) => v.onDidChangeVisibility((e) => e.visible && reveal())),
     vscode.workspace.onDidChangeWorkspaceFolders(() => later(load)),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (['wikiViewer', 'files.exclude', 'search.exclude'].some((k) => e.affectsConfiguration(k))) later(load);
@@ -215,6 +259,13 @@ function activate(context) {
   );
 
   load();
+
+  loadStudio(context, {
+    list: () =>
+      loaded ? tree.roots.map((n) => ({ kind: n.wiki.kind, dir: n.wiki.dir, label: n.wiki.label, ...pagesOf(n) })) : undefined,
+    onDidChange: tree.onDidChangeTreeData,
+    openPage: (file) => vscode.commands.executeCommand('wikiViewer.openPage', { file }),
+  });
 
   return {
     extendMarkdownIt(md) {

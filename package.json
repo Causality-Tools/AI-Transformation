@@ -28,17 +28,37 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
-    "check": "tsc -p .",
+    "check": "tsc -p . && tsc -p webview",
     "test": "node --test test/*.test.js test/*.test.mts",
-    "test:host": "node test/host/run.js",
+    "test:host": "npm run build && node test/host/run.js",
     "vscode:prepublish": "npm run build"
   },
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "aiTransformation",
+          "title": "AI Transformation",
+          "icon": "media/studio.svg"
+        }
+      ]
+    },
     "views": {
       "explorer": [
         {
           "id": "wikiViewer.pages",
           "name": "Wiki",
+          "icon": "$(book)"
+        }
+      ],
+      "aiTransformation": [
+        {
+          "id": "aiTransformation.nav",
+          "name": "Studio"
+        },
+        {
+          "id": "aiTransformation.wiki",
+          "name": "Living Wiki",
           "icon": "$(book)"
         }
       ]
@@ -66,25 +86,36 @@
         "command": "wikiViewer.openPage",
         "title": "Open Page",
         "category": "Wiki"
+      },
+      {
+        "command": "aiTransformation.openOverview",
+        "title": "Open Overview",
+        "category": "AI Transformation",
+        "icon": "$(dashboard)"
       }
     ],
     "menus": {
       "view/title": [
         {
+          "command": "aiTransformation.openOverview",
+          "when": "view == aiTransformation.nav",
+          "group": "navigation@1"
+        },
+        {
           "command": "wikiViewer.revealCurrent",
-          "when": "view == wikiViewer.pages",
+          "when": "view == wikiViewer.pages || view == aiTransformation.wiki",
           "group": "navigation@1"
         },
         {
           "command": "wikiViewer.refresh",
-          "when": "view == wikiViewer.pages",
+          "when": "view == wikiViewer.pages || view == aiTransformation.wiki",
           "group": "navigation@2"
         }
       ],
       "view/item/context": [
         {
           "command": "wikiViewer.openSource",
-          "when": "view == wikiViewer.pages && viewItem == page",
+          "when": "(view == wikiViewer.pages || view == aiTransformation.wiki) && viewItem == page",
           "group": "inline"
         }
       ],
@@ -127,8 +158,12 @@
   },
   "devDependencies": {
     "@types/node": "20.19.43",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "@types/vscode": "1.90.0",
     "esbuild": "0.28.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "typescript": "7.0.2"
   }
 }

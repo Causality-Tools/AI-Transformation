@@ -103,7 +103,7 @@ and a light theme. The values are a starting palette, not an approved brand. The
 - `--at-*` CSS custom properties for the Studio's webviews. In VS Code's high-contrast themes these defer to the
   theme's own colours.
 
-A unit test measures every foreground and background pairing the product draws against WCAG 2.2 AA: 4.5:1 for
+A unit test measures each foreground and background pairing the tokens are used for against WCAG 2.2 AA: 4.5:1 for
 text, 3:1 for control borders and focus.
 
 ## Develop

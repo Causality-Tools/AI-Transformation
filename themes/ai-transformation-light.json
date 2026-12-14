@@ -48,7 +48,7 @@
     "editor.lineHighlightBackground": "#FFFFFF",
     "editor.selectionBackground": "#D3EEE7",
     "editorCursor.foreground": "#006B59",
-    "editorLineNumber.foreground": "#5B6B7B",
+    "editorLineNumber.foreground": "#57677A",
     "editorLineNumber.activeForeground": "#162331",
     "editorWarning.foreground": "#805000",
     "editorError.foreground": "#B3261E",
@@ -100,7 +100,7 @@
         "punctuation.definition.comment"
       ],
       "settings": {
-        "foreground": "#5B6B7B",
+        "foreground": "#57677A",
         "fontStyle": "italic"
       }
     },

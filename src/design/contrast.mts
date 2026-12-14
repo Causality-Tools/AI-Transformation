@@ -36,9 +36,10 @@ export const PAIRS: readonly { fg: TokenName; bg: TokenName; min: number }[] = [
   ...(['border.control', 'brand.accent'] as const).flatMap((fg) =>
     (['surface.base', 'surface.panel'] as const).map((bg) => ({ fg, bg, min: NON_TEXT })),
   ),
+  // Code is drawn on the editor, its current-line highlight (panel) and the selection.
   ...(
     ['syntax.comment', 'syntax.keyword', 'syntax.string', 'syntax.number', 'syntax.type', 'syntax.function'] as const
-  ).map((fg) => ({ fg, bg: 'surface.base' as const, min: TEXT })),
+  ).flatMap((fg) => (['surface.base', 'surface.panel', 'surface.selected'] as const).map((bg) => ({ fg, bg, min: TEXT }))),
 ];
 
 export interface Measured {

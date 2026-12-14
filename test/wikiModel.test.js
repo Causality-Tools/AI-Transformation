@@ -115,3 +115,10 @@ test('GitHub tree with no sidebar: Home first, then alphabetical', () => {
   assert.deepEqual(labels(model.buildGithubTree(root)), ['Home', 'Alpha Beta', 'Zeta']);
   assert.equal(model.kindOf(root), 'github');
 });
+
+test('kind: a sidebar means GitHub, an .order means Azure DevOps even beside a Home page', () => {
+  assert.equal(model.kindOf(makeTree(GITHUB)), 'github');
+  assert.equal(model.kindOf(makeTree(ADO)), 'ado');
+  assert.equal(model.kindOf(makeTree({ 'Home.md': '' })), 'github');
+  assert.equal(model.kindOf(makeTree({ 'Page.md': '' })), 'ado');
+});

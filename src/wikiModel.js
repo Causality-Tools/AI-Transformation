@@ -48,9 +48,11 @@ function githubTitle(name) {
   return name.replace(/-/g, ' ');
 }
 
-/** 'github' when the folder has a sidebar or a Home page, otherwise 'ado'. */
+/** 'github' for a folder with a sidebar, 'ado' for one with an `.order`, else 'github' only if it has a Home page. */
 function kindOf(dir) {
-  return isFile(path.join(dir, '_Sidebar.md')) || isFile(path.join(dir, 'Home.md')) ? 'github' : 'ado';
+  if (isFile(path.join(dir, '_Sidebar.md'))) return 'github';
+  if (isFile(path.join(dir, '.order'))) return 'ado';
+  return isFile(path.join(dir, 'Home.md')) ? 'github' : 'ado';
 }
 
 /**

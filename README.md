@@ -68,19 +68,25 @@ workspace folder.
 ## Develop
 
 ```sh
-npm test        # node --test: the tree, sidebar, titles, link rewriting and table of contents
+npm test            # node --test: the tree, sidebar, titles, link rewriting and table of contents
+npm run test:host   # the same extension in a real VS Code window, on made-up wikis
 ```
 
-The tests build small made-up wikis in a temporary folder. The markdown-it plugin is tested on hand-built
-tokens, so check a change in the real preview too:
+Both build small made-up wikis in a temporary folder. `npm run test:host` starts the installed VS Code as an
+Extension Development Host, with its own empty profile, and closes it when the checks finish. It checks:
 
-1. Open a GitHub wiki page and an Azure DevOps page. In each, click:
-   - a plain page link and a `.md` link;
-   - a root-relative `/Page` link and a page whose name holds `%2D`;
-   - an `#anchor` link, and confirm a `/.attachments` image shows.
-2. Click each `[[_TOC_]]` entry: it should jump to its heading.
-3. Switch tabs and follow a link: the tree should highlight the page each time.
-4. Edit an `.order` file or `_Sidebar.md`: the tree should refresh.
+- activation and the commands;
+- that both kinds of wiki are found, and that `wikiViewer.roots` is honoured;
+- the preview's real HTML for root-relative links, `%2D` names, attachments and `[[_TOC_]]` anchors;
+- that a page opens in the Markdown preview.
+
+Set `VSCODE_BIN` when VS Code is not installed in the usual place.
+
+A script cannot click, so after a change also check by hand:
+
+1. Click the links in a page of each kind of wiki, and each `[[_TOC_]]` entry.
+2. Switch tabs and follow a link: the tree should highlight the page each time.
+3. Edit an `.order` file or `_Sidebar.md`: the tree should refresh.
 
 ## Licence
 

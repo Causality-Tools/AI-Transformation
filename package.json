@@ -2,7 +2,7 @@
   "name": "wiki-viewer",
   "displayName": "Wiki Viewer",
   "description": "Read GitHub and Azure DevOps wikis in VS Code: pages in the wiki's own order, and wiki links and [[_TOC_]] working in the Markdown preview.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "causality-tools",
   "license": "Apache-2.0",
   "repository": {

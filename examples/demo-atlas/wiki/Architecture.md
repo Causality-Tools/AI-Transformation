@@ -1,5 +1,7 @@
 # Architecture
 
+*Made up, for the AI Transformation demo.*
+
 [[_TOC_]]
 
 ## Two repositories

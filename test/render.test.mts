@@ -20,7 +20,7 @@ const bundled = await build({
   stdin: {
     contents: [
       "export { App } from './webview/overview/App.tsx';",
-      "export { Demo } from './webview/demo/Demo.tsx';",
+      "export { Demo, savedTrail } from './webview/demo/Demo.tsx';",
       "export { createElement } from 'react';",
       "export { renderToStaticMarkup } from 'react-dom/server';",
     ].join('\n'),
@@ -70,6 +70,20 @@ test('render: the demo says it is a demo in its title, its banner and on every c
   assert.ok(html.includes('1 awaiting review · 6 merged this sprint'));
   assert.ok(html.includes('<span class="metric-value">1</span><span class="metric-label">of 2 pipelines failed on the latest run</span>'));
   assert.ok(!/https?:\/\//.test(html), 'the demo shows a web address');
+});
+
+test('render: the demo reopens on the screen the reader left, and ignores a saved screen it cannot use', () => {
+  const state = shipped();
+  const trail = ui.savedTrail([{ kind: 'home' }, { kind: 'pulls' }, { kind: 'pull', id: '19' }]);
+  assert.equal(trail?.length, 3);
+  const html = render(ui.Demo, { initial: { kind: 'state', state }, saved: trail });
+  assert.ok(html.includes('Pull request !19: Repair status endpoint'), 'not back on the pull request');
+  assert.ok(html.includes('aria-label="Where you are"'), 'no way back');
+  const gone = render(ui.Demo, { initial: { kind: 'state', state }, saved: ui.savedTrail([{ kind: 'home' }, { kind: 'item', id: '9999' }]) });
+  assert.ok(gone.includes('No such work item'), 'a vanished item is not said plainly');
+  for (const bad of [undefined, 'home', [], [{ kind: 'pulls' }], [{ kind: 'home' }, { kind: 'pull' }], [{ kind: 'home' }, { kind: 'file', id: 'x' }], [{ kind: 'home' }, { kind: 'run', id: '../x' }]]) {
+    assert.equal(ui.savedTrail(bad), undefined, JSON.stringify(bad));
+  }
 });
 
 test('render: a demo whose data could not be read says why and offers Retry, still marked as the demo', () => {

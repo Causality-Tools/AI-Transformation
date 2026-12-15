@@ -1,5 +1,7 @@
 # Decisions
 
+*Made up, for the AI Transformation demo.*
+
 ## Times are stored in UTC
 
 **Decided in Sprint 6.** The API stores every time in UTC; the web app shows it in the workshop's own time zone.

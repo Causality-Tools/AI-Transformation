@@ -8,7 +8,9 @@ const { wikiPlugin } = require('./markdownIt');
 // The built-in Markdown preview as an editor. Its rendering loads markdown-it plugins; the rich Markdown editor's
 // does not, so pages open here.
 const PREVIEW = 'vscode.markdown.preview.editor';
-const ALWAYS_EXCLUDED = ['**/.git/**', '**/node_modules/**', '**/target/**'];
+// The last is the Studio's made-up demo project: it shows only in its own panel, never as a workspace's wiki, even
+// in a clone of this repository. Naming it in wikiViewer.roots still shows it.
+const ALWAYS_EXCLUDED = ['**/.git/**', '**/node_modules/**', '**/target/**', '**/examples/demo-atlas/**'];
 const MARKER = /(^|[\\/])(\.order|_Sidebar\.md)$/;
 
 /** Wikis found in the workspace, [{ kind, dir, label }]. */

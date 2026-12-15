@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -53,6 +53,20 @@ test('demo: the shipped data loads, and every page and file it offers is in the 
     assert.ok(existsSync(join(DEMO, target.path)), `${target.path} is missing`);
   }
   assert.ok(!JSON.stringify(state).includes(ROOT), 'a folder path reached the panel');
+});
+
+test('demo: every file of the demo says it is made up, so it still does when opened on its own', () => {
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name !== '.order') files.push(full);
+    }
+  };
+  walk(DEMO);
+  assert.ok(files.length >= 17, `only ${files.length} files`);
+  for (const file of files) assert.match(readFileSync(file, 'utf8'), /made[- ]up/i, file.slice(DEMO.length));
 });
 
 test('demo: each number is counted from the list its card opens, by its definition', () => {

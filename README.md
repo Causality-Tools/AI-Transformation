@@ -48,6 +48,9 @@ up as well; it never shows the time it was opened.
   pipeline's definition file.
 - **Living Wiki:** the demo wiki's pages, in the Markdown preview.
 
+The demo keeps the screen you were on when its tab is hidden, for instance while a page or file it opened is in
+front.
+
 Every number is counted from the list its click opens, by the definition printed beside it; nothing is scored.
 Wiki pages open in the Markdown preview and source files open read-only. Nothing opens a web address.
 
@@ -92,7 +95,8 @@ It searches the workspace for `_Sidebar.md` and `.order` files and treats them a
   - A copied wiki whose root folder has no `.order` is still found whole. The extension climbs from each
     sub-page folder `X/` to the folder that holds `X.md`.
 
-Folders in `files.exclude` and `search.exclude` are skipped, as are `.git`, `node_modules` and `target`.
+Folders in `files.exclude` and `search.exclude` are skipped, as are `.git`, `node_modules`, `target` and the
+Studio's own made-up demo, `examples/demo-atlas`, which shows only in its own panel.
 To keep a folder of copies out of the tree, add it to `search.exclude`.
 
 To name the wikis yourself, set `wikiViewer.roots`. It takes absolute paths, or paths relative to the first

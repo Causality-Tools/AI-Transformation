@@ -22,7 +22,7 @@ import { Brand, Day, When, plural } from '../shared.tsx';
 
 export type Model = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'state'; state: DemoState };
 
-type View =
+export type View =
   | { kind: 'home' }
   | { kind: 'items' }
   | { kind: 'item'; id: string }
@@ -638,6 +638,28 @@ function Missing({ what, heading, state }: { what: string; heading: (el: HTMLHea
 
 // ——— The panel ———
 
+const KINDS = ['home', 'items', 'item', 'pulls', 'pull', 'runs', 'run'] as const;
+const WITH_ID = new Set<string>(['item', 'pull', 'run']);
+const SAVED_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
+
+/** The screens saved before the tab was hidden, if they are well formed; otherwise the cards. */
+export function savedTrail(raw: unknown): View[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 50) return undefined;
+  const trail: View[] = [];
+  for (const v of raw) {
+    if (typeof v !== 'object' || v === null) return undefined;
+    const { kind, id } = v as { kind?: unknown; id?: unknown };
+    if (typeof kind !== 'string' || !(KINDS as readonly string[]).includes(kind)) return undefined;
+    if (WITH_ID.has(kind)) {
+      if (typeof id !== 'string' || !SAVED_ID.test(id)) return undefined;
+      trail.push({ kind, id } as View);
+    } else {
+      trail.push({ kind } as View);
+    }
+  }
+  return trail[0]?.kind === 'home' ? trail : undefined;
+}
+
 const TITLE: Record<View['kind'], string> = {
   home: 'Overview',
   items: 'Sprint items',
@@ -668,10 +690,23 @@ function Crumbs({ trail, back }: { trail: View[]; back: (to: number) => void }) 
   );
 }
 
-/** `initial` is for tests, which render the panel without a running extension. */
-export function Demo({ post, initial }: { post: (message: FromDemo) => void; initial?: Model }) {
+/**
+ * `saved` is the screens the reader was on before VS Code hid the tab, and `remember` keeps them for next time.
+ * `initial` is for tests, which render the panel without a running extension.
+ */
+export function Demo({
+  post,
+  initial,
+  saved,
+  remember,
+}: {
+  post: (message: FromDemo) => void;
+  initial?: Model;
+  saved?: View[];
+  remember?: (trail: View[]) => void;
+}) {
   const [model, setModel] = useState<Model>(initial ?? { kind: 'loading' });
-  const [trail, setTrail] = useState<View[]>([{ kind: 'home' }]);
+  const [trail, setTrail] = useState<View[]>(saved ?? [{ kind: 'home' }]);
   const counter = useRef(0);
   const heading = useRef<HTMLHeadingElement | null>(null);
   const title = useRef<HTMLHeadingElement | null>(null);
@@ -704,6 +739,11 @@ export function Demo({ post, initial }: { post: (message: FromDemo) => void; ini
     post({ v: PROTOCOL_VERSION, requestId: requestId(), type: 'demo.ready' });
     return () => window.removeEventListener('message', onMessage);
   }, []);
+
+  // Braces matter: VS Code's setState returns the state, and React would call a returned value as a cleanup.
+  useEffect(() => {
+    remember?.(trail);
+  }, [trail]);
 
   // After moving between screens, put the keyboard and screen reader on the new screen's heading.
   useEffect(() => {

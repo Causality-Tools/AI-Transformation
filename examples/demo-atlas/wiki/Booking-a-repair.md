@@ -1,5 +1,7 @@
 # Booking a repair
 
+*Made up, for the AI Transformation demo.*
+
 **Work item:** User Story 1201, *Book a repair online*.
 
 ## Acceptance criteria

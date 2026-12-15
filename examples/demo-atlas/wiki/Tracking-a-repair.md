@@ -1,5 +1,7 @@
 # Tracking a repair
 
+*Made up, for the AI Transformation demo.*
+
 **Work item:** User Story 1204, *Track a repair's progress*.
 
 ## Acceptance criteria

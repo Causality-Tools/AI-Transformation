@@ -1,5 +1,7 @@
 # Cancelling a booking
 
+*Made up, for the AI Transformation demo.*
+
 **Work item:** User Story 1209, *Cancel a booking*.
 
 ## Acceptance criteria

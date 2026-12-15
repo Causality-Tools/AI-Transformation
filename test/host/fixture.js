@@ -31,6 +31,8 @@ const HOME = ['# Home', '', '[Getting started](Getting-Started) and [notes](Note
 const WORKSPACE = {
   ...prefixed('ado-wiki', { ...ADO, 'Guides/Setup.md': SETUP }),
   ...prefixed('github-wiki', { ...GITHUB, 'Home.md': HOME }),
+  // A copy of the demo project's wiki, as in a clone of this repository: it must not be found as a wiki.
+  ...prefixed('examples/demo-atlas/wiki', { '.order': 'Home\n', 'Home.md': '# Made-up demo\n' }),
 };
 
 /** What each Azure DevOps link in Setup.md must become, in order. */

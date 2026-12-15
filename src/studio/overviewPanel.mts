@@ -1,10 +1,10 @@
 // The Overview dashboard: a webview panel in the editor area. It loads only the bundled files in dist/webview,
 // under a content security policy with a fresh nonce, and takes only the messages protocol.mts allows.
 
-import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
 import { overviewState, wikiId, type WikiInfo } from './overview.mts';
 import { PROTOCOL_VERSION, parseToExtension, type ToWebview } from './protocol.mts';
+import { webviewHtml } from './webviewHtml.mts';
 
 export const OVERVIEW_VIEW_TYPE = 'aiTransformation.overview';
 
@@ -42,7 +42,7 @@ export class OverviewPanel {
   private constructor(panel: vscode.WebviewPanel, root: vscode.Uri, wiki: WikiApi) {
     this.panel = panel;
     this.wiki = wiki;
-    panel.webview.html = html(panel.webview, root);
+    panel.webview.html = webviewHtml(panel.webview, root, { title: 'Overview', bundle: 'overview' });
     this.disposables.push(
       panel.onDidDispose(() => this.dispose()),
       panel.webview.onDidReceiveMessage((raw) => this.receive(raw)),
@@ -62,6 +62,9 @@ export class OverviewPanel {
         break;
       case 'wiki.show':
         void vscode.commands.executeCommand('aiTransformation.wiki.focus');
+        break;
+      case 'demo.show':
+        void vscode.commands.executeCommand('aiTransformation.openDemo');
         break;
       case 'wiki.open': {
         // The id is resolved here, against the wikis the extension found; the webview never names a file.
@@ -93,31 +96,4 @@ export class OverviewPanel {
     OverviewPanel.current = undefined;
     for (const d of this.disposables.splice(0)) d.dispose();
   }
-}
-
-function html(webview: vscode.Webview, root: vscode.Uri): string {
-  const nonce = randomBytes(16).toString('base64');
-  const asset = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(root, name)).toString();
-  const csp = [
-    "default-src 'none'",
-    `style-src ${webview.cspSource}`,
-    `img-src ${webview.cspSource}`,
-    `font-src ${webview.cspSource}`,
-    `script-src 'nonce-${nonce}'`,
-  ].join('; ');
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="${csp}">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="stylesheet" href="${asset('tokens.css')}">
-<link rel="stylesheet" href="${asset('overview.css')}">
-<title>Overview</title>
-</head>
-<body>
-<div id="root"></div>
-<script nonce="${nonce}" src="${asset('overview.js')}"></script>
-</body>
-</html>`;
 }

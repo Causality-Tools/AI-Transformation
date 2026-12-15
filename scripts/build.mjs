@@ -1,7 +1,7 @@
 // Builds what the Studio needs at run time. Node 22.18 or later runs it: it imports the TypeScript sources directly.
 //
 //   npm run build     themes/ (committed), and dist/ (not committed):
-//                     dist/studio.js for the extension host, dist/webview/ for the Overview
+//                     dist/studio.js for the extension host, dist/webview/ for the Overview and the demo
 
 import { build } from 'esbuild';
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -39,10 +39,11 @@ await build({
   logLevel: 'info',
 });
 
-// The Overview webview: one script and one stylesheet, loaded under the panel's content security policy.
+// The webviews, the Overview and the demo panel: one script and one stylesheet each, loaded under the panel's
+// content security policy.
 await build({
-  entryPoints: [at('webview/overview/main.tsx')],
-  outfile: at('dist/webview/overview.js'),
+  entryPoints: { overview: at('webview/overview/main.tsx'), demo: at('webview/demo/main.tsx') },
+  outdir: at('dist/webview'),
   bundle: true,
   platform: 'browser',
   format: 'iife',

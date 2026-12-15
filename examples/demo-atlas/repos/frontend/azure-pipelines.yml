@@ -1,0 +1,29 @@
+# frontend CI, part of the made-up Project Atlas demo.
+trigger:
+  branches:
+    include: [main]
+pr:
+  branches:
+    include: [main]
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+  - stage: Build
+    jobs:
+      - job: build
+        steps:
+          - script: npm ci && npm run build
+  - stage: Test
+    jobs:
+      - job: test
+        steps:
+          - script: npm test -- --reporter junit --output test-results.xml
+  - stage: Publish
+    jobs:
+      - job: publish
+        steps:
+          - task: PublishTestResults@2
+            inputs:
+              testResultsFiles: test-results.xml

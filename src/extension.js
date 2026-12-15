@@ -178,12 +178,12 @@ function loadStudio(context, wiki) {
     } catch {
       // The Studio got as far as registering its own view.
     }
-    try {
-      context.subscriptions.push(
-        vscode.commands.registerCommand('aiTransformation.openOverview', () => vscode.window.showWarningMessage(notice)),
-      );
-    } catch {
-      // The Studio got as far as registering its own command.
+    for (const id of ['aiTransformation.openOverview', 'aiTransformation.openDemo']) {
+      try {
+        context.subscriptions.push(vscode.commands.registerCommand(id, () => vscode.window.showWarningMessage(notice)));
+      } catch {
+        // The Studio got as far as registering its own command.
+      }
     }
   }
 }

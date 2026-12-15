@@ -2,7 +2,7 @@
 
 A delivery workbench built as an extension of official VS Code. It brings together a project's living wiki,
 backlog, repositories and pipelines, for developers and project managers alike. This is early work. Today the
-extension is the Wiki Viewer described below, with the first Studio views beside it. The plan, the decisions and
+extension is the Wiki Viewer described below, with the first Studio views and a made-up demo project beside it. The plan, the decisions and
 the backlog are in the [wiki](https://github.com/Causality-Tools/AI-Transformation/wiki).
 
 The repository was called `vsc-wiki-viewer`. The extension keeps its identity, `causality-tools.wiki-viewer`,
@@ -32,7 +32,32 @@ The **AI Transformation** icon in the activity bar opens the Studio side bar, wh
 wikis in this workspace, their page counts and when they were read, with a button to open each one. A section
 with no data source says so; nothing on it is made up.
 
-The dashboard is a webview built with React. It loads only its own bundled files, under a strict content security
+### The demo project
+
+**AI Transformation: Open Demo Project**, or **Open the demo project** on the Overview, opens Project Atlas: a
+made-up project, in its own tab, to show how the Studio will look with a project connected. It never shares a
+screen with anything real. The tab title, a banner that cannot be closed and a label on every card say it is a
+demo, and the data says so too: both sides refuse a demo state that is not marked as demo data. Its date is made
+up as well; it never shows the time it was opened.
+
+- **Sprint:** done items out of the sprint's items, counted by item, with each item's details and its
+  acceptance-criteria page.
+- **Pull requests:** open, awaiting review and merged this sprint, with each one's work items, changed files and
+  the run that checked it.
+- **Pipelines and tests:** each pipeline's latest run and last success, with stages and test counts, and the
+  pipeline's definition file.
+- **Living Wiki:** the demo wiki's pages, in the Markdown preview.
+
+Every number is counted from the list its click opens, by the definition printed beside it; nothing is scored.
+Wiki pages open in the Markdown preview and source files open read-only. Nothing opens a web address.
+
+The data is in `examples/demo-atlas/`: `project.json`, a six-page Azure DevOps-style wiki and two small
+repositories, all invented, with people named only by role. `src/studio/demo.mts` checks the file and refuses it
+whole if anything is wrong, such as a path that leads out of the folder; the panel then says why and offers Retry.
+
+### How the webviews are built
+
+The dashboard and the demo are webviews built with React. It loads only its own bundled files, under a strict content security
 policy, and exchanges a short, fixed set of messages with the extension (`src/studio/protocol.mts`). Each side
 checks every message and drops anything else, and no message can run a command, read a file or open an address.
 
@@ -114,7 +139,8 @@ Node 22.18 or later. Install the locked development tools (install scripts are o
 npm ci
 npm run build       # themes/ from the tokens; dist/ with the Studio and its webview
 npm run check       # type-check the TypeScript
-npm test            # node --test: wiki model, link rewriting, table of contents, design tokens
+npm test            # node --test: wiki model, link rewriting, table of contents, design tokens, the demo
+                    # data and messages, and both webviews rendered to HTML
 npm run test:host   # builds, then runs the extension in a real VS Code window, on made-up wikis
 ```
 
@@ -129,7 +155,10 @@ Extension Development Host, with its own empty profile, and closes it when the c
 - that both kinds of wiki are found, and that `wikiViewer.roots` is honoured;
 - the preview's real HTML for root-relative links, `%2D` names, attachments and `[[_TOC_]]` anchors;
 - that a page opens in the Markdown preview;
-- the Studio's views and command, and that Open Overview opens the dashboard;
+- the Studio's views and commands, and that Open Overview opens the dashboard;
+- that Open Demo Project opens the demo in its own tab, titled as a demo; that a demo wiki page opens in the
+  preview with working links and contents; that a demo source file cannot be typed into or saved; and that the
+  demo opens nothing it did not offer;
 - that both colour themes load.
 
 Set `VSCODE_BIN` when VS Code is not installed in the usual place.
@@ -141,6 +170,8 @@ A script cannot click, so after a change also check by hand:
 3. Edit an `.order` file or `_Sidebar.md`: the tree should refresh.
 4. In the Overview, press **Open** on a wiki and **Show all pages**; switch between a dark, a light and a
    high-contrast theme.
+5. In the demo, go from each card to its list and details and back, with the mouse and with the keyboard alone;
+   open a wiki page and a file from it.
 
 ## Licence
 

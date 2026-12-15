@@ -101,9 +101,9 @@ exports.run = async function run() {
       assert.ok(shown, 'the preview tab did not open');
     });
 
-    await check('the Studio views and the Open Overview command are registered', async () => {
+    await check('the Studio views and the Open Overview and Open Demo Project commands are registered', async () => {
       const known = new Set(await vscode.commands.getCommands(true));
-      assert.ok(known.has('aiTransformation.openOverview'), 'aiTransformation.openOverview is missing');
+      for (const id of ['aiTransformation.openOverview', 'aiTransformation.openDemo']) assert.ok(known.has(id), `${id} is missing`);
       await vscode.commands.executeCommand('aiTransformation.nav.focus');
       await vscode.commands.executeCommand('aiTransformation.wiki.focus');
     });
@@ -116,6 +116,70 @@ exports.run = async function run() {
         return input instanceof vscode.TabInputWebview && input.viewType.endsWith('aiTransformation.overview');
       });
       assert.ok(shown, 'the Overview tab did not open');
+    });
+
+    await check('Open Demo Project shows the made-up project in its own panel, titled as a demo', async () => {
+      await vscode.commands.executeCommand('aiTransformation.openDemo');
+      const shown = await until(() => {
+        const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+        const input = tab && tab.input;
+        return input instanceof vscode.TabInputWebview && input.viewType.endsWith('aiTransformation.demo') && tab.label === 'Project Atlas (demo)';
+      });
+      assert.ok(shown, `the demo tab did not open with its title (${vscode.window.tabGroups.activeTabGroup.activeTab?.label})`);
+    });
+
+    const demoWiki = path.join(vscode.extensions.getExtension(ID).extensionPath, 'examples', 'demo-atlas', 'wiki');
+
+    await check('a demo wiki page opens in the preview; its links lead to pages that exist and its contents list works', async () => {
+      assert.equal(await vscode.commands.executeCommand('aiTransformation.demo.openTarget', 'g0'), true);
+      const home = path.join(demoWiki, 'Home.md');
+      const shown = await until(() => {
+        const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+        return input instanceof vscode.TabInputCustom && input.viewType === PREVIEW && input.uri.fsPath === home;
+      });
+      assert.ok(shown, 'the preview did not open');
+      for (const page of fs.readdirSync(demoWiki).filter((f) => f.endsWith('.md'))) {
+        const html = await render(path.join(demoWiki, page));
+        const links = all(/data-href="([^"#]+)[^"]*"/g, html);
+        for (const href of links) {
+          assert.ok(fs.existsSync(path.join(demoWiki, decodeURIComponent(href))), `${page} links to ${href}, which does not exist`);
+        }
+        if (page === 'Home.md') {
+          assert.ok(links.length >= 5, 'Home has too few links');
+          assert.ok(/<nav class="wiki-toc">/.test(html) && !html.includes('[[_TOC_]]'), 'no contents list on Home');
+        }
+      }
+    });
+
+    await check('a demo source file opens read-only', async () => {
+      let opened = false;
+      for (let i = 0; i < 100 && !opened; i++) {
+        opened = await vscode.commands.executeCommand('aiTransformation.demo.openTarget', `f${i}`);
+      }
+      assert.ok(opened, 'no file target opened');
+      const doc = vscode.window.activeTextEditor && vscode.window.activeTextEditor.document;
+      assert.ok(doc, 'no editor');
+      assert.equal(doc.uri.scheme, 'ai-transformation-demo');
+      assert.ok(doc.getText().includes('made-up Project Atlas'), 'the file is not the demo file');
+      // Typing, as a person would. The same keystrokes land in an ordinary editor, so the check can fail.
+      const before = doc.getText();
+      await vscode.commands.executeCommand('type', { text: 'changed ' });
+      assert.equal(doc.getText(), before, 'typing changed the demo file');
+      assert.equal(doc.isDirty, false);
+      assert.equal(await doc.save(), false, 'the demo file could be saved');
+      const control = await vscode.workspace.openTextDocument({ content: 'x' });
+      await vscode.window.showTextDocument(control);
+      await vscode.commands.executeCommand('type', { text: 'changed ' });
+      assert.equal(control.getText(), 'changed x', 'typing does not reach an ordinary editor, so the check proves nothing');
+      await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+    });
+
+    await check('the demo opens nothing it did not offer', async () => {
+      for (const target of ['../../project.json', 'g999', 'w0', 'f-1', { target: 'g0' }]) {
+        assert.equal(await vscode.commands.executeCommand('aiTransformation.demo.openTarget', target), false, String(target));
+      }
+      const notOffered = vscode.Uri.from({ scheme: 'ai-transformation-demo', path: '/project.json' });
+      await assert.rejects(Promise.resolve(vscode.workspace.openTextDocument(notOffered)));
     });
 
     await check('the AI Transformation colour themes load', async () => {

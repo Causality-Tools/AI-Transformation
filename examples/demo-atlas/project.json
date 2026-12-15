@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "name": "Project Atlas",
+  "summary": "A made-up web service where customers book a repair at a workshop and follow its progress.",
+  "datedAt": "2026-12-14T09:30:00Z",
+  "milestone": { "name": "Milestone 2: Pilot release", "due": "2027-01-29" },
+  "sprint": { "name": "Sprint 7", "start": "2026-12-01", "end": "2026-12-14" },
+  "repositories": [
+    { "id": "frontend", "path": "repos/frontend" },
+    { "id": "backend", "path": "repos/backend" }
+  ],
+  "wiki": { "path": "wiki" },
+  "workItems": [
+    { "id": "1201", "type": "User Story", "title": "Book a repair online", "state": "Closed", "category": "completed", "assignedTo": "Developer A", "criteria": "Booking-a-repair" },
+    { "id": "1202", "type": "Task", "title": "Booking form: choose a workshop and a time", "state": "Closed", "category": "completed", "assignedTo": "Developer A", "criteria": null },
+    { "id": "1203", "type": "Task", "title": "Bookings API: create and confirm a booking", "state": "Closed", "category": "completed", "assignedTo": "Developer B", "criteria": null },
+    { "id": "1204", "type": "User Story", "title": "Track a repair's progress", "state": "Active", "category": "inProgress", "assignedTo": "Developer B", "criteria": "Tracking-a-repair" },
+    { "id": "1205", "type": "Task", "title": "Status timeline on the tracking page", "state": "Active", "category": "inProgress", "assignedTo": "Developer A", "criteria": null },
+    { "id": "1206", "type": "Bug", "title": "Booking times shown in the wrong time zone after midnight", "state": "Closed", "category": "completed", "assignedTo": "Developer A", "criteria": null },
+    { "id": "1207", "type": "Bug", "title": "Confirmation email sent twice", "state": "Closed", "category": "completed", "assignedTo": "Developer B", "criteria": null },
+    { "id": "1208", "type": "Task", "title": "Accessibility pass on the booking form", "state": "Closed", "category": "completed", "assignedTo": "Tester", "criteria": null },
+    { "id": "1209", "type": "User Story", "title": "Cancel a booking", "state": "Closed", "category": "completed", "assignedTo": "Developer B", "criteria": "Cancelling-a-booking" },
+    { "id": "1210", "type": "Task", "title": "Workshop opening hours from the admin feed", "state": "New", "category": "proposed", "assignedTo": null, "criteria": null },
+    { "id": "1211", "type": "Task", "title": "Load test the bookings API", "state": "New", "category": "proposed", "assignedTo": "Tester", "criteria": null },
+    { "id": "1212", "type": "Task", "title": "Release notes for the pilot", "state": "Closed", "category": "completed", "assignedTo": "Product manager", "criteria": null },
+    { "id": "1213", "type": "Bug", "title": "Tracking page blank on slow connections", "state": "Resolved", "category": "resolved", "assignedTo": "Developer A", "criteria": null },
+    { "id": "1214", "type": "Task", "title": "Publish test results from the pipelines", "state": "Closed", "category": "completed", "assignedTo": "Developer B", "criteria": null },
+    { "id": "1215", "type": "User Story", "title": "Pay a deposit online", "state": "Removed", "category": "removed", "assignedTo": null, "criteria": null }
+  ],
+  "pullRequests": [
+    { "id": "16", "repository": "backend", "title": "Workshop list endpoint", "status": "completed", "review": "approved", "sourceBranch": "feature/workshop-list", "targetBranch": "main", "createdAt": "2026-11-25T10:00:00Z", "closedAt": "2026-11-27T15:30:00Z", "workItems": [], "files": ["README.md"], "run": null },
+    { "id": "17", "repository": "backend", "title": "Create and confirm bookings", "status": "completed", "review": "approved", "sourceBranch": "feature/1203-bookings-api", "targetBranch": "main", "createdAt": "2026-12-02T11:00:00Z", "closedAt": "2026-12-05T09:30:00Z", "workItems": ["1201", "1203"], "files": ["src/bookings/api.py"], "run": "207" },
+    { "id": "41", "repository": "frontend", "title": "Booking form: choose a workshop and a time", "status": "completed", "review": "approved", "sourceBranch": "feature/1202-booking-form", "targetBranch": "main", "createdAt": "2026-12-02T10:12:00Z", "closedAt": "2026-12-04T15:40:00Z", "workItems": ["1201", "1202"], "files": ["src/booking/form.ts"], "run": "318" },
+    { "id": "42", "repository": "frontend", "title": "Show booking times in the workshop's time zone", "status": "completed", "review": "approved", "sourceBranch": "bugfix/1206-time-zone", "targetBranch": "main", "createdAt": "2026-12-07T09:05:00Z", "closedAt": "2026-12-08T11:20:00Z", "workItems": ["1206"], "files": ["src/booking/times.ts"], "run": "321" },
+    { "id": "43", "repository": "frontend", "title": "Publish test results from the pipeline", "status": "completed", "review": "approved", "sourceBranch": "feature/1214-test-results", "targetBranch": "main", "createdAt": "2026-12-08T14:30:00Z", "closedAt": "2026-12-09T10:02:00Z", "workItems": ["1214"], "files": ["azure-pipelines.yml"], "run": "322" },
+    { "id": "18", "repository": "backend", "title": "Send the confirmation email once", "status": "completed", "review": "approved", "sourceBranch": "bugfix/1207-one-email", "targetBranch": "main", "createdAt": "2026-12-09T13:10:00Z", "closedAt": "2026-12-10T08:55:00Z", "workItems": ["1207"], "files": ["src/bookings/email.py"], "run": "209" },
+    { "id": "20", "repository": "backend", "title": "Cancel a booking", "status": "completed", "review": "approved", "sourceBranch": "feature/1209-cancel", "targetBranch": "main", "createdAt": "2026-12-10T10:00:00Z", "closedAt": "2026-12-11T16:15:00Z", "workItems": ["1209"], "files": ["src/bookings/api.py"], "run": "210" },
+    { "id": "44", "repository": "frontend", "title": "Status timeline on the tracking page", "status": "active", "review": "approved", "sourceBranch": "feature/1205-status-timeline", "targetBranch": "main", "createdAt": "2026-12-12T16:45:00Z", "closedAt": null, "workItems": ["1204", "1205"], "files": ["src/tracking/timeline.ts"], "run": "324" },
+    { "id": "19", "repository": "backend", "title": "Repair status endpoint", "status": "active", "review": "awaiting", "sourceBranch": "feature/1204-status-endpoint", "targetBranch": "main", "createdAt": "2026-12-13T09:20:00Z", "closedAt": null, "workItems": ["1204"], "files": ["src/repairs/status.py"], "run": "211" }
+  ],
+  "pipelines": [
+    { "id": "frontend-ci", "name": "frontend CI", "repository": "frontend", "definition": "azure-pipelines.yml" },
+    { "id": "backend-ci", "name": "backend CI", "repository": "backend", "definition": "azure-pipelines.yml" }
+  ],
+  "runs": [
+    { "id": "207", "pipeline": "backend-ci", "number": "20261205.1", "result": "succeeded", "branch": "feature/1203-bookings-api", "commit": "1c8e2a7", "startedAt": "2026-12-05T08:50:00Z", "finishedAt": "2026-12-05T08:58:00Z", "stages": [{ "name": "Build", "result": "succeeded" }, { "name": "Test", "result": "succeeded" }, { "name": "Publish", "result": "succeeded" }], "tests": { "passed": 141, "failed": 0, "skipped": 0 } },
+    { "id": "318", "pipeline": "frontend-ci", "number": "20261204.1", "result": "succeeded", "branch": "feature/1202-booking-form", "commit": "3f9a1c2", "startedAt": "2026-12-04T14:02:00Z", "finishedAt": "2026-12-04T14:09:00Z", "stages": [{ "name": "Build", "result": "succeeded" }, { "name": "Test", "result": "succeeded" }], "tests": null },
+    { "id": "321", "pipeline": "frontend-ci", "number": "20261208.1", "result": "succeeded", "branch": "bugfix/1206-time-zone", "commit": "8b27d40", "startedAt": "2026-12-08T10:40:00Z", "finishedAt": "2026-12-08T10:47:00Z", "stages": [{ "name": "Build", "result": "succeeded" }, { "name": "Test", "result": "succeeded" }], "tests": null },
+    { "id": "322", "pipeline": "frontend-ci", "number": "20261209.1", "result": "succeeded", "branch": "feature/1214-test-results", "commit": "c51e9f7", "startedAt": "2026-12-09T09:30:00Z", "finishedAt": "2026-12-09T09:38:00Z", "stages": [{ "name": "Build", "result": "succeeded" }, { "name": "Test", "result": "succeeded" }, { "name": "Publish", "result": "succeeded" }], "tests": { "passed": 204, "failed": 0, "skipped": 2 } },
+    { "id": "323", "pipeline": "frontend-ci", "number": "20261209.2", "result": "succeeded", "branch": "main", "commit": "d0a4e18", "startedAt": "2026-12-09T10:05:00Z", "finishedAt": "2026-12-09T10:13:00Z", "stages": [{ "name": "Build", "result": "succeeded" }, { "name": "Test", "result": "succeeded" }, { "name": "Publish", "result": "succeeded" }], "tests": { "passed": 204, "failed": 0, "skipped": 2 } },
+    { "id": "209", "pipeline": "backend-ci", "number": "20261210.1", "result": "succeeded", "branch": "bugfix/1207-one-email", "commit": "5d0f3b1", "startedAt": "2026-12-10T08:20:00Z", "finishedAt": "2026-12-10T08:29:00Z", "stages": [{ "name": "Build", "result": "succeeded" }, { "name": "Test", "result": "succeeded" }, { "name": "Publish", "result": "succeeded" }], "tests": { "passed": 144, "failed": 0, "skipped": 0 } },
+    { "id": "210", "pipeline": "backend-ci", "number": "20261211.1", "result": "succeeded", "branch": "feature/1209-cancel", "commit": "9a7c6e4", "startedAt": "2026-12-11T15:40:00Z", "finishedAt": "2026-12-11T15:49:00Z", "stages": [{ "name": "Build", "result": "succeeded" }, { "name": "Test", "result": "succeeded" }, { "name": "Publish", "result": "succeeded" }], "tests": { "passed": 146, "failed": 0, "skipped": 0 } },
+    { "id": "324", "pipeline": "frontend-ci", "number": "20261213.1", "result": "succeeded", "branch": "feature/1205-status-timeline", "commit": "e6f3b95", "startedAt": "2026-12-13T08:15:00Z", "finishedAt": "2026-12-13T08:24:00Z", "stages": [{ "name": "Build", "result": "succeeded" }, { "name": "Test", "result": "succeeded" }, { "name": "Publish", "result": "succeeded" }], "tests": { "passed": 212, "failed": 0, "skipped": 3 } },
+    { "id": "211", "pipeline": "backend-ci", "number": "20261213.1", "result": "failed", "branch": "feature/1204-status-endpoint", "commit": "f2b8d03", "startedAt": "2026-12-13T09:25:00Z", "finishedAt": "2026-12-13T09:33:00Z", "stages": [{ "name": "Build", "result": "succeeded" }, { "name": "Test", "result": "failed" }, { "name": "Publish", "result": "skipped" }], "tests": { "passed": 146, "failed": 2, "skipped": 0 } }
+  ]
+}

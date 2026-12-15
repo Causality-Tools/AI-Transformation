@@ -5,23 +5,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { OverviewState, SectionCard, WikiSummary } from '../../src/studio/overview.mts';
 import { PROTOCOL_VERSION, parseToWebview, type ToExtension } from '../../src/studio/protocol.mts';
+import { Brand, Time, plural } from '../shared.tsx';
 
 type Post = (message: ToExtension) => void;
 
 const KIND: Record<WikiSummary['kind'], string> = { github: 'GitHub wiki', ado: 'Azure DevOps wiki' };
-
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
-function Time({ iso }: { iso: string }) {
-  const at = new Date(iso);
-  return (
-    <time dateTime={iso} title={at.toLocaleString()}>
-      {at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-    </time>
-  );
-}
 
 function WikiCard({ state, send }: { state: OverviewState; send: (m: ToExtension['type'], wikiId?: string) => void }) {
   const { wikis } = state;
@@ -93,14 +81,15 @@ function PlannedCard({ section }: { section: SectionCard }) {
   );
 }
 
-export function App({ post }: { post: Post }) {
-  const [state, setState] = useState<OverviewState>();
+/** `initial` is for tests, which render the panel without a running extension. */
+export function App({ post, initial }: { post: Post; initial?: OverviewState }) {
+  const [state, setState] = useState<OverviewState | undefined>(initial);
   const counter = useRef(0);
 
   const send = (type: ToExtension['type'], wikiId?: string) => {
     const requestId = `req-${++counter.current}`;
     if (type === 'wiki.open' && wikiId) post({ v: PROTOCOL_VERSION, requestId, type, payload: { wikiId } });
-    else if (type === 'overview.ready' || type === 'wiki.show') post({ v: PROTOCOL_VERSION, requestId, type });
+    else if (type === 'overview.ready' || type === 'wiki.show' || type === 'demo.show') post({ v: PROTOCOL_VERSION, requestId, type });
   };
 
   useEffect(() => {
@@ -116,10 +105,7 @@ export function App({ post }: { post: Post }) {
   return (
     <div className="page">
       <header className="masthead">
-        <p className="brand">
-          <span className="mark" aria-hidden="true" />
-          AI Transformation
-        </p>
+        <Brand />
         <h1>Overview</h1>
         <p className="context" aria-live="polite">
           {state ? (
@@ -139,10 +125,15 @@ export function App({ post }: { post: Post }) {
           )}
         </p>
       </header>
-      <p className="notice" role="note">
-        No project is set up yet, so this shows what can be read from the files in this workspace. The other sections
-        arrive with project setup and their data sources.
-      </p>
+      <div className="notice" role="note">
+        <p>
+          No project is set up yet, so this shows what can be read from the files in this workspace. The other
+          sections arrive with project setup and their data sources.
+        </p>
+        <button type="button" className="button button-quiet" onClick={() => send('demo.show')}>
+          Open the demo project
+        </button>
+      </div>
       {state && (
         <main className="grid">
           <WikiCard state={state} send={send} />

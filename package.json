@@ -2,7 +2,7 @@
   "name": "wiki-viewer",
   "displayName": "Wiki Viewer",
   "description": "Read GitHub and Azure DevOps wikis in VS Code: pages in the wiki's own order, and wiki links and [[_TOC_]] working in the Markdown preview.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "causality-tools",
   "license": "Apache-2.0",
   "repository": {
@@ -92,6 +92,12 @@
         "title": "Open Overview",
         "category": "AI Transformation",
         "icon": "$(dashboard)"
+      },
+      {
+        "command": "aiTransformation.openDemo",
+        "title": "Open Demo Project",
+        "category": "AI Transformation",
+        "icon": "$(beaker)"
       }
     ],
     "menus": {
@@ -100,6 +106,11 @@
           "command": "aiTransformation.openOverview",
           "when": "view == aiTransformation.nav",
           "group": "navigation@1"
+        },
+        {
+          "command": "aiTransformation.openDemo",
+          "when": "view == aiTransformation.nav",
+          "group": "demo@1"
         },
         {
           "command": "wikiViewer.revealCurrent",

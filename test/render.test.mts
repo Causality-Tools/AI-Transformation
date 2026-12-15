@@ -1,0 +1,117 @@
+// Renders the two webviews to HTML in Node, with React's own server renderer, from the same sources the panels load.
+// esbuild, already used for the build, bundles them for the test; nothing new is installed.
+
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { DEMO_FOLDER, demoState, parseDemoProject, wikiPages, type DemoState } from '../src/studio/demo.mts';
+import { overviewState } from '../src/studio/overview.mts';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const scratch = mkdtempSync(join(tmpdir(), 'ai-transformation-render-'));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+
+const bundled = await build({
+  stdin: {
+    contents: [
+      "export { App } from './webview/overview/App.tsx';",
+      "export { Demo } from './webview/demo/Demo.tsx';",
+      "export { createElement } from 'react';",
+      "export { renderToStaticMarkup } from 'react-dom/server';",
+    ].join('\n'),
+    resolveDir: ROOT,
+    loader: 'ts',
+  },
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node20',
+  jsx: 'automatic',
+  write: false,
+  logLevel: 'silent',
+  define: { 'process.env.NODE_ENV': '"production"' },
+});
+const file = join(scratch, 'webviews.cjs');
+writeFileSync(file, bundled.outputFiles[0]!.text);
+const ui = createRequire(import.meta.url)(file);
+
+/** The page as text: React's markers between text pieces removed, so sentences read whole. */
+function render(component: unknown, props: Record<string, unknown>): string {
+  return ui.renderToStaticMarkup(ui.createElement(component, { post: () => {}, ...props })).replace(/<!-- -->/g, '');
+}
+
+function shipped(): DemoState {
+  const project = parseDemoProject(readFileSync(join(ROOT, DEMO_FOLDER, 'project.json'), 'utf8'));
+  const pages = wikiPages(readFileSync(join(ROOT, DEMO_FOLDER, 'wiki', '.order'), 'utf8'));
+  assert.ok(project.ok && pages.ok);
+  return demoState(project.value, pages.value).state;
+}
+
+const count = (html: string, text: string) => html.split(text).length - 1;
+const BANNER = 'Everything here is made up';
+
+test('render: the demo says it is a demo in its title, its banner and on every card', () => {
+  const html = render(ui.Demo, { initial: { kind: 'state', state: shipped() } });
+  assert.ok(html.includes('<h1 tabindex="-1">Project Atlas</h1>'), 'no project title');
+  assert.ok(html.includes(`<strong>Demo project.</strong> ${BANNER} and dated`), 'no banner');
+  const live = count(html, '<section class="card');
+  const planned = count(html, 'card-planned');
+  assert.equal(live - planned, 4, 'expected four cards with data');
+  assert.equal(count(html, 'Demo data, made up · dated'), 4, 'a card with data is not labelled as demo data');
+  assert.equal(count(html, 'class="pill pill-demo"'), 4);
+  assert.equal(planned, 3);
+  assert.ok(html.includes('<span class="metric-value">9</span><span class="metric-label">of 14 items done</span>'));
+  assert.ok(html.includes('<span class="metric-value">2</span><span class="metric-label">open</span>'));
+  assert.ok(html.includes('1 awaiting review · 6 merged this sprint'));
+  assert.ok(html.includes('<span class="metric-value">1</span><span class="metric-label">of 2 pipelines failed on the latest run</span>'));
+  assert.ok(!/https?:\/\//.test(html), 'the demo shows a web address');
+});
+
+test('render: a demo whose data could not be read says why and offers Retry, still marked as the demo', () => {
+  const html = render(ui.Demo, { initial: { kind: 'error', message: 'project.json is not valid JSON' } });
+  assert.ok(html.includes('role="alert"'));
+  assert.ok(html.includes('The demo data could not be read'));
+  assert.ok(html.includes('project.json is not valid JSON'));
+  assert.ok(html.includes('>Retry</button>'));
+  assert.ok(html.includes(BANNER));
+  assert.ok(!html.includes('metric-value'), 'numbers shown without data');
+});
+
+test('render: the demo shows it is reading, then empty lists plainly', () => {
+  const loading = render(ui.Demo, {});
+  assert.ok(loading.includes('aria-busy="true"') && loading.includes('Reading the demo data'));
+  assert.ok(loading.includes(BANNER));
+
+  const empty = parseDemoProject(
+    JSON.stringify({
+      ...JSON.parse(readFileSync(join(ROOT, DEMO_FOLDER, 'project.json'), 'utf8')),
+      workItems: [],
+      pullRequests: [],
+      pipelines: [],
+      runs: [],
+    }),
+  );
+  assert.ok(empty.ok);
+  const html = render(ui.Demo, { initial: { kind: 'state', state: demoState(empty.value, []).state } });
+  for (const text of ['No items in this sprint.', 'No pull requests.', 'No pipelines.', 'The demo wiki has no pages.']) {
+    assert.ok(html.includes(text), text);
+  }
+  assert.ok(!html.includes('metric-value'));
+});
+
+test('render: the workspace Overview shows no demo data, only the way to it', () => {
+  const state = overviewState({
+    wikis: [{ kind: 'ado', dir: '/made/up/wiki', label: 'wiki', pages: 3, home: '/made/up/wiki/Home.md' }],
+    workspace: 'made-up',
+    observedAt: new Date('2026-12-14T12:00:00Z'),
+  });
+  const html = render(ui.App, { initial: state });
+  assert.ok(html.includes('>Open the demo project</button>'));
+  for (const text of ['Demo data', 'made up', 'pill-demo', 'Project Atlas']) assert.ok(!html.includes(text), text);
+  assert.ok(html.includes('<span class="metric-value">3</span>'));
+});

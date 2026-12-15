@@ -129,7 +129,7 @@ export class BacklogSource implements vscode.Disposable {
     } catch (err) {
       if (target !== this.#target) return;
       const reason = String((err instanceof Error && err.message) || err).slice(0, 600);
-      this.#feed.signedOut(sourceOf(target), /cancel/i.test(reason) ? 'Signing in was cancelled.' : `Signing in did not work. ${reason}`);
+      this.#feed.signedOut(sourceOf(target), /cancel|did not consent/i.test(reason) ? 'Signing in was cancelled.' : `Signing in did not work. ${reason}`);
     } finally {
       this.#signingIn = false;
     }

@@ -86,7 +86,10 @@ test('azure devops: a long list is read in parts, to a limit that is said', asyn
   const links = Array.from({ length: 450 }, (_, i) => ({ target: { id: i + 1 } }));
   const { provider, calls } = backlog((c) => {
     if (/iterations\/[^/]+\/workitems/.test(c.path)) return { body: { workItemRelations: links } };
-    if (c.path.includes('workitemsbatch')) return { body: { value: c.body.ids.filter((id: number) => id !== 7).map((id: number) => ({ ...ITEMS[0], id })) } };
+    if (c.path.includes('workitemsbatch')) {
+      assert.equal(c.body.errorPolicy, 'Omit');
+      return { body: { value: c.body.ids.map((id: number) => (id === 7 ? null : { ...ITEMS[0], id })) } };
+    }
     return undefined;
   });
   const page = await provider.backlog(signal());

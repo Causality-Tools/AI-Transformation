@@ -2,11 +2,13 @@
 
 A delivery workbench built as an extension of official VS Code. It brings together a project's living wiki,
 backlog, repositories and pipelines, for developers and project managers alike. This is early work. Today the
-extension is the Wiki Viewer described below, with the first Studio views and a made-up demo project beside it. The plan, the decisions and
-the backlog are in the [wiki](https://github.com/Causality-Tools/AI-Transformation/wiki).
+extension is the Wiki Viewer described below, with the first Studio views and a made-up demo project beside it. The
+plan, the decisions and the backlog are in the [wiki](https://github.com/Causality-Tools/AI-Transformation/wiki).
 
-The repository was called `vsc-wiki-viewer`. The extension keeps its identity, `causality-tools.wiki-viewer`,
-and every `wikiViewer.*` command and setting, so an installed copy updates in place.
+**If you had Wiki Viewer:** from version 0.4.1 VS Code lists this extension as **AI Transformation**. It is the same
+extension under a new name. It keeps its identity, `causality-tools.wiki-viewer`, and every `wikiViewer.*` command and
+setting, so an installed copy updates in place and there is nothing to change. The repository was called
+`vsc-wiki-viewer`.
 
 ## Install
 

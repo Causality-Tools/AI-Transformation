@@ -60,13 +60,23 @@ chosen.
 
 The **AI Transformation** icon in the activity bar opens the Studio side bar, which has two views:
 
-- **Studio** lists the sections. Overview and Living Wiki work today. Backlog, Repositories, Pipelines, Quality &
-  Evidence and Project Graph are listed as "Not available yet" until they have a data source.
+- **Studio** lists the sections. Overview, Living Wiki and Repositories work today. The rest are listed as "Not
+  available yet" until they have a data source.
 - **Living Wiki** shows the same page tree as the Explorer's Wiki view.
 
 **AI Transformation: Open Overview** opens a dashboard in the editor area. It shows only what it has read: the
 wikis in this workspace, their page counts and when they were read, with a button to open each one. A section
 with no data source says so; nothing on it is made up.
+
+### Repositories
+
+The Overview's **Repositories** card shows each repository's branch, uncommitted files, and commits to push and pull. It
+reads them through VS Code's own Git support and never runs Git, fetches, or changes anything, so "to push" and "to
+pull" are as of your last fetch.
+
+With a [project file](#the-project-file) at the top of the open folder, the Overview takes the project's name and lists
+that project's repositories. It says so when one is not on this computer yet, or when its folder holds a different
+repository. Without one, it lists the repositories open in the window.
 
 ### The demo project
 
@@ -99,7 +109,8 @@ whole if anything is wrong, such as a path that leads out of the folder; the pan
 A project file says what a project is made of: its name, how confidential it is, its wikis and repositories and the
 folder each goes in, and its Azure DevOps backlog and pipelines. Its name ends in `.ai-project.json`, in
 lower case. Today the
-extension only checks it; setting up a workspace from one comes next.
+extension checks it and, at the top of the open folder, shows its project on the Overview. Setting up a workspace from one
+comes later.
 
 To write one, make a file such as `my-project.ai-project.json`, press Ctrl+Space and choose **New project**. VS Code
 then suggests each field, says what it is for, and underlines mistakes as you type. **AI Transformation: Check Project

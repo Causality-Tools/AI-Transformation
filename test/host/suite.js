@@ -147,7 +147,7 @@ exports.run = async function run() {
 
     await check('the Studio views and commands are registered', async () => {
       const known = new Set(await vscode.commands.getCommands(true));
-      for (const name of ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup', 'switchLightDark', 'checkProjectFile']) {
+      for (const name of ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup', 'switchLightDark', 'checkProjectFile', 'openRepositories']) {
         assert.ok(known.has(`aiTransformation.${name}`), `${name} is missing`);
       }
       await vscode.commands.executeCommand('aiTransformation.nav.focus');
@@ -172,6 +172,44 @@ exports.run = async function run() {
         return input instanceof vscode.TabInputWebview && input.viewType.endsWith('aiTransformation.demo') && tab.label === 'Project Atlas (demo)';
       });
       assert.ok(shown, `the demo tab did not open with its title (${vscode.window.tabGroups.activeTabGroup.activeTab?.label})`);
+    });
+
+    await check('a project file at the top of the folder names the project and its repositories, read from Git', async () => {
+      const state = () => vscode.commands.executeCommand('aiTransformation.overview.state');
+      const wait = async (test, ms = 15000) => {
+        let last;
+        for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) if (test((last = await state()))) return last;
+        throw new Error(`the Overview did not get there: ${JSON.stringify({ project: last.project, repositories: last.repositories })}`);
+      };
+      // The example below the top, in examples/demo-atlas, and the ones in projects/ are not this folder's project.
+      await wait((s) => s.project.status === 'none' && s.repositories.status === 'ready' && s.repositories.from === 'window');
+      const file = path.join(ws, 'made-up.ai-project.json');
+      const project = JSON.parse(fs.readFileSync(path.join(ws, GOOD_PROJECT), 'utf8'));
+      project.repositories[0].path = 'clones/frontend';
+      project.repositories[1].path = 'backend';
+      project.repositories.push({ ...project.repositories[0], id: 'later', remote: `${project.repositories[0].remote}2`, path: 'clones/later' });
+      fs.writeFileSync(file, JSON.stringify(project));
+      try {
+        const s = await wait((x) => x.project.status === 'ready' && x.repositories.items.filter((r) => r.status === 'ready').length === 2);
+        assert.equal(s.project.name, project.displayName);
+        assert.deepEqual(
+          s.repositories.items.map((r) => [r.label, r.status, r.branch, r.changes, r.ahead]),
+          [
+            ['frontend', 'ready', 'main', 1, null],
+            ['backend', 'ready', 'main', 1, null],
+            ['later', 'missing', null, 0, null],
+          ],
+        );
+        assert.ok(!JSON.stringify(s).includes(ws) && !JSON.stringify(s).includes('dev.azure.com'), 'a folder or an address reached the page');
+        fs.rmSync(path.join(ws, 'clones', 'frontend', 'new.txt'));
+        await wait((x) => x.repositories.items[0].changes === 0);
+        fs.writeFileSync(file, '{}');
+        await wait((x) => x.project.status === 'invalid' && x.repositories.from === 'window');
+      } finally {
+        fs.rmSync(file, { force: true });
+      }
+      await wait((x) => x.project.status === 'none');
+      await vscode.commands.executeCommand('aiTransformation.openRepositories');
     });
 
     const demoWiki = path.join(vscode.extensions.getExtension(ID).extensionPath, 'examples', 'demo-atlas', 'wiki');

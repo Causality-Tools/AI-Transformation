@@ -1,5 +1,7 @@
 // What the Overview panel shows, built from facts the extension has observed. Pure, so it is tested without VS Code.
 
+import type { CLASSIFICATIONS } from './projectSchema.mts';
+import { READING, type RepositoriesState } from './repositories.mts';
 import { SECTIONS, type Availability } from './sections.mts';
 import type { Look } from './setup.mts';
 
@@ -31,13 +33,22 @@ export interface SectionCard {
   detail: string;
 }
 
+/** The project file at the top of the open folder, as a webview may see it. */
+export type ProjectView =
+  | { status: 'none' }
+  | { status: 'several'; count: number }
+  | { status: 'invalid'; problems: number }
+  | { status: 'ready'; name: string; classification: (typeof CLASSIFICATIONS)[number] };
+
 export interface OverviewState {
   /** When the extension last read the wikis, as ISO UTC; null while they are still being read. */
   observedAt: string | null;
   workspace: string;
   /** Null while the wikis are still being read. */
   wikis: WikiSummary[] | null;
-  /** The sections that are not on the Overview's own wiki card. */
+  project: ProjectView;
+  repositories: RepositoriesState;
+  /** The sections with no data source yet. */
   sections: SectionCard[];
   /** The colours in use: one of ours, 'other', or null under a high-contrast theme, when there is nothing to pick. */
   look: Look | 'other' | null;
@@ -59,12 +70,16 @@ export function overviewState(input: {
   /** When the wikis were read: not when this state is built, which may be much later. */
   observedAt: Date | undefined;
   look: OverviewState['look'];
+  project?: ProjectView;
+  repositories?: RepositoriesState;
 }): OverviewState {
   return {
     observedAt: input.wikis && input.observedAt ? input.observedAt.toISOString() : null,
     workspace: input.workspace || 'No folder open',
     wikis: wikiSummaries(input.wikis),
-    sections: SECTIONS.filter((s) => s.id !== 'overview' && s.id !== 'wiki').map(({ id, label, availability, detail }) => ({
+    project: input.project ?? { status: 'none' },
+    repositories: input.repositories ?? READING,
+    sections: SECTIONS.filter((s) => s.availability === 'unavailable').map(({ id, label, availability, detail }) => ({
       id,
       label,
       availability,

@@ -29,7 +29,9 @@ import {
   type Link,
 } from './demo.mts';
 import type { HomeState } from './home.mts';
-import type { OverviewState, SectionCard, WikiSummary } from './overview.mts';
+import type { OverviewState, ProjectView, SectionCard, WikiSummary } from './overview.mts';
+import { CLASSIFICATIONS } from './projectSchema.mts';
+import { GIT_STATUSES, MAX_REPOSITORIES, REPO_STATUSES, type RepositoriesState } from './repositories.mts';
 import { LOOKS, type Look, type SetupState } from './setup.mts';
 
 export const PROTOCOL_VERSION = 1;
@@ -43,16 +45,23 @@ interface Envelope<T extends string> {
   type: T;
 }
 
-/** From the Overview to the extension. */
+const OVERVIEW_ACTIONS = ['overview.ready', 'wiki.show', 'demo.show', 'project.check', 'repositories.show'] as const;
+export type OverviewAction = (typeof OVERVIEW_ACTIONS)[number];
+
+/** From the Overview to the extension. `repositories.show` opens VS Code's Source Control view. */
 export type ToExtension =
-  | Envelope<'overview.ready'>
-  | Envelope<'wiki.show'>
-  | Envelope<'demo.show'>
+  | Envelope<OverviewAction>
   | (Envelope<'look.pick'> & { payload: { look: Look } })
   | (Envelope<'wiki.open'> & { payload: { wikiId: string } });
 
+/** The parts of the Overview the side bar can open it at. */
+export const SCREENS = ['overview', 'repositories'] as const;
+export type Screen = (typeof SCREENS)[number];
+
 /** From the extension to the Overview. */
-export type ToWebview = Envelope<'overview.state'> & { payload: OverviewState };
+export type ToWebview =
+  | (Envelope<'overview.state'> & { payload: OverviewState })
+  | (Envelope<'screen.show'> & { payload: { screen: Screen } });
 
 /** From the demo panel to the extension. */
 export type FromDemo =
@@ -109,11 +118,9 @@ function envelope(raw: unknown, payload: boolean): raw is Obj & Envelope<string>
 
 export function parseToExtension(raw: unknown): ToExtension | undefined {
   if (!isObj(raw)) return undefined;
+  const action = OVERVIEW_ACTIONS.find((a) => a === raw.type);
+  if (action) return envelope(raw, false) ? { v: PROTOCOL_VERSION, requestId: raw.requestId, type: action } : undefined;
   switch (raw.type) {
-    case 'overview.ready':
-    case 'wiki.show':
-    case 'demo.show':
-      return envelope(raw, false) ? { v: PROTOCOL_VERSION, requestId: raw.requestId, type: raw.type } : undefined;
     case 'wiki.open':
       return wikiOpen(raw);
     case 'look.pick': {
@@ -169,10 +176,54 @@ function section(x: unknown): x is SectionCard {
   );
 }
 
+function project(x: unknown): x is ProjectView {
+  if (!isObj(x)) return false;
+  switch (x.status) {
+    case 'none':
+      return hasOnly(x, ['status']);
+    case 'several':
+      return hasOnly(x, ['status', 'count']) && isCount(x.count);
+    case 'invalid':
+      return hasOnly(x, ['status', 'problems']) && isCount(x.problems);
+    case 'ready':
+      return hasOnly(x, ['status', 'name', 'classification']) && isText(x.name) && CLASSIFICATIONS.some((c) => c === x.classification);
+    default:
+      return false;
+  }
+}
+
+const BRANCH_NAME = /^[^\p{C}]{1,300}$/u;
+
+function repositories(x: unknown): x is RepositoriesState {
+  try {
+    const o = fields(x, 'repositories', ['status', 'observedAt', 'from', 'items']);
+    oneOf(o.status, 'status', GIT_STATUSES);
+    nullable(o.observedAt, 'observedAt', instant);
+    oneOf(o.from, 'from', ['project', 'window']);
+    list(o.items, 'items', MAX_REPOSITORIES, (v, at) => {
+      const r = fields(v, at, ['id', 'label', 'status', 'required', 'branch', 'commit', 'changes', 'conflicts', 'ahead', 'behind']);
+      token(r.id, `${at}.id`, /^r\d{1,2}$/);
+      text(r.label, `${at}.label`, 300);
+      oneOf(r.status, `${at}.status`, REPO_STATUSES);
+      bool(r.required, `${at}.required`);
+      nullable(r.branch, `${at}.branch`, (b, a) => token(b, a, BRANCH_NAME));
+      nullable(r.commit, `${at}.commit`, (c, a) => token(c, a, /^[0-9a-f]{7,40}$/));
+      for (const k of ['changes', 'conflicts']) count(r[k], `${at}.${k}`);
+      for (const k of ['ahead', 'behind']) nullable(r[k], `${at}.${k}`, (n, a) => count(n, a));
+    });
+    return true;
+  } catch (err) {
+    if (err instanceof Invalid) return false;
+    throw err;
+  }
+}
+
 function state(x: unknown): x is OverviewState {
   return (
     isObj(x) &&
-    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'sections', 'look']) &&
+    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'sections', 'look']) &&
+    project(x.project) &&
+    repositories(x.repositories) &&
     (x.look === null || x.look === 'other' || LOOKS.some((l) => l === x.look)) &&
     (x.observedAt === null || (typeof x.observedAt === 'string' && !Number.isNaN(Date.parse(x.observedAt)))) &&
     isText(x.workspace, 500) &&
@@ -184,8 +235,11 @@ function state(x: unknown): x is OverviewState {
 }
 
 export function parseToWebview(raw: unknown): ToWebview | undefined {
-  if (!isObj(raw) || raw.type !== 'overview.state' || !envelope(raw, true) || !state(raw.payload)) return undefined;
-  return raw as unknown as ToWebview;
+  if (!isObj(raw) || !envelope(raw, true)) return undefined;
+  const p = raw.payload;
+  const ok =
+    raw.type === 'overview.state' ? state(p) : raw.type === 'screen.show' && isObj(p) && hasOnly(p, ['screen']) && SCREENS.some((s) => s === p.screen);
+  return ok ? (raw as unknown as ToWebview) : undefined;
 }
 
 function setup(x: unknown): x is SetupState {

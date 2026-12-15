@@ -43,8 +43,9 @@ export const SECTIONS: readonly Section[] = [
     id: 'repositories',
     label: 'Repositories',
     icon: 'repo',
-    availability: 'unavailable',
-    detail: 'Each repository’s branch, local changes and pull requests.',
+    availability: 'live',
+    detail: 'Each repository’s branch, uncommitted changes, and commits to push or pull.',
+    command: 'aiTransformation.openRepositories',
   },
   {
     id: 'pipelines',

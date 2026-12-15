@@ -10,7 +10,7 @@ const WIKIS: WikiInfo[] = [
 ];
 const AT = new Date('2026-12-14T12:00:00Z');
 
-test('sections: Overview and Living Wiki first and live; the rest labelled unavailable with no command', () => {
+test('sections: Overview and Living Wiki first; the rest labelled unavailable with no command', () => {
   assert.deepEqual(
     SECTIONS.slice(0, 2).map((s) => [s.id, s.availability]),
     [
@@ -35,7 +35,7 @@ test('overview: wikis get opaque ids, and no folder path reaches the webview', (
   assert.ok(!JSON.stringify(state).includes('/made/up'));
   assert.deepEqual(
     state.sections.map((s) => s.id),
-    ['backlog', 'repositories', 'pipelines', 'quality', 'graph'],
+    ['backlog', 'pipelines', 'quality', 'graph'],
   );
   assert.ok(state.sections.every((s) => s.availability === 'unavailable'));
 });

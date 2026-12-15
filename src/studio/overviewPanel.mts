@@ -2,10 +2,14 @@
 // under a content security policy with a fresh nonce, and takes only the messages protocol.mts allows.
 
 import * as vscode from 'vscode';
-import { overviewState, wikiId, type WikiInfo } from './overview.mts';
-import { PROTOCOL_VERSION, parseToExtension, type ToWebview } from './protocol.mts';
+import { overviewState, wikiId, type OverviewState, type WikiInfo } from './overview.mts';
+import type { ProjectSource } from './projectSource.mts';
+import { PROTOCOL_VERSION, parseToExtension, type Screen, type ToWebview } from './protocol.mts';
+import type { RepositorySource } from './repositorySource.mts';
 import type { Look } from './setup.mts';
 import { tabIcon, webviewHtml } from './webviewHtml.mts';
+
+type Unsent<T> = T extends unknown ? Omit<T, 'v' | 'requestId'> : never;
 
 export const OVERVIEW_VIEW_TYPE = 'aiTransformation.overview';
 
@@ -26,6 +30,16 @@ export interface LookApi {
   pick(look: Look): void;
 }
 
+/** Everything the Overview shows, and what its buttons reach. */
+export interface Sources {
+  wiki: WikiApi;
+  look: LookApi;
+  project: ProjectSource;
+  repositories: RepositorySource;
+  /** Check Project File, on the project's own file. */
+  checkProject(): void;
+}
+
 /** Opens a wiki's first page. The id is resolved here, against the wikis the extension found; a webview never names
  *  a file. */
 export function openWiki(wiki: WikiApi, id: string): void {
@@ -34,17 +48,32 @@ export function openWiki(wiki: WikiApi, id: string): void {
   else void vscode.commands.executeCommand('aiTransformation.wiki.focus');
 }
 
+/** What the Overview shows now. */
+export function currentState({ wiki, look, project, repositories }: Sources): OverviewState {
+  return overviewState({
+    wikis: wiki.list(),
+    workspace: vscode.workspace.name ?? vscode.workspace.workspaceFolders?.[0]?.name,
+    observedAt: wiki.observedAt(),
+    look: look.current(),
+    project: project.view(),
+    repositories: repositories.state(),
+  });
+}
+
 export class OverviewPanel {
   private static current: OverviewPanel | undefined;
   private readonly panel: vscode.WebviewPanel;
-  private readonly wiki: WikiApi;
-  private readonly look: LookApi;
+  private readonly sources: Sources;
   private readonly disposables: vscode.Disposable[] = [];
   private sent = 0;
+  /** The part to open at, kept until the page is ready to hear it. */
+  private waiting: Screen | undefined;
+  private ready = false;
 
-  static show(extensionUri: vscode.Uri, wiki: WikiApi, look: LookApi): void {
+  static show(extensionUri: vscode.Uri, sources: Sources, screen?: Screen): void {
     if (OverviewPanel.current) {
       OverviewPanel.current.panel.reveal();
+      OverviewPanel.current.go(screen);
       return;
     }
     const root = vscode.Uri.joinPath(extensionUri, 'dist', 'webview');
@@ -53,20 +82,30 @@ export class OverviewPanel {
       localResourceRoots: [root],
     });
     panel.iconPath = tabIcon(extensionUri);
-    OverviewPanel.current = new OverviewPanel(panel, root, wiki, look);
+    OverviewPanel.current = new OverviewPanel(panel, root, sources);
+    OverviewPanel.current.go(screen);
   }
 
-  private constructor(panel: vscode.WebviewPanel, root: vscode.Uri, wiki: WikiApi, look: LookApi) {
+  private constructor(panel: vscode.WebviewPanel, root: vscode.Uri, sources: Sources) {
     this.panel = panel;
-    this.wiki = wiki;
-    this.look = look;
+    this.sources = sources;
+    const { wiki, look, project, repositories } = sources;
     panel.webview.html = webviewHtml(panel.webview, root, { title: 'Overview', bundle: 'overview' });
     this.disposables.push(
       panel.onDidDispose(() => this.dispose()),
       panel.webview.onDidReceiveMessage((raw) => this.receive(raw)),
-      wiki.onDidChange(() => this.post()),
-      look.onDidChange(() => this.post()),
+      // VS Code throws a hidden tab's page away, and the page says it is ready again when it is back.
+      panel.onDidChangeViewState(() => {
+        if (!panel.visible) this.ready = false;
+      }),
+      ...[wiki, look, project, repositories].map((source) => source.onDidChange(() => this.post())),
     );
+  }
+
+  private go(screen: Screen | undefined): void {
+    if (!screen) return;
+    if (this.ready) this.send({ type: 'screen.show', payload: { screen } });
+    else this.waiting = screen;
   }
 
   private receive(raw: unknown): void {
@@ -76,8 +115,19 @@ export class OverviewPanel {
       return;
     }
     switch (message.type) {
-      case 'overview.ready':
+      case 'overview.ready': {
+        this.ready = true;
         this.post();
+        const screen = this.waiting;
+        this.waiting = undefined;
+        this.go(screen);
+        break;
+      }
+      case 'project.check':
+        this.sources.checkProject();
+        break;
+      case 'repositories.show':
+        void vscode.commands.executeCommand('workbench.view.scm');
         break;
       case 'wiki.show':
         void vscode.commands.executeCommand('aiTransformation.wiki.focus');
@@ -86,28 +136,20 @@ export class OverviewPanel {
         void vscode.commands.executeCommand('aiTransformation.openDemo');
         break;
       case 'look.pick':
-        this.look.pick(message.payload.look);
+        this.sources.look.pick(message.payload.look);
         break;
       case 'wiki.open':
-        openWiki(this.wiki, message.payload.wikiId);
+        openWiki(this.sources.wiki, message.payload.wikiId);
         break;
     }
   }
 
   private post(): void {
-    const folders = vscode.workspace.workspaceFolders;
-    const message: ToWebview = {
-      v: PROTOCOL_VERSION,
-      requestId: `state-${++this.sent}`,
-      type: 'overview.state',
-      payload: overviewState({
-        wikis: this.wiki.list(),
-        workspace: vscode.workspace.name ?? folders?.[0]?.name,
-        observedAt: this.wiki.observedAt(),
-        look: this.look.current(),
-      }),
-    };
-    void this.panel.webview.postMessage(message);
+    this.send({ type: 'overview.state', payload: currentState(this.sources) });
+  }
+
+  private send(message: Unsent<ToWebview>): void {
+    void this.panel.webview.postMessage({ v: PROTOCOL_VERSION, requestId: `state-${++this.sent}`, ...message });
   }
 
   private dispose(): void {

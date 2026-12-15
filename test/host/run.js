@@ -6,7 +6,7 @@
 //
 //   npm run test:host
 
-const { spawn } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { makeTree, prefixed } = require('../tree');
@@ -27,6 +27,23 @@ function editor() {
   }
 }
 
+/** Two made-up clones: one in the workspace, and one outside it that a link leads to. Nothing is fetched. */
+function makeRepositories(scratch, workspace) {
+  const clone = (dir, remote) => {
+    fs.mkdirSync(dir, { recursive: true });
+    const git = (...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=Made up', '-c', 'user.email=made-up@example.com', ...args], { stdio: 'ignore' });
+    git('init', '--initial-branch=main');
+    git('remote', 'add', 'origin', remote);
+    fs.writeFileSync(path.join(dir, 'README.md'), 'Made up.\n');
+    git('add', '.');
+    git('commit', '--no-gpg-sign', '-m', 'Made up');
+    fs.writeFileSync(path.join(dir, 'new.txt'), 'Not committed.\n');
+  };
+  clone(path.join(workspace, 'clones', 'frontend'), 'https://example-org@dev.azure.com/example-org/Atlas/_git/frontend');
+  clone(path.join(scratch, 'elsewhere', 'backend'), 'git@github.com:example-org/backend.git');
+  fs.symlinkSync(path.join(scratch, 'elsewhere', 'backend'), path.join(workspace, 'backend'), 'junction');
+}
+
 function main() {
   const bin = editor();
   if (!fs.existsSync(bin)) {
@@ -37,6 +54,7 @@ function main() {
   // One temporary folder holds the workspace, the editor's own data and the suite's result.json.
   const scratch = fs.realpathSync(makeTree(prefixed('workspace', WORKSPACE)));
   const workspace = path.join(scratch, 'workspace');
+  makeRepositories(scratch, workspace);
   const args = [
     `--extensionDevelopmentPath=${REPO}`,
     `--extensionTestsPath=${path.join(__dirname, 'suite.js')}`,

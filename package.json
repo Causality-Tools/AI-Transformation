@@ -95,6 +95,12 @@
         "icon": "$(dashboard)"
       },
       {
+        "command": "aiTransformation.openRepositories",
+        "title": "Open Repositories",
+        "category": "AI Transformation",
+        "icon": "$(repo)"
+      },
+      {
         "command": "aiTransformation.openDemo",
         "title": "Open Demo Project",
         "category": "AI Transformation",

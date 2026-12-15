@@ -184,3 +184,40 @@ test('render: the Overview offers Light, Dark and Match computer, with the one i
   assert.deepEqual(pressed(view('other')), [], 'a theme that is not ours is shown as one of ours');
   assert.equal(count(view(null), 'look-choice'), 0, 'high contrast is offered a switch');
 });
+
+test('render: the Overview names the project, and each repository says where it stands', () => {
+  const row = { id: 'r0', label: 'frontend', status: 'ready', required: true, branch: 'main', commit: '1c8e2a70', changes: 0, conflicts: 0, ahead: 0, behind: 0 } as const;
+  const view = (over: Partial<Parameters<typeof overviewState>[0]> = {}) =>
+    render(ui.App, { initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', ...over }) });
+  const html = view({
+    project: { status: 'ready', name: 'Project Atlas', classification: 'client-confidential' },
+    repositories: {
+      status: 'ready',
+      observedAt: '2026-12-15T12:00:00.000Z',
+      from: 'project',
+      items: [
+        row,
+        { ...row, id: 'r1', label: 'backend', changes: 1, ahead: 2, behind: 3 },
+        { ...row, id: 'r2', label: 'loose', branch: null, ahead: null, behind: null },
+        { ...row, id: 'r3', label: 'tools', status: 'missing', required: false },
+        { ...row, id: 'r4', label: 'wrong', status: 'different' },
+      ],
+    },
+  });
+  for (const text of [
+    '>Project Atlas</h1>',
+    'Client confidential · made-up',
+    '<span class="metric-value">1</span><span class="metric-label">of 3 repositories have uncommitted changes</span>',
+    'Nothing uncommitted · level with the server',
+    '<strong>1 uncommitted file</strong> · 2 to push, 3 to pull',
+    'No branch checked out · at <code>1c8e2a70</code>',
+    'follows no branch on the server',
+    'Not on this computer yet (optional)',
+    'Its folder holds a different repository',
+    'opening this does not fetch',
+  ]) assert.ok(html.includes(text), text);
+  assert.ok(!html.includes('No project file here'));
+  assert.ok(view().includes('No project file here'));
+  assert.ok(view({ project: { status: 'invalid', problems: 2 } }).includes('The project file has 2 problems'));
+  assert.ok(view({ repositories: { status: 'off', observedAt: null, from: 'window', items: [] } }).includes('Git support is off'));
+});

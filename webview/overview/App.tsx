@@ -3,12 +3,14 @@
 // styles.
 
 import { useEffect, useRef, useState } from 'react';
-import type { OverviewState, SectionCard, WikiSummary } from '../../src/studio/overview.mts';
-import { PROTOCOL_VERSION, parseToWebview, type ToExtension } from '../../src/studio/protocol.mts';
+import type { OverviewState, ProjectView, SectionCard, WikiSummary } from '../../src/studio/overview.mts';
+import { PROTOCOL_VERSION, parseToWebview, type OverviewAction, type Screen, type ToExtension } from '../../src/studio/protocol.mts';
+import type { RepoRow, RepositoriesState } from '../../src/studio/repositories.mts';
 import type { Look } from '../../src/studio/setup.mts';
 import { Brand, Time, plural } from '../shared.tsx';
 
 type Post = (message: ToExtension) => void;
+type Act = (type: OverviewAction) => void;
 
 const KIND: Record<WikiSummary['kind'], string> = { github: 'GitHub wiki', ado: 'Azure DevOps wiki' };
 
@@ -32,7 +34,7 @@ function LookSwitch({ look, onPick }: { look: OverviewState['look']; onPick: (lo
   );
 }
 
-function WikiCard({ state, send }: { state: OverviewState; send: (m: ToExtension['type'], wikiId?: string) => void }) {
+function WikiCard({ state, act, openWiki }: { state: OverviewState; act: Act; openWiki: (id: string) => void }) {
   const { wikis } = state;
   const pages = wikis ? wikis.reduce((sum, w) => sum + w.pages, 0) : 0;
   return (
@@ -65,13 +67,13 @@ function WikiCard({ state, send }: { state: OverviewState; send: (m: ToExtension
                   <span className="wiki-kind">{KIND[w.kind]}</span>
                 </span>
                 <span className="wiki-pages">{plural(w.pages, 'page', 'pages')}</span>
-                <button type="button" className="button" disabled={!w.hasHome} onClick={() => send('wiki.open', w.id)}>
+                <button type="button" className="button" disabled={!w.hasHome} onClick={() => openWiki(w.id)}>
                   Open<span className="visually-hidden"> {w.label}</span>
                 </button>
               </li>
             ))}
           </ul>
-          <button type="button" className="button button-quiet" onClick={() => send('wiki.show')}>
+          <button type="button" className="button button-quiet" onClick={() => act('wiki.show')}>
             Show all pages
           </button>
         </>
@@ -86,6 +88,132 @@ function WikiCard({ state, send }: { state: OverviewState; send: (m: ToExtension
         )}
       </footer>
     </section>
+  );
+}
+
+const LABEL = { internal: 'Internal', 'client-confidential': 'Client confidential', restricted: 'Restricted' } as const;
+
+const NOT_READY: Record<Exclude<RepoRow['status'], 'ready'>, string> = {
+  missing: 'Not on this computer yet',
+  unread: 'Its folder is here, but Git has not opened it',
+  different: 'Its folder holds a different repository',
+};
+
+function Repository({ row }: { row: RepoRow }) {
+  if (row.status !== 'ready') {
+    return (
+      <span className="row-detail">
+        {NOT_READY[row.status]}
+        {!row.required && ' (optional)'}
+      </span>
+    );
+  }
+  const { ahead, behind } = row;
+  return (
+    <>
+      <span className="row-detail">
+        {row.branch ? (
+          <>
+            On <code>{row.branch}</code>
+          </>
+        ) : (
+          <>No branch checked out{row.commit && <> · at <code>{row.commit}</code></>}</>
+        )}
+      </span>
+      <span className="row-detail">
+        {row.changes ? <strong>{plural(row.changes, 'uncommitted file', 'uncommitted files')}</strong> : 'Nothing uncommitted'}
+        {row.conflicts > 0 && <strong className="result-bad"> · {plural(row.conflicts, 'conflict', 'conflicts')}</strong>}
+        {' · '}
+        {ahead === null || behind === null
+          ? 'follows no branch on the server'
+          : ahead || behind
+            ? [ahead && `${ahead} to push`, behind && `${behind} to pull`].filter(Boolean).join(', ')
+            : 'level with the server'}
+      </span>
+    </>
+  );
+}
+
+function RepositoriesCard({ state, act }: { state: RepositoriesState; act: Act }) {
+  const { status, items, from } = state;
+  const ready = items.filter((r) => r.status === 'ready');
+  const changed = ready.filter((r) => r.changes > 0).length;
+  return (
+    <section className="card card-wide" aria-labelledby="card-repositories">
+      <header className="card-head">
+        <h2 id="card-repositories" tabIndex={-1}>
+          Repositories
+        </h2>
+        {status === 'ready' && <span className="pill pill-live">Live</span>}
+      </header>
+      {status === 'reading' ? (
+        <p className="muted" aria-busy="true">
+          Waiting for VS Code’s Git support…
+        </p>
+      ) : status === 'off' ? (
+        <p className="muted">VS Code’s Git support is off, or Git is not installed, so nothing can be read.</p>
+      ) : items.length === 0 ? (
+        <p className="muted">{from === 'project' ? 'The project file lists no repositories.' : 'No repository is open in this window.'}</p>
+      ) : (
+        <>
+          <p className="metric">
+            <span className="metric-value">{changed}</span>
+            <span className="metric-label">of {plural(ready.length, 'repository has', 'repositories have')} uncommitted changes</span>
+          </p>
+          <ul className="rows">
+            {items.map((r) => (
+              <li key={r.id} className="row">
+                <span className="row-main">
+                  <span className="row-title">{r.label}</span>
+                  <Repository row={r} />
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="definition">“To push” and “to pull” are as of the last fetch; opening this does not fetch.</p>
+          <button type="button" className="button button-quiet" onClick={() => act('repositories.show')}>
+            Open Source Control
+          </button>
+        </>
+      )}
+      <footer className="card-foot">
+        Source: Git on this computer{status === 'ready' && from === 'project' && ', for the repositories in the project file'}
+        {state.observedAt && (
+          <>
+            {' '}
+            · read at <Time iso={state.observedAt} />
+          </>
+        )}
+      </footer>
+    </section>
+  );
+}
+
+function ProjectNotice({ project, act }: { project: ProjectView; act: Act }) {
+  if (project.status === 'ready') return null;
+  return (
+    <div className="notice" role="note">
+      {project.status === 'invalid' ? (
+        <>
+          <p>The project file has {plural(project.problems, 'problem', 'problems')}, so it is not used until that is put right.</p>
+          <button type="button" className="button button-quiet" onClick={() => act('project.check')}>
+            Show what is wrong
+          </button>
+        </>
+      ) : project.status === 'several' ? (
+        <p>There are {project.count} project files at the top of this workspace, so none is used. Keep one.</p>
+      ) : (
+        <>
+          <p>
+            No project file here, so this shows what is open in this window. To show your own project, add a file ending in{' '}
+            <code>.ai-project.json</code> at the top of this folder.
+          </p>
+          <button type="button" className="button button-quiet" onClick={() => act('demo.show')}>
+            Open the demo project
+          </button>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -105,26 +233,33 @@ function PlannedCard({ section }: { section: SectionCard }) {
 /** `initial` is for tests, which render the panel without a running extension. */
 export function App({ post, initial }: { post: Post; initial?: OverviewState }) {
   const [state, setState] = useState<OverviewState | undefined>(initial);
+  /** The part to move to, once there is something to show. */
+  const [target, setTarget] = useState<Screen>();
   const counter = useRef(0);
 
-  const send = (type: ToExtension['type'], wikiId?: string) => {
-    const requestId = `req-${++counter.current}`;
-    if (type === 'wiki.open' && wikiId) post({ v: PROTOCOL_VERSION, requestId, type, payload: { wikiId } });
-    else if (type === 'overview.ready' || type === 'wiki.show' || type === 'demo.show') post({ v: PROTOCOL_VERSION, requestId, type });
-  };
-
-  const pick = (look: Look) =>
-    post({ v: PROTOCOL_VERSION, requestId: `req-${++counter.current}`, type: 'look.pick', payload: { look } });
+  const stamp = () => ({ v: PROTOCOL_VERSION, requestId: `req-${++counter.current}` }) as const;
+  const act: Act = (type) => post({ ...stamp(), type });
+  const openWiki = (wikiId: string) => post({ ...stamp(), type: 'wiki.open', payload: { wikiId } });
+  const pick = (look: Look) => post({ ...stamp(), type: 'look.pick', payload: { look } });
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const message = parseToWebview(event.data);
-      if (message) setState(message.payload);
+      if (message?.type === 'overview.state') setState(message.payload);
+      else if (message?.type === 'screen.show') setTarget(message.payload.screen);
     };
     window.addEventListener('message', onMessage);
-    send('overview.ready');
+    act('overview.ready');
     return () => window.removeEventListener('message', onMessage);
   }, []);
+
+  useEffect(() => {
+    if (!state || !target) return;
+    const heading = document.getElementById(target === 'repositories' ? 'card-repositories' : 'title');
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: 'center' });
+    setTarget(undefined);
+  }, [state, target]);
 
   return (
     <div className="page">
@@ -133,10 +268,11 @@ export function App({ post, initial }: { post: Post; initial?: OverviewState }) 
           <Brand />
           {state && <LookSwitch look={state.look} onPick={pick} />}
         </div>
-        <h1>Overview</h1>
+        <h1 id="title" tabIndex={-1}>{state?.project.status === 'ready' ? state.project.name : 'Overview'}</h1>
         <p className="context" aria-live="polite">
           {state ? (
             <>
+              {state.project.status === 'ready' && `${LABEL[state.project.classification]} · `}
               {state.workspace}
               {state.observedAt ? (
                 <>
@@ -152,18 +288,11 @@ export function App({ post, initial }: { post: Post; initial?: OverviewState }) 
           )}
         </p>
       </header>
-      <div className="notice" role="note">
-        <p>
-          No project is set up yet, so this shows what can be read from the files in this workspace. The other
-          sections arrive with project setup and their data sources.
-        </p>
-        <button type="button" className="button button-quiet" onClick={() => send('demo.show')}>
-          Open the demo project
-        </button>
-      </div>
+      {state && <ProjectNotice project={state.project} act={act} />}
       {state && (
         <main className="grid">
-          <WikiCard state={state} send={send} />
+          <WikiCard state={state} act={act} openWiki={openWiki} />
+          <RepositoriesCard state={state.repositories} act={act} />
           {state.sections.map((s) => (
             <PlannedCard key={s.id} section={s} />
           ))}

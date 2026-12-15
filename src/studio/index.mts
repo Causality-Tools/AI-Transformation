@@ -5,8 +5,10 @@ import * as vscode from 'vscode';
 import { DEMO_SCHEME, DemoData, DemoFiles, DemoPanel, openDemoTarget } from './demoPanel.mts';
 import { Home } from './homePanel.mts';
 import { NavTree } from './navTree.mts';
-import { OverviewPanel, type WikiApi } from './overviewPanel.mts';
+import { OverviewPanel, currentState, type Sources, type WikiApi } from './overviewPanel.mts';
 import { ProjectChecks } from './projectChecks.mts';
+import { ProjectSource } from './projectSource.mts';
+import { RepositorySource } from './repositorySource.mts';
 import type { Look } from './setup.mts';
 import { Setup } from './setupService.mts';
 
@@ -23,11 +25,26 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     onDidChange: setup.onDidChange,
     pick: (choice: Look) => void pickLook(setup, choice),
   };
+  const checks = new ProjectChecks();
+  const project = new ProjectSource();
+  const repositories = new RepositorySource(project);
+  const sources: Sources = {
+    wiki,
+    look,
+    project,
+    repositories,
+    checkProject: () => void project.open().then(() => checks.run()),
+  };
   context.subscriptions.push(
     setup,
+    checks,
+    project,
+    repositories,
     nav,
     vscode.window.createTreeView('aiTransformation.nav', { treeDataProvider: nav }),
-    vscode.commands.registerCommand('aiTransformation.openOverview', () => OverviewPanel.show(context.extensionUri, wiki, look)),
+    vscode.commands.registerCommand('aiTransformation.openOverview', () => OverviewPanel.show(context.extensionUri, sources)),
+    vscode.commands.registerCommand('aiTransformation.openRepositories', () => OverviewPanel.show(context.extensionUri, sources, 'repositories')),
+    vscode.commands.registerCommand('aiTransformation.checkProjectFile', () => checks.run()),
     vscode.commands.registerCommand('aiTransformation.switchLightDark', () => {
       const light = vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Light;
       return pickLook(setup, light ? 'dark' : 'light');
@@ -36,13 +53,9 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     // Not in the manifest, so not in the Command Palette: the demo panel's own route to open what it offers, by
     // opaque id only. The host tests use it to follow the same route.
     vscode.commands.registerCommand('aiTransformation.demo.openTarget', open),
+    // Not in the manifest either: exactly what the Overview is sent, for the host tests.
+    vscode.commands.registerCommand('aiTransformation.overview.state', () => currentState(sources)),
     vscode.workspace.registerTextDocumentContentProvider(DEMO_SCHEME, new DemoFiles(demo)),
-  );
-
-  const checks = new ProjectChecks();
-  context.subscriptions.push(
-    checks,
-    vscode.commands.registerCommand('aiTransformation.checkProjectFile', () => checks.run()),
   );
 
   const home = new Home(context.extensionUri, wiki, setup);

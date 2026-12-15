@@ -79,6 +79,9 @@ const FIELDS = ['System.Id', 'System.WorkItemType', 'System.Title', 'System.Stat
 /** Each type's states, and the kind of state each is. */
 type States = Map<string, Map<string, Category>>;
 
+/** What the card names as its source. */
+export const sourceOf = ({ project, team }: Target) => `Azure DevOps, ${project}${team ? `, ${team}` : ''}`;
+
 export class AzureBacklog implements BacklogProvider {
   readonly source: string;
   readonly #target: Target;
@@ -88,7 +91,7 @@ export class AzureBacklog implements BacklogProvider {
   #states: States | undefined;
 
   constructor(target: Target, use: { token: () => Promise<string>; fetch: Fetch; sleep?: (ms: number) => Promise<void> }) {
-    this.source = `Azure DevOps, ${target.project}${target.team ? `, ${target.team}` : ''}`;
+    this.source = sourceOf(target);
     this.#target = target;
     this.#token = use.token;
     this.#fetch = use.fetch;

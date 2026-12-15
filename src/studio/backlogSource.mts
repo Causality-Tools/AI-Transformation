@@ -3,7 +3,7 @@
 // shown. Nothing is contacted until the person presses Connect once for that organisation.
 
 import * as vscode from 'vscode';
-import { AzureBacklog, itemUrl, tenantOf, type Fetch, type Target } from './azureDevOps.mts';
+import { AzureBacklog, itemUrl, sourceOf, tenantOf, type Fetch, type Target } from './azureDevOps.mts';
 import { BacklogFeed, type BacklogState, type ItemState } from './backlog.mts';
 import { AZURE_DEVOPS } from './projectSchema.mts';
 import type { ProjectSource } from './projectSource.mts';
@@ -75,14 +75,12 @@ export class BacklogSource implements vscode.Disposable {
     }
     if (JSON.stringify(target) === JSON.stringify(this.#target)) return;
     this.#target = target;
-    if (this.#tenants()[this.#key] === undefined) this.#feed.signedOut(this.#source(target));
+    if (this.#tenants()[this.#key] === undefined) this.#feed.signedOut(sourceOf(target));
     else {
-      this.#feed.starting(this.#source(target));
+      this.#feed.starting(sourceOf(target));
       void this.#resume();
     }
   }
-
-  #source = (target: Target) => `Azure DevOps, ${target.project}`;
 
   #scopes(tenant: string | undefined): string[] {
     return tenant ? [SCOPE, `VSCODE_TENANT:${tenant}`] : [SCOPE];
@@ -100,7 +98,7 @@ export class BacklogSource implements vscode.Disposable {
     const signedIn = await this.#signedIn(scopes);
     if (target !== this.#target) return;
     if (signedIn) await this.#read(target, scopes);
-    else this.#feed.signedOut(this.#source(target));
+    else this.#feed.signedOut(sourceOf(target));
   }
 
   /** Someone signed in or out, here or in another window. A sign-out drops what was read; nothing else is read again,
@@ -113,7 +111,7 @@ export class BacklogSource implements vscode.Disposable {
     if (target !== this.#target) return;
     const out = this.#feed.state.status === 'signedOut';
     if (signedIn && out) await this.#resume();
-    else if (!signedIn && !out) this.#feed.signedOut(this.#source(target));
+    else if (!signedIn && !out) this.#feed.signedOut(sourceOf(target));
   }
 
   /** Connect, or Use another account: VS Code asks the person to sign in, and to let this extension use it. */
@@ -131,7 +129,7 @@ export class BacklogSource implements vscode.Disposable {
     } catch (err) {
       if (target !== this.#target) return;
       const reason = String((err instanceof Error && err.message) || err).slice(0, 600);
-      this.#feed.signedOut(this.#source(target), /cancel/i.test(reason) ? 'Signing in was cancelled.' : `Signing in did not work. ${reason}`);
+      this.#feed.signedOut(sourceOf(target), /cancel/i.test(reason) ? 'Signing in was cancelled.' : `Signing in did not work. ${reason}`);
     } finally {
       this.#signingIn = false;
     }
@@ -151,7 +149,7 @@ export class BacklogSource implements vscode.Disposable {
   async disconnect(): Promise<void> {
     const { [this.#key]: _, ...others } = this.#tenants();
     await this.#memory.update(CONNECTED, others);
-    if (this.#target) this.#feed.signedOut(this.#source(this.#target));
+    if (this.#target) this.#feed.signedOut(sourceOf(this.#target));
   }
 
   refresh(): void {

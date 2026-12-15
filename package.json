@@ -1,8 +1,8 @@
 {
   "name": "wiki-viewer",
   "displayName": "AI Transformation",
-  "description": "A delivery workbench in VS Code. Today it reads GitHub and Azure DevOps wikis in their own page order, with a Home page, an Overview and a made-up demo project. Formerly Wiki Viewer.",
-  "version": "0.5.0",
+  "description": "A delivery workbench in VS Code. Today it reads GitHub and Azure DevOps wikis in their own page order, with a Home page, an Overview of your project's repositories and Azure DevOps backlog, and a made-up demo project. Formerly Wiki Viewer.",
+  "version": "0.6.0",
   "publisher": "causality-tools",
   "license": "Apache-2.0",
   "repository": {

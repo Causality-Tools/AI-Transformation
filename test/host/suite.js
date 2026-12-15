@@ -209,7 +209,7 @@ exports.run = async function run() {
         );
         assert.ok(!JSON.stringify(s).includes(ws) && !JSON.stringify(s).includes('dev.azure.com'), 'a folder or an address reached the page');
         // Listed, and nothing asked of Azure DevOps before the person connects.
-        assert.deepEqual(s.backlog, { status: 'signedOut', source: `Azure DevOps, ${project.providers.ado.project}`, note: null });
+        assert.deepEqual(s.backlog, { status: 'signedOut', source: `Azure DevOps, ${project.providers.ado.project}, ${project.backlog.team}`, note: null });
         await vscode.commands.executeCommand('aiTransformation.openBacklog');
         await sleep(500);
         assert.deepEqual(asked, []);

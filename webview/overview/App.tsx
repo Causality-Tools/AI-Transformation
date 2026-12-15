@@ -158,10 +158,12 @@ function RepositoriesCard({ state, act }: { state: RepositoriesState; act: Act }
         <p className="muted">{from === 'project' ? 'The project file lists no repositories.' : 'No repository is open in this window.'}</p>
       ) : (
         <>
-          <p className="metric">
-            <span className="metric-value">{changed}</span>
-            <span className="metric-label">of {plural(ready.length, 'repository has', 'repositories have')} uncommitted changes</span>
-          </p>
+          {ready.length > 0 && (
+            <p className="metric">
+              <span className="metric-value">{changed}</span>
+              <span className="metric-label">of {plural(ready.length, 'repository has', 'repositories have')} uncommitted changes</span>
+            </p>
+          )}
           <ul className="rows">
             {items.map((r) => (
               <li key={r.id} className="row">

@@ -2,7 +2,8 @@
 
 A delivery workbench built as an extension of official VS Code. It brings together a project's living wiki,
 backlog, repositories and pipelines, for developers and project managers alike. This is early work. Today the
-extension is the Wiki Viewer described below, with the first Studio views and a made-up demo project beside it. The
+extension is the Wiki Viewer described below, an Overview of your project's repositories and Azure DevOps backlog, and a
+made-up demo project. The
 plan, the decisions and the backlog are in the [wiki](https://github.com/Causality-Tools/AI-Transformation/wiki).
 
 **If you had Wiki Viewer:** from version 0.4.1 VS Code lists this extension as **AI Transformation**. It is the same
@@ -60,13 +61,13 @@ chosen.
 
 The **AI Transformation** icon in the activity bar opens the Studio side bar, which has two views:
 
-- **Studio** lists the sections. Overview, Living Wiki and Repositories work today. The rest are listed as "Not
+- **Studio** lists the sections. Overview, Living Wiki, Backlog and Repositories work today. The rest are listed as "Not
   available yet" until they have a data source.
 - **Living Wiki** shows the same page tree as the Explorer's Wiki view.
 
 **AI Transformation: Open Overview** opens a dashboard in the editor area. It shows only what it has read: the
-wikis in this workspace, their page counts and when they were read, with a button to open each one. A section
-with no data source says so; nothing on it is made up.
+wikis in this workspace, their page counts and when they were read, with a button to open each one, and the project's
+backlog and repositories. A section with no data source says so; nothing on it is made up.
 
 ### Repositories
 
@@ -77,6 +78,28 @@ pull" are as of your last fetch.
 With a [project file](#the-project-file) at the top of the open folder, the Overview takes the project's name and lists
 that project's repositories. It says so when one is not on this computer yet, or when its folder holds a different
 repository. Without one, it lists the repositories open in the window.
+
+### Backlog
+
+With a [project file](#the-project-file) that names a `backlog`, the Overview's **Backlog** card shows the team's current
+sprint from Azure DevOps: how many items are done, how many are in each kind of state, and a list that opens each item.
+With no sprint now, it shows the project's open items. With no `team` in the file, it uses the project's default team.
+
+Press **Connect** and sign in with your Microsoft work account. Nothing is contacted before that.
+
+- **It only reads.** Nothing in Azure DevOps can be changed from here. You see what your own account may see.
+- **VS Code does the sign-in** and keeps it, under its Accounts menu. The extension asks VS Code for access each time,
+  sends it to Azure DevOps only, and never stores, logs or shows it. There is no token to create and nothing else to
+  install. It remembers only that you connected to that organisation.
+- **The access it asks for is wider than it uses.** It is the usual Azure DevOps access, which covers whatever your
+  account can do there. That this extension only reads is a rule in its own code, not a limit Microsoft enforces.
+- **What is shown says how fresh it is.** If a refresh fails, the last reading stays, marked **Out of date**. If you sign
+  out or lose access, it is dropped at once. Nothing read is written to disk.
+- **Disconnect** forgets the connection. Your account stays signed in to VS Code until you sign out there.
+
+Your organisation may have to approve VS Code's sign-in first. If so, the card shows Microsoft's reason. Personal
+Microsoft accounts are not supported. It reads up to 400 items, and says so when there are more. Item text is plain:
+formatting, links and pictures are on the item's own page, one click away.
 
 ### The demo project
 
@@ -109,7 +132,7 @@ whole if anything is wrong, such as a path that leads out of the folder; the pan
 A project file says what a project is made of: its name, how confidential it is, its wikis and repositories and the
 folder each goes in, and its Azure DevOps backlog and pipelines. Its name ends in `.ai-project.json`, in
 lower case. Today the
-extension checks it and, at the top of the open folder, shows its project on the Overview. Setting up a workspace from one
+extension checks it and, at the top of the open folder, shows its project, repositories and backlog on the Overview. Setting up a workspace from one
 comes later.
 
 To write one, make a file such as `my-project.ai-project.json`, press Ctrl+Space and choose **New project**. VS Code
@@ -221,7 +244,8 @@ npm ci
 npm run build       # themes/ from the tokens; schemas/ for project files; dist/ with the Studio and its webviews
 npm run check       # type-check the TypeScript
 npm test            # node --test: wiki model, link rewriting, table of contents, design tokens, the demo
-                    # data and messages, setup and undo, project files, and the webviews rendered to HTML
+                    # data and messages, setup and undo, project files, repositories, the backlog and its Azure
+                    # DevOps reader, and the webviews rendered to HTML
 npm run test:host   # builds, then runs the extension in a real VS Code window, on made-up wikis
 ```
 
@@ -253,6 +277,9 @@ read-only check types into an editor, and typing does not reach a window behind 
 VS Code always draws the theme of an extension under development, so the theme a person really sees can only be
 checked with the packed extension installed in a spare profile (`--user-data-dir` and `--extensions-dir`).
 
+No test signs in to Microsoft or contacts Azure DevOps. The unit tests give the Azure DevOps reader made-up answers
+(`test/fakeAzure.mts`), and the host suite checks that nothing is asked for before **Connect**.
+
 A script cannot click, so after a change also check by hand:
 
 1. Click the links in a page of each kind of wiki, and each `[[_TOC_]]` entry.
@@ -260,7 +287,9 @@ A script cannot click, so after a change also check by hand:
 3. Edit an `.order` file or `_Sidebar.md`: the tree should refresh.
 4. In the Overview, press **Open** on a wiki and **Show all pages**; switch between a dark, a light and a
    high-contrast theme.
-5. In the demo, go from each card to its list and details and back, with the mouse and with the keyboard alone;
+5. With a real project file, press **Connect** on the Backlog card, sign in, open the list and an item, then
+   **Disconnect**.
+6. In the demo, go from each card to its list and details and back, with the mouse and with the keyboard alone;
    open a wiki page and a file from it.
 
 ## Licence

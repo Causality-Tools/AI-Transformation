@@ -48,6 +48,8 @@ export class RepositorySource implements vscode.Disposable {
   readonly #repositories = new Map<GitRepository, vscode.Disposable>();
   /** Folders already offered to Git, so one it will not open is not offered again and again. */
   readonly #offered = new Set<string>();
+  /** Of those, the ones Git has not answered for yet. */
+  readonly #opening = new Set<string>();
   #git: GitApi | 'off' | undefined;
   #apiEvents: vscode.Disposable[] = [];
   #started = false;
@@ -122,6 +124,8 @@ export class RepositorySource implements vscode.Disposable {
     const observedAt = new Date();
     const seen = ready ? (await Promise.all([...this.#repositories.keys()].map(describe))).filter((s) => s !== undefined) : [];
     if (turn !== this.#turn) return;
+    // The first reading waits for Git to open the project's clones, rather than say for a moment that it has not.
+    if (ready && this.#opening.size && this.#state.status === 'reading') return;
     this.#state = repositoriesState({ status: git === 'off' ? 'off' : ready ? 'ready' : 'reading', seen, listed, observedAt });
     this.#changed.fire();
   }
@@ -139,7 +143,13 @@ export class RepositorySource implements vscode.Disposable {
         // Only a folder that is itself a clone: Git would otherwise open whatever repository is above it.
         if (dir && !open.has(dir) && !this.#offered.has(dir) && (await real(join(dir, '.git')))) {
           this.#offered.add(dir);
-          void Promise.resolve(git.openRepository?.(vscode.Uri.file(dir))).catch(() => {});
+          this.#opening.add(dir);
+          void Promise.resolve(git.openRepository?.(vscode.Uri.file(dir)))
+            .catch(() => {})
+            .then(() => {
+              this.#opening.delete(dir);
+              this.#soon();
+            });
         }
         return { id: r.id, remote: r.remote, required: r.required !== false, dir };
       }),

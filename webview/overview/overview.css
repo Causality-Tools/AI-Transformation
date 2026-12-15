@@ -449,6 +449,31 @@ h2:focus-visible {
   vertical-align: top;
 }
 
+/* The same widths in every group, so the columns line up down the page. */
+.table-items {
+  table-layout: fixed;
+}
+
+.table-items th:nth-child(1) {
+  width: 10%;
+}
+
+.table-items th:nth-child(2) {
+  width: 16%;
+}
+
+.table-items th:nth-child(4) {
+  width: 14%;
+}
+
+.table-items th:nth-child(5) {
+  width: 20%;
+}
+
+.table-items td {
+  overflow-wrap: anywhere;
+}
+
 .table th {
   color: var(--at-text-secondary);
   font-size: 0.85em;

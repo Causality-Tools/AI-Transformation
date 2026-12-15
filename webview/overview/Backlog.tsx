@@ -217,7 +217,7 @@ export function BacklogList({ state, nav }: { state: Ready; nav: BacklogNav }) {
           <h3>
             {count} {CATEGORY[category]}
           </h3>
-          <table className="table">
+          <table className="table table-items">
             <thead>
               <tr>
                 <th scope="col">ID</th>

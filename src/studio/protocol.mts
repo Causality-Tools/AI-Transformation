@@ -1,6 +1,7 @@
 // The messages between the extension and its webviews. Both sides parse every message with these functions and
 // drop anything that does not match exactly: unknown types, extra fields, wrong shapes or oversized messages.
-// There is deliberately no message that runs a command, reads a file or opens a URL.
+// There is deliberately no message that names a command, a file, a setting or a URL. Home may ask for setup to be
+// completed or undone; what that changes is fixed in setup.mts, and the message carries nothing.
 
 import {
   ID,
@@ -27,7 +28,9 @@ import {
   type DemoState,
   type Link,
 } from './demo.mts';
+import type { HomeState } from './home.mts';
 import type { OverviewState, SectionCard, WikiSummary } from './overview.mts';
+import type { SetupState } from './setup.mts';
 
 export const PROTOCOL_VERSION = 1;
 const MAX_MESSAGE_CHARS = 64 * 1024;
@@ -60,6 +63,22 @@ export type FromDemo =
 export type ToDemo =
   | (Envelope<'demo.state'> & { payload: DemoState })
   | (Envelope<'demo.error'> & { payload: { message: string } });
+
+const HOME_ACTIONS = [
+  'home.ready',
+  'overview.show',
+  'demo.show',
+  'wiki.show',
+  'folder.open',
+  'setup.complete',
+  'setup.undo',
+] as const;
+
+/** From Home to the extension. */
+export type FromHome = Envelope<(typeof HOME_ACTIONS)[number]> | (Envelope<'wiki.open'> & { payload: { wikiId: string } });
+
+/** From the extension to Home. */
+export type ToHome = Envelope<'home.state'> & { payload: HomeState };
 
 type Obj = Record<string, unknown>;
 
@@ -94,15 +113,26 @@ export function parseToExtension(raw: unknown): ToExtension | undefined {
     case 'wiki.show':
     case 'demo.show':
       return envelope(raw, false) ? { v: PROTOCOL_VERSION, requestId: raw.requestId, type: raw.type } : undefined;
-    case 'wiki.open': {
-      if (!envelope(raw, true)) return undefined;
-      const p = raw.payload;
-      if (!isObj(p) || !hasOnly(p, ['wikiId']) || typeof p.wikiId !== 'string' || !WIKI_ID.test(p.wikiId)) return undefined;
-      return { v: PROTOCOL_VERSION, requestId: raw.requestId, type: 'wiki.open', payload: { wikiId: p.wikiId } };
-    }
+    case 'wiki.open':
+      return wikiOpen(raw);
     default:
       return undefined;
   }
+}
+
+function wikiOpen(raw: Obj): (Envelope<'wiki.open'> & { payload: { wikiId: string } }) | undefined {
+  if (!envelope(raw, true)) return undefined;
+  const p = raw.payload;
+  if (!isObj(p) || !hasOnly(p, ['wikiId']) || typeof p.wikiId !== 'string' || !WIKI_ID.test(p.wikiId)) return undefined;
+  return { v: PROTOCOL_VERSION, requestId: raw.requestId, type: 'wiki.open', payload: { wikiId: p.wikiId } };
+}
+
+/** Checks a message from Home. */
+export function parseFromHome(raw: unknown): FromHome | undefined {
+  if (!isObj(raw)) return undefined;
+  if (raw.type === 'wiki.open') return wikiOpen(raw);
+  const type = HOME_ACTIONS.find((a) => a === raw.type);
+  return type && envelope(raw, false) ? { v: PROTOCOL_VERSION, requestId: raw.requestId, type } : undefined;
 }
 
 function wiki(x: unknown): x is WikiSummary {
@@ -117,6 +147,9 @@ function wiki(x: unknown): x is WikiSummary {
     typeof x.hasHome === 'boolean'
   );
 }
+
+const wikisOrNull = (x: unknown): x is WikiSummary[] | null =>
+  x === null || (Array.isArray(x) && x.length <= 100 && x.every(wiki));
 
 function section(x: unknown): x is SectionCard {
   return (
@@ -135,7 +168,7 @@ function state(x: unknown): x is OverviewState {
     hasOnly(x, ['observedAt', 'workspace', 'wikis', 'sections']) &&
     (x.observedAt === null || (typeof x.observedAt === 'string' && !Number.isNaN(Date.parse(x.observedAt)))) &&
     isText(x.workspace, 500) &&
-    (x.wikis === null || (Array.isArray(x.wikis) && x.wikis.length <= 100 && x.wikis.every(wiki))) &&
+    wikisOrNull(x.wikis) &&
     Array.isArray(x.sections) &&
     x.sections.length <= 20 &&
     x.sections.every(section)
@@ -145,6 +178,39 @@ function state(x: unknown): x is OverviewState {
 export function parseToWebview(raw: unknown): ToWebview | undefined {
   if (!isObj(raw) || raw.type !== 'overview.state' || !envelope(raw, true) || !state(raw.payload)) return undefined;
   return raw as unknown as ToWebview;
+}
+
+function setup(x: unknown): x is SetupState {
+  if (!isObj(x)) return false;
+  if (x.status === 'pending') {
+    return (
+      hasOnly(x, ['status', 'changes', 'problem']) &&
+      Array.isArray(x.changes) &&
+      x.changes.length <= 10 &&
+      x.changes.every((c) => isText(c, 400)) &&
+      (x.problem === null || isText(x.problem, 1000))
+    );
+  }
+  return (
+    x.status === 'done' &&
+    hasOnly(x, ['status', 'canUndo', 'fresh', 'note']) &&
+    typeof x.canUndo === 'boolean' &&
+    typeof x.fresh === 'boolean' &&
+    (x.note === null || isText(x.note, 400))
+  );
+}
+
+/** Checks a message from the extension to Home. */
+export function parseToHome(raw: unknown): ToHome | undefined {
+  if (!isObj(raw) || raw.type !== 'home.state' || !envelope(raw, true)) return undefined;
+  const p = raw.payload;
+  const ok =
+    isObj(p) &&
+    hasOnly(p, ['workspace', 'wikis', 'setup']) &&
+    (p.workspace === null || isText(p.workspace, 500)) &&
+    wikisOrNull(p.wikis) &&
+    setup(p.setup);
+  return ok ? (raw as unknown as ToHome) : undefined;
 }
 
 /** Checks a message from the demo panel. Only the opaque id of something the demo offered can be opened. */

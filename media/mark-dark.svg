@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240">
+  <!-- The Causality Tools mark. Generated from src/design/mark.mts; not covered by the Apache-2.0 licence. -->
+  <path d="M160 60 52 192M160 60 268 192" stroke="#94A3B8" stroke-width="15"/>
+  <circle cx="160" cy="60" r="43" fill="#E2E8F0"/>
+  <circle cx="52" cy="192" r="43" fill="#38BDF8"/>
+  <circle cx="268" cy="192" r="43" fill="#F59E0B"/>
+</svg>

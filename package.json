@@ -2,7 +2,7 @@
   "name": "wiki-viewer",
   "displayName": "Wiki Viewer",
   "description": "Read GitHub and Azure DevOps wikis in VS Code: pages in the wiki's own order, and wiki links and [[_TOC_]] working in the Markdown preview.",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "publisher": "causality-tools",
   "license": "Apache-2.0",
   "repository": {
@@ -24,7 +24,8 @@
   "main": "./src/extension.js",
   "activationEvents": [
     "workspaceContains:**/.order",
-    "workspaceContains:**/_Sidebar.md"
+    "workspaceContains:**/_Sidebar.md",
+    "onStartupFinished"
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -98,10 +99,33 @@
         "title": "Open Demo Project",
         "category": "AI Transformation",
         "icon": "$(beaker)"
+      },
+      {
+        "command": "aiTransformation.openHome",
+        "title": "Open Home",
+        "category": "AI Transformation",
+        "icon": "$(home)"
+      },
+      {
+        "command": "aiTransformation.completeSetup",
+        "title": "Complete Setup",
+        "category": "AI Transformation",
+        "icon": "$(wand)"
+      },
+      {
+        "command": "aiTransformation.undoSetup",
+        "title": "Undo Setup",
+        "category": "AI Transformation",
+        "icon": "$(discard)"
       }
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "aiTransformation.openHome",
+          "when": "view == aiTransformation.nav",
+          "group": "navigation@0"
+        },
         {
           "command": "aiTransformation.openOverview",
           "when": "view == aiTransformation.nav",
@@ -111,6 +135,11 @@
           "command": "aiTransformation.openDemo",
           "when": "view == aiTransformation.nav",
           "group": "demo@1"
+        },
+        {
+          "command": "aiTransformation.undoSetup",
+          "when": "view == aiTransformation.nav && aiTransformation.canUndoSetup",
+          "group": "setup@1"
         },
         {
           "command": "wikiViewer.revealCurrent",
@@ -134,6 +163,10 @@
         {
           "command": "wikiViewer.openPage",
           "when": "false"
+        },
+        {
+          "command": "aiTransformation.undoSetup",
+          "when": "aiTransformation.canUndoSetup"
         }
       ]
     },
@@ -153,19 +186,38 @@
         "path": "./themes/ai-transformation-light.json"
       }
     ],
-    "configuration": {
-      "title": "Wiki Viewer",
-      "properties": {
-        "wikiViewer.roots": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "default": [],
-          "markdownDescription": "Wiki folders to show, as absolute paths or relative to the first workspace folder. Leave empty to find every folder holding a `_Sidebar.md` (GitHub) or an `.order` file (Azure DevOps), outside `files.exclude` and `search.exclude`."
+    "configurationDefaults": {
+      "workbench.colorTheme": "AI Transformation Dark",
+      "workbench.preferredDarkColorTheme": "AI Transformation Dark",
+      "workbench.preferredLightColorTheme": "AI Transformation Light",
+      "workbench.startupEditor": "none",
+      "window.title": "${rootName}${separator}Causality Tools"
+    },
+    "configuration": [
+      {
+        "title": "Wiki Viewer",
+        "properties": {
+          "wikiViewer.roots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "Wiki folders to show, as absolute paths or relative to the first workspace folder. Leave empty to find every folder holding a `_Sidebar.md` (GitHub) or an `.order` file (Azure DevOps), outside `files.exclude` and `search.exclude`."
+          }
+        }
+      },
+      {
+        "title": "AI Transformation",
+        "properties": {
+          "aiTransformation.home.openAutomatically": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Open Home when nothing else is open: when VS Code starts, and after the last file is closed. **AI Transformation: Open Home** opens it at any time."
+          }
         }
       }
-    }
+    ]
   },
   "devDependencies": {
     "@types/node": "20.19.43",

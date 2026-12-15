@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { colorTheme } from '../src/design/colorTheme.mts';
 import { audit, contrast } from '../src/design/contrast.mts';
 import { tokensCss } from '../src/design/css.mts';
+import { markSvg } from '../src/design/mark.mts';
 import { TOKENS, TOKEN_NAMES, cssVar, type ThemeKind } from '../src/design/tokens.mts';
 
 const KINDS: ThemeKind[] = ['dark', 'light'];
@@ -53,4 +54,15 @@ test('colour themes: built from the tokens, and the committed files are up to da
     const file = new URL(`../themes/ai-transformation-${kind}.json`, import.meta.url);
     assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), theme, `run npm run build to refresh themes/ (${kind})`);
   }
+});
+
+test('mark: the committed files are up to date, and use the tokens', () => {
+  for (const kind of KINDS) {
+    const svg = readFileSync(new URL(`../media/mark-${kind}.svg`, import.meta.url), 'utf8');
+    assert.equal(svg, markSvg(kind), `run npm run build to refresh media/mark-${kind}.svg`);
+    assert.equal(svg.split('<circle').length - 1, 3);
+    for (const name of ['mark.top', 'mark.left', 'mark.right', 'mark.line'] as const) assert.ok(svg.includes(TOKENS[kind][name]), name);
+  }
+  // The circle nearest the background's own colour still stands out from it.
+  for (const kind of KINDS) assert.ok(contrast(TOKENS[kind]['mark.top'], TOKENS[kind]['surface.base']) >= 3, kind);
 });

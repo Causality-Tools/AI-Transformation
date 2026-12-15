@@ -44,6 +44,12 @@ export function wikiId(index: number): string {
   return `w${index}`;
 }
 
+/** The wikis as a webview may see them; null while they are still being read. */
+export function wikiSummaries(wikis: readonly WikiInfo[] | undefined): WikiSummary[] | null {
+  if (!wikis) return null;
+  return wikis.map((w, i) => ({ id: wikiId(i), label: w.label, kind: w.kind, pages: w.pages, hasHome: !!w.home }));
+}
+
 export function overviewState(input: {
   wikis: readonly WikiInfo[] | undefined;
   workspace: string | undefined;
@@ -53,9 +59,7 @@ export function overviewState(input: {
   return {
     observedAt: input.wikis && input.observedAt ? input.observedAt.toISOString() : null,
     workspace: input.workspace || 'No folder open',
-    wikis: input.wikis
-      ? input.wikis.map((w, i) => ({ id: wikiId(i), label: w.label, kind: w.kind, pages: w.pages, hasHome: !!w.home }))
-      : null,
+    wikis: wikiSummaries(input.wikis),
     sections: SECTIONS.filter((s) => s.id !== 'overview' && s.id !== 'wiki').map(({ id, label, availability, detail }) => ({
       id,
       label,

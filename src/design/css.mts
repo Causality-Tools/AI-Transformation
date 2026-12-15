@@ -22,6 +22,10 @@ const HIGH_CONTRAST: Readonly<Record<TokenName, string>> = {
   'syntax.number': 'var(--vscode-foreground)',
   'syntax.type': 'var(--vscode-foreground)',
   'syntax.function': 'var(--vscode-foreground)',
+  'mark.top': 'var(--vscode-foreground)',
+  'mark.left': 'var(--vscode-foreground)',
+  'mark.right': 'var(--vscode-foreground)',
+  'mark.line': 'var(--vscode-foreground)',
 };
 
 function block(selector: string, values: Readonly<Record<TokenName, string>>): string {

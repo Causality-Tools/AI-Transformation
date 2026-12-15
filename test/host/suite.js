@@ -28,6 +28,10 @@ async function until(test, ms = 5000) {
   return test();
 }
 
+const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs);
+const homeTab = () => tabs().find((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('aiTransformation.home'));
+const closeAll = () => vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
 exports.run = async function run() {
   const ws = vscode.workspace.workspaceFolders[0].uri.fsPath;
   const ado = path.join(ws, 'ado-wiki');
@@ -48,6 +52,11 @@ exports.run = async function run() {
       assert.ok(ext, `${ID} is not loaded`);
       await ext.activate();
       assert.equal(typeof ext.exports.extendMarkdownIt, 'function');
+    });
+
+    await check('Home opens by itself in an empty window', async () => {
+      assert.ok(await until(() => homeTab(), 8000), `no Home tab (${tabs().map((t) => t.label)})`);
+      assert.equal(homeTab().label, 'Home');
     });
 
     await check('its commands and the Explorer Wiki view are registered', async () => {
@@ -101,9 +110,46 @@ exports.run = async function run() {
       assert.ok(shown, 'the preview tab did not open');
     });
 
-    await check('the Studio views and the Open Overview and Open Demo Project commands are registered', async () => {
+    await check('Home makes way for a page, returns when the last tab closes, and stays closed once closed by hand', async () => {
+      assert.ok(await until(() => !homeTab()), 'Home did not make way for the page');
+      await closeAll();
+      assert.ok(await until(() => homeTab()), 'Home did not return');
+      await vscode.window.tabGroups.close(homeTab());
+      await sleep(1000);
+      assert.deepEqual(tabs(), [], 'Home came back after being closed');
+      await vscode.commands.executeCommand('wikiViewer.openPage', { file: path.join(github, 'Home.md') });
+      assert.ok(await until(() => tabs().length === 1));
+      await sleep(500);
+      await closeAll();
+      assert.ok(await until(() => homeTab()), 'Home did not return after another file was opened and closed');
+      // Opened by hand, it stays beside a page.
+      await vscode.commands.executeCommand('aiTransformation.openHome');
+      await vscode.commands.executeCommand('wikiViewer.openPage', { file: path.join(github, 'Home.md') });
+      assert.ok(await until(() => tabs().length === 2));
+      await sleep(1000);
+      assert.ok(homeTab(), 'a Home opened by hand closed itself');
+    });
+
+    await check('Home does not open by itself when its setting is off', async () => {
+      const config = vscode.workspace.getConfiguration('aiTransformation');
+      await config.update('home.openAutomatically', false, vscode.ConfigurationTarget.Global);
+      try {
+        await closeAll();
+        await vscode.commands.executeCommand('wikiViewer.openPage', { file: path.join(github, 'Home.md') });
+        await sleep(500);
+        await closeAll();
+        await sleep(1000);
+        assert.deepEqual(tabs(), []);
+      } finally {
+        await config.update('home.openAutomatically', undefined, vscode.ConfigurationTarget.Global);
+      }
+    });
+
+    await check('the Studio views and commands are registered', async () => {
       const known = new Set(await vscode.commands.getCommands(true));
-      for (const id of ['aiTransformation.openOverview', 'aiTransformation.openDemo']) assert.ok(known.has(id), `${id} is missing`);
+      for (const name of ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup']) {
+        assert.ok(known.has(`aiTransformation.${name}`), `${name} is missing`);
+      }
       await vscode.commands.executeCommand('aiTransformation.nav.focus');
       await vscode.commands.executeCommand('aiTransformation.wiki.focus');
     });
@@ -182,8 +228,55 @@ exports.run = async function run() {
       await assert.rejects(Promise.resolve(vscode.workspace.openTextDocument(notOffered)));
     });
 
+    // VS Code always draws the theme of an extension under development, so which theme a person sees by default, or
+    // after choosing their own, can only be checked with the packed extension installed. This checks the settings.
+    const held = (key) => vscode.workspace.getConfiguration().inspect(key);
+    const put = (key, value) => vscode.workspace.getConfiguration().update(key, value, vscode.ConfigurationTarget.Global);
+    const KEYS = [
+      'window.autoDetectColorScheme',
+      'workbench.colorTheme',
+      'workbench.preferredDarkColorTheme',
+      'workbench.preferredLightColorTheme',
+      'window.title',
+      'workbench.startupEditor',
+    ];
+    const own = () => Object.fromEntries(KEYS.map((k) => [k, held(k).globalValue]).filter(([, v]) => v !== undefined));
+
+    await check('the look is there by default, and following light or dark is not', async () => {
+      assert.equal(held('workbench.colorTheme').defaultValue, 'AI Transformation Dark');
+      assert.equal(held('window.title').defaultValue, '${rootName}${separator}Causality Tools');
+      assert.equal(held('workbench.startupEditor').defaultValue, 'none');
+      assert.equal(held('window.autoDetectColorScheme').defaultValue, false);
+      assert.deepEqual(own(), {}, 'a setting was written without being asked');
+    });
+
+    await check('Complete Setup writes one setting on untouched settings, and Undo Setup removes it', async () => {
+      assert.equal(await vscode.commands.executeCommand('aiTransformation.completeSetup'), true);
+      assert.deepEqual(own(), { 'window.autoDetectColorScheme': true });
+      assert.equal(await vscode.commands.executeCommand('aiTransformation.completeSetup'), true, 'a second run');
+      assert.equal(await vscode.commands.executeCommand('aiTransformation.undoSetup'), true);
+      assert.deepEqual(own(), {});
+    });
+
+    await check('Complete Setup replaces a person’s own settings, and Undo Setup puts them back exactly', async () => {
+      const mine = { 'window.title': '${activeEditorShort}', 'workbench.preferredLightColorTheme': 'Quiet Light', 'workbench.startupEditor': 'readme' };
+      for (const [k, v] of Object.entries(mine)) await put(k, v);
+      try {
+        // Two at once are one.
+        const both = await Promise.all([1, 2].map(() => vscode.commands.executeCommand('aiTransformation.completeSetup')));
+        assert.deepEqual(both, [true, true]);
+        assert.deepEqual(own(), { 'window.autoDetectColorScheme': true });
+        assert.equal(vscode.workspace.getConfiguration().get('window.title'), '${rootName}${separator}Causality Tools');
+        assert.equal(await vscode.commands.executeCommand('aiTransformation.undoSetup'), true);
+        assert.deepEqual(own(), mine);
+      } finally {
+        for (const k of KEYS) await put(k, undefined);
+      }
+    });
+
     await check('the AI Transformation colour themes load', async () => {
       const workbench = vscode.workspace.getConfiguration('workbench');
+      assert.equal(held('window.autoDetectColorScheme').globalValue, undefined, 'following light or dark would hide the theme set here');
       const { Dark, Light } = vscode.ColorThemeKind;
       try {
         for (const [label, kind] of [

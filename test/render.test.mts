@@ -1,4 +1,4 @@
-// Renders the two webviews to HTML in Node, with React's own server renderer, from the same sources the panels load.
+// Renders the webviews to HTML in Node, with React's own server renderer, from the same sources the panels load.
 // esbuild, already used for the build, bundles them for the test; nothing new is installed.
 
 import assert from 'node:assert/strict';
@@ -10,7 +10,9 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { DEMO_FOLDER, demoState, parseDemoProject, wikiPages, type DemoState } from '../src/studio/demo.mts';
+import { homeState } from '../src/studio/home.mts';
 import { overviewState } from '../src/studio/overview.mts';
+import type { SetupState } from '../src/studio/setup.mts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = mkdtempSync(join(tmpdir(), 'ai-transformation-render-'));
@@ -21,6 +23,7 @@ const bundled = await build({
     contents: [
       "export { App } from './webview/overview/App.tsx';",
       "export { Demo, savedTrail } from './webview/demo/Demo.tsx';",
+      "export { Home } from './webview/home/Home.tsx';",
       "export { createElement } from 'react';",
       "export { renderToStaticMarkup } from 'react-dom/server';",
     ].join('\n'),
@@ -128,4 +131,43 @@ test('render: the workspace Overview shows no demo data, only the way to it', ()
   assert.ok(html.includes('>Open the demo project</button>'));
   for (const text of ['Demo data', 'made up', 'pill-demo', 'Project Atlas']) assert.ok(!html.includes(text), text);
   assert.ok(html.includes('<span class="metric-value">3</span>'));
+});
+
+const WIKI = { kind: 'github', dir: '/made/up/wiki', label: 'made-up-wiki', pages: 1, home: '/made/up/wiki/Home.md' } as const;
+const home = (setup: SetupState, wikis = [WIKI], workspace: string | undefined = 'made-up') =>
+  render(ui.Home, { initial: homeState({ workspace, wikis, setup }) });
+const DONE: SetupState = { status: 'done', canUndo: true, fresh: false, note: null };
+
+test('render: Home offers Complete Setup and says what it changes, until it is done', () => {
+  const changes = ['Use our colours, light or dark to match your computer, in place of Monokai.'];
+  const pending = home({ status: 'pending', changes, problem: null });
+  assert.ok(pending.includes('>Complete Setup</button>'));
+  assert.ok(pending.includes(`<li>${changes[0]}</li>`), 'the change is not named before the click');
+  assert.ok(pending.includes('You can undo it.'));
+  assert.ok(!pending.includes('role="alert"'));
+
+  const failed = home({ status: 'pending', changes, problem: 'VS Code would not save the settings' });
+  assert.ok(/role="alert">VS Code would not save the settings</.test(failed) && failed.includes('>Complete Setup</button>'));
+
+  const fresh = home({ status: 'done', canUndo: true, fresh: true, note: null });
+  assert.ok(fresh.includes('Setup is complete') && fresh.includes('>Undo Setup</button>') && !fresh.includes('Complete Setup<'));
+
+  const later = home(DONE);
+  for (const text of ['Setup is complete', 'Complete Setup', 'Undo Setup']) assert.ok(!later.includes(text), text);
+});
+
+test('render: Home shows the mark and the ways in, with no folder path', () => {
+  const html = home(DONE);
+  assert.ok(html.includes('<h1>Causality Tools</h1>') && html.includes('class="home-mark"'));
+  for (const title of ['Overview', 'Demo project', 'made-up-wiki']) assert.ok(html.includes(`<span class="way-title">${title}</span>`), title);
+  assert.ok(html.includes('GitHub wiki, 1 page<'));
+  assert.ok(!html.includes('/made/up') && !html.includes('Open a folder') && !html.includes('All wikis'));
+
+  const many = home(DONE, Array.from({ length: 7 }, () => WIKI));
+  assert.equal(count(many, '>made-up-wiki<'), 4);
+  assert.ok(many.includes('7 in this workspace, in the side bar.'));
+
+  const empty = render(ui.Home, { initial: homeState({ workspace: undefined, wikis: [], setup: DONE }) });
+  assert.ok(empty.includes('>Open a folder<'), 'an empty window has no way to open a folder');
+  assert.ok(!empty.includes('>Overview<'), 'an empty window offers an Overview of nothing');
 });

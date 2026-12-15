@@ -20,6 +20,35 @@ Development Host window with the extension loaded.
 
 Without the build, the Wiki Viewer still works and the Studio side bar says that it could not load.
 
+Then press **Complete Setup**, below.
+
+## Home and setup
+
+Installing the extension gives VS Code the Causality Tools look, as defaults that any setting of your own beats:
+
+- the **AI Transformation Dark** colour theme;
+- your project's name, then "Causality Tools", in the title bar;
+- **Home** in place of VS Code's own start page.
+
+**Complete Setup** does the rest in one click. It makes VS Code use our colours, light or dark to match your
+computer, and replaces any theme, title or start page you had set yourself. It says first what it will change, and
+it opens the Studio side bar. You will find it on Home, at the top of the Studio side bar, in the Command Palette
+(**AI Transformation: Complete Setup**), and once in a notification if Home is not showing.
+
+**AI Transformation: Undo Setup** puts your earlier settings back exactly. A setting you changed after setup stays as
+you left it. Setup leaves the colours alone if you use a high-contrast theme.
+
+**Home** shows the Causality Tools mark and the ways in: the Overview, the demo project and your wikis. It opens by
+itself when nothing else is open, and makes way when you open something. If you close it, it stays closed until you
+next open a file or restart. **AI Transformation: Open Home** opens it at any time, and that one stays until you close
+it. To stop it opening by itself, turn off `aiTransformation.home.openAutomatically`.
+
+The extension now starts with every VS Code window, so that Home can open, and looks for wikis once in each. In a
+folder you have not trusted, VS Code turns the extension off and looks like itself.
+
+Light or dark following is asked for, not a default, because VS Code would then draw our theme over one you had
+chosen.
+
 ## Studio
 
 The **AI Transformation** icon in the activity bar opens the Studio side bar, which has two views:
@@ -60,9 +89,11 @@ whole if anything is wrong, such as a path that leads out of the folder; the pan
 
 ### How the webviews are built
 
-The dashboard and the demo are webviews built with React. It loads only its own bundled files, under a strict content security
-policy, and exchanges a short, fixed set of messages with the extension (`src/studio/protocol.mts`). Each side
-checks every message and drops anything else, and no message can run a command, read a file or open an address.
+Home, the dashboard and the demo are webviews built with React. Each loads only its own bundled files, under a strict
+content security policy, and exchanges a short, fixed set of messages with the extension
+(`src/studio/protocol.mts`). Each side checks every message and drops anything else, and no message can name a
+command, a file, a setting or an address. Home can ask for setup to be completed or undone; what that changes is fixed
+in `src/studio/setup.mts`.
 
 ## Wiki Viewer
 
@@ -125,12 +156,14 @@ workspace folder.
 ## Design system
 
 `src/design/tokens.mts` names one colour per role (surfaces, text, accent, borders, states, code), for a dark
-and a light theme. The values are a starting palette, not an approved brand. The same tokens produce:
+and a light theme. The values are a starting palette, not an approved brand; the Causality Tools mark keeps its own
+colours. The same tokens produce:
 
 - the colour themes **AI Transformation Dark** and **AI Transformation Light** (`themes/`), which carry the
   palette into the native workbench and the editor;
 - `--at-*` CSS custom properties for the Studio's webviews. In VS Code's high-contrast themes these defer to the
-  theme's own colours.
+  theme's own colours;
+- the mark for tab icons, `media/mark-*.svg`, drawn in `src/design/mark.mts`.
 
 A unit test measures each foreground and background pairing the tokens are used for against WCAG 2.2 AA: 4.5:1 for
 text, 3:1 for control borders and focus.
@@ -144,7 +177,7 @@ npm ci
 npm run build       # themes/ from the tokens; dist/ with the Studio and its webview
 npm run check       # type-check the TypeScript
 npm test            # node --test: wiki model, link rewriting, table of contents, design tokens, the demo
-                    # data and messages, and both webviews rendered to HTML
+                    # data and messages, setup and undo, and the webviews rendered to HTML
 npm run test:host   # builds, then runs the extension in a real VS Code window, on made-up wikis
 ```
 
@@ -159,6 +192,8 @@ Extension Development Host, with its own empty profile, and closes it when the c
 - that both kinds of wiki are found, and that `wikiViewer.roots` is honoured;
 - the preview's real HTML for root-relative links, `%2D` names, attachments and `[[_TOC_]]` anchors;
 - that a page opens in the Markdown preview;
+- that Home opens in an empty window, makes way for a page, returns, and stays closed once closed by hand;
+- that the look is there by default, and that Complete Setup and Undo Setup change only the settings they should;
 - the Studio's views and commands, and that Open Overview opens the dashboard;
 - that Open Demo Project opens the demo in its own tab, titled as a demo; that a demo wiki page opens in the
   preview with working links and contents; that a demo source file cannot be typed into or saved; and that the
@@ -166,6 +201,9 @@ Extension Development Host, with its own empty profile, and closes it when the c
 - that both colour themes load.
 
 Set `VSCODE_BIN` when VS Code is not installed in the usual place.
+
+VS Code always draws the theme of an extension under development, so the theme a person really sees can only be
+checked with the packed extension installed in a spare profile (`--user-data-dir` and `--extensions-dir`).
 
 A script cannot click, so after a change also check by hand:
 
@@ -179,4 +217,5 @@ A script cannot click, so after a change also check by hand:
 
 ## Licence
 
-Apache-2.0. See [LICENSE](LICENSE).
+The code is Apache-2.0. See [LICENSE](LICENSE). The licence does not cover the Causality Tools name and mark
+(`src/design/mark.mts` and `media/mark-*.svg`): if you publish your own version, use your own name and mark.

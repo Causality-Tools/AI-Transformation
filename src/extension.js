@@ -180,7 +180,8 @@ function loadStudio(context, wiki) {
     } catch {
       // The Studio got as far as registering its own view.
     }
-    for (const id of ['aiTransformation.openOverview', 'aiTransformation.openDemo']) {
+    const commands = ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup'];
+    for (const id of commands.map((name) => `aiTransformation.${name}`)) {
       try {
         context.subscriptions.push(vscode.commands.registerCommand(id, () => vscode.window.showWarningMessage(notice)));
       } catch {

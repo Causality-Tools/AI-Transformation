@@ -18,6 +18,14 @@ export interface WikiApi {
   openPage(file: string): Thenable<unknown>;
 }
 
+/** Opens a wiki's first page. The id is resolved here, against the wikis the extension found; a webview never names
+ *  a file. */
+export function openWiki(wiki: WikiApi, id: string): void {
+  const target = (wiki.list() ?? []).find((_, i) => wikiId(i) === id);
+  if (target?.home) void wiki.openPage(target.home);
+  else void vscode.commands.executeCommand('aiTransformation.wiki.focus');
+}
+
 export class OverviewPanel {
   private static current: OverviewPanel | undefined;
   private readonly panel: vscode.WebviewPanel;
@@ -66,14 +74,9 @@ export class OverviewPanel {
       case 'demo.show':
         void vscode.commands.executeCommand('aiTransformation.openDemo');
         break;
-      case 'wiki.open': {
-        // The id is resolved here, against the wikis the extension found; the webview never names a file.
-        const wikis = this.wiki.list() ?? [];
-        const target = wikis.find((_, i) => wikiId(i) === message.payload.wikiId);
-        if (target?.home) void this.wiki.openPage(target.home);
-        else void vscode.commands.executeCommand('aiTransformation.wiki.focus');
+      case 'wiki.open':
+        openWiki(this.wiki, message.payload.wikiId);
         break;
-      }
     }
   }
 

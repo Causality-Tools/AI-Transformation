@@ -1,5 +1,6 @@
 // The design tokens: one named colour per role, for the dark and the light theme. The webviews, the colour themes
-// and the contrast test all read them from here. The values are a starting palette, not an approved brand.
+// and the contrast test all read them from here. The values are a starting palette, not an approved
+// brand, except the mark's, which come from the Causality Tools app icon.
 
 export const TOKEN_NAMES = [
   'surface.base',
@@ -20,6 +21,10 @@ export const TOKEN_NAMES = [
   'syntax.number',
   'syntax.type',
   'syntax.function',
+  'mark.top',
+  'mark.left',
+  'mark.right',
+  'mark.line',
 ] as const;
 
 export type TokenName = (typeof TOKEN_NAMES)[number];
@@ -46,6 +51,11 @@ export const TOKENS: Readonly<Record<ThemeKind, Tokens>> = {
     'syntax.number': '#F49AC1',
     'syntax.type': '#39DFBF',
     'syntax.function': '#C9A8FF',
+    // The Causality Tools mark's own colours.
+    'mark.top': '#E2E8F0',
+    'mark.left': '#38BDF8',
+    'mark.right': '#F59E0B',
+    'mark.line': '#94A3B8',
   },
   light: {
     'surface.base': '#F5F7FA',
@@ -66,6 +76,11 @@ export const TOKENS: Readonly<Record<ThemeKind, Tokens>> = {
     'syntax.number': '#A0306A',
     'syntax.type': '#006B59',
     'syntax.function': '#6B3FB0',
+    // As in the dark theme, but for the top circle, which would barely show on a light background.
+    'mark.top': '#475569',
+    'mark.left': '#38BDF8',
+    'mark.right': '#F59E0B',
+    'mark.line': '#94A3B8',
   },
 };
 

@@ -7,7 +7,7 @@ import { DEMO_FOLDER, TARGET_ID, demoState, parseDemoProject, wikiPages, type De
 import { Invalid } from './check.mts';
 import type { WikiApi } from './overviewPanel.mts';
 import { PROTOCOL_VERSION, parseFromDemo, type ToDemo } from './protocol.mts';
-import { webviewHtml } from './webviewHtml.mts';
+import { tabIcon, webviewHtml } from './webviewHtml.mts';
 
 export const DEMO_VIEW_TYPE = 'aiTransformation.demo';
 export const DEMO_SCHEME = 'ai-transformation-demo';
@@ -116,7 +116,7 @@ export class DemoPanel {
       enableScripts: true,
       localResourceRoots: [root],
     });
-    panel.iconPath = vscode.Uri.joinPath(extensionUri, 'media', 'studio.svg');
+    panel.iconPath = tabIcon(extensionUri);
     DemoPanel.current = new DemoPanel(panel, root, data, open);
   }
 

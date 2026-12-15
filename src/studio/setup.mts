@@ -10,7 +10,15 @@ import { THEME_LABEL } from '../design/colorTheme.mts';
 export const TITLE = '${rootName}${separator}Causality Tools';
 
 export type Part = 'colours' | 'title' | 'start';
-export type SetupKey = (typeof WANTED)[number]['key'];
+export type SetupKey = (typeof WANTED)[number]['key'] | typeof COLOR_THEME;
+
+/** The theme VS Code draws when it does not follow the computer. Setup never writes it; picking a look does. */
+export const COLOR_THEME = 'workbench.colorTheme';
+const FOLLOW = 'window.autoDetectColorScheme';
+
+/** What a person can pick on the Overview: one of our themes, or whichever matches the computer. */
+export const LOOKS = ['light', 'dark', 'auto'] as const;
+export type Look = (typeof LOOKS)[number];
 
 /** The settings a finished setup has. The order is the order they are written: following light or dark comes after
  *  the two themes it picks from, so the window changes colour once. */
@@ -46,24 +54,51 @@ export interface SetupRecord {
 const inForce = (held: Held) => (held.user !== undefined ? held.user : held.byDefault);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** The settings still to change; none when setup has nothing to do. Someone using a high-contrast theme chose it to
- *  be able to read the screen, so their colours are left alone. */
+/** The change that puts a setting at a value, or none if it is there already. */
+function toReach(read: Read, key: SetupKey, value: string | boolean, part: Part): Change[] {
+  const held = read(key);
+  if (same(inForce(held), value)) return [];
+  const change: Change = { key, part };
+  if (held.user !== undefined) change.before = held.user;
+  // When the value is already the default, clearing the person's own is enough and leaves nothing behind.
+  if (!same(held.byDefault, value)) change.write = value;
+  return [change];
+}
+
+/** The settings still to change; none when setup has nothing to do. The colours are left alone for someone using a
+ *  high-contrast theme, who chose it to be able to read the screen, and for someone who has picked one of our two
+ *  themes themselves. */
 export function plan(read: Read, highContrast: boolean): Change[] {
-  return WANTED.filter((w) => !(highContrast && w.part === 'colours')).flatMap((w): Change[] => {
-    const held = read(w.key);
-    if (same(inForce(held), w.value)) return [];
-    const change: Change = { key: w.key, part: w.part };
-    if (held.user !== undefined) change.before = held.user;
-    // When our value is already the default, clearing the person's own is enough and leaves nothing behind.
-    if (!same(held.byDefault, w.value)) change.write = w.value;
-    return [change];
-  });
+  const picked = Object.values<unknown>(THEME_LABEL).includes(read(COLOR_THEME).user) && inForce(read(FOLLOW)) !== true;
+  return WANTED.filter((w) => !((highContrast || picked) && w.part === 'colours')).flatMap((w) =>
+    toReach(read, w.key, w.value, w.part),
+  );
+}
+
+/** The look in force; 'other' when the theme is not one of ours. */
+export function lookInForce(read: Read): Look | 'other' {
+  if (inForce(read(FOLLOW)) === true) return replacedThemes(read).length ? 'other' : 'auto';
+  const theme = inForce(read(COLOR_THEME));
+  return theme === THEME_LABEL.light ? 'light' : theme === THEME_LABEL.dark ? 'dark' : 'other';
+}
+
+/** The changes that give a look. The setting that makes it show comes last, so the window changes colour once. */
+export function lookPlan(look: Look, read: Read): Change[] {
+  if (look === 'auto') {
+    return WANTED.filter((w) => w.part === 'colours').flatMap((w) => toReach(read, w.key, w.value, w.part));
+  }
+  const label = THEME_LABEL[look];
+  const held = read(COLOR_THEME);
+  // Written even when it is the default: it is now the person's choice, so setup does not offer to change it.
+  const theme: Change[] = held.user === label ? [] : [{ key: COLOR_THEME, part: 'colours', write: label }];
+  if (theme[0] && held.user !== undefined) theme[0].before = held.user;
+  return [...theme, ...toReach(read, FOLLOW, false, 'colours')];
 }
 
 /** The themes the person would see replaced: the ones in force now that are not ours. */
 export function replacedThemes(read: Read): string[] {
-  const auto = inForce(read('window.autoDetectColorScheme')) === true;
-  const keys = auto ? ['workbench.preferredDarkColorTheme', 'workbench.preferredLightColorTheme'] : ['workbench.colorTheme'];
+  const auto = inForce(read(FOLLOW)) === true;
+  const keys = auto ? ['workbench.preferredDarkColorTheme', 'workbench.preferredLightColorTheme'] : [COLOR_THEME];
   const ours: unknown[] = Object.values(THEME_LABEL);
   const names = keys.map((key) => inForce(read(key))).filter((n): n is string => typeof n === 'string' && !ours.includes(n));
   return [...new Set(names)].map((n) => n.slice(0, 60));
@@ -75,21 +110,23 @@ export function describe(changes: readonly Change[], read: Read): string[] {
   const lines: string[] = [];
   if (of('colours').length) {
     const replaced = replacedThemes(read);
-    lines.push(`Use our colours, light or dark to match your computer${replaced.length ? `, in place of ${replaced.join(' and ')}` : ''}.`);
+    lines.push(`Use our colours, light or dark to match your computer${replaced.length ? `, in place of ${replaced.join(' and ')}` : ''}. You can pick light or dark yourself on the Overview.`);
   }
   if (of('title').length) lines.push('Show the project’s name and “Causality Tools” in the title bar, in place of your own title.');
   if (of('start').length) lines.push('Open Home when nothing else is open, in place of the start page you chose.');
   return lines;
 }
 
-/** The record after writing `changes`. A setting an earlier setup wrote keeps its first `before`, unless the person
- *  has changed it since: then the value they chose is the one to put back. */
+/** The record after writing `changes`. A setting we wrote earlier keeps its first `before`, unless the person has
+ *  changed it since: then the value they chose is the one to put back. */
 export function remember(earlier: SetupRecord | undefined, changes: readonly Change[]): SetupRecord {
   const now = new Set(changes.map((c) => c.key));
   const kept = (earlier?.kept ?? []).filter((k) => !now.has(k.key));
   for (const c of changes) {
+    const ours = earlier?.kept.find((k) => k.key === c.key && same(k.wrote, c.before));
+    const before = ours ? ours.before : c.before;
     const entry: SetupRecord['kept'][number] = { key: c.key };
-    if (c.before !== undefined) entry.before = c.before;
+    if (before !== undefined) entry.before = before;
     if (c.write !== undefined) entry.wrote = c.write;
     kept.push(entry);
   }
@@ -110,7 +147,7 @@ export function parseRecord(raw: unknown): SetupRecord | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const { v, kept } = raw as Record<string, unknown>;
   if (v !== 1 || !Array.isArray(kept)) return undefined;
-  const keys: readonly string[] = WANTED.map((w) => w.key);
+  const keys: readonly string[] = [COLOR_THEME, ...WANTED.map((w) => w.key)];
   if (!kept.every((k) => typeof k === 'object' && k !== null && keys.includes((k as { key: string }).key))) return undefined;
   return raw as SetupRecord;
 }

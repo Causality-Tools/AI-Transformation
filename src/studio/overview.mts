@@ -1,6 +1,7 @@
 // What the Overview panel shows, built from facts the extension has observed. Pure, so it is tested without VS Code.
 
 import { SECTIONS, type Availability } from './sections.mts';
+import type { Look } from './setup.mts';
 
 export type WikiKind = 'github' | 'ado';
 
@@ -38,6 +39,8 @@ export interface OverviewState {
   wikis: WikiSummary[] | null;
   /** The sections that are not on the Overview's own wiki card. */
   sections: SectionCard[];
+  /** The colours in use: one of ours, 'other', or null under a high-contrast theme, when there is nothing to pick. */
+  look: Look | 'other' | null;
 }
 
 export function wikiId(index: number): string {
@@ -55,6 +58,7 @@ export function overviewState(input: {
   workspace: string | undefined;
   /** When the wikis were read: not when this state is built, which may be much later. */
   observedAt: Date | undefined;
+  look: OverviewState['look'];
 }): OverviewState {
   return {
     observedAt: input.wikis && input.observedAt ? input.observedAt.toISOString() : null,
@@ -66,5 +70,6 @@ export function overviewState(input: {
       availability,
       detail,
     })),
+    look: input.look,
   };
 }

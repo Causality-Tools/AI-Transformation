@@ -2,7 +2,7 @@
   "name": "wiki-viewer",
   "displayName": "AI Transformation",
   "description": "A delivery workbench in VS Code. Today it reads GitHub and Azure DevOps wikis in their own page order, with a Home page, an Overview and a made-up demo project. Formerly Wiki Viewer.",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "publisher": "causality-tools",
   "license": "Apache-2.0",
   "repository": {
@@ -105,6 +105,12 @@
         "title": "Open Home",
         "category": "AI Transformation",
         "icon": "$(home)"
+      },
+      {
+        "command": "aiTransformation.switchLightDark",
+        "title": "Switch Between Light and Dark",
+        "category": "AI Transformation",
+        "icon": "$(color-mode)"
       },
       {
         "command": "aiTransformation.completeSetup",

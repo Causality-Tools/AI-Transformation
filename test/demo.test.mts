@@ -224,7 +224,7 @@ test('protocol: the demo panel refuses anything else, and neither panel takes th
   for (const raw of bad) assert.equal(parseToDemo(raw), undefined, JSON.stringify(raw).slice(0, 100));
 
   assert.equal(parseToWebview(message), undefined, 'the Overview took a demo state');
-  const overview = { v, requestId: 'state-1', type: 'overview.state', payload: overviewState({ wikis: [], workspace: 'demo', observedAt: undefined }) };
+  const overview = { v, requestId: 'state-1', type: 'overview.state', payload: overviewState({ wikis: [], workspace: 'demo', observedAt: undefined, look: 'dark' }) };
   assert.ok(parseToWebview(overview));
   assert.equal(parseToDemo(overview), undefined, 'the demo took the Overview’s state');
 });

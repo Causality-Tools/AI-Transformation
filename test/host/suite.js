@@ -147,7 +147,7 @@ exports.run = async function run() {
 
     await check('the Studio views and commands are registered', async () => {
       const known = new Set(await vscode.commands.getCommands(true));
-      for (const name of ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup']) {
+      for (const name of ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup', 'switchLightDark']) {
         assert.ok(known.has(`aiTransformation.${name}`), `${name} is missing`);
       }
       await vscode.commands.executeCommand('aiTransformation.nav.focus');
@@ -272,6 +272,20 @@ exports.run = async function run() {
       } finally {
         for (const k of KEYS) await put(k, undefined);
       }
+    });
+
+    await check('Switch Between Light and Dark changes the theme, after setup too, and Undo Setup takes it back', async () => {
+      const { Dark, Light } = vscode.ColorThemeKind;
+      const kind = () => vscode.window.activeColorTheme.kind;
+      await vscode.commands.executeCommand('aiTransformation.completeSetup');
+      const first = kind();
+      for (const expected of first === Light ? [Dark, Light, Dark] : [Light, Dark, Light]) {
+        await vscode.commands.executeCommand('aiTransformation.switchLightDark');
+        assert.ok(await until(() => kind() === expected), `the theme did not become ${expected}`);
+      }
+      assert.equal(held('window.autoDetectColorScheme').globalValue, undefined);
+      await vscode.commands.executeCommand('aiTransformation.undoSetup');
+      assert.deepEqual(own(), {});
     });
 
     await check('the AI Transformation colour themes load', async () => {

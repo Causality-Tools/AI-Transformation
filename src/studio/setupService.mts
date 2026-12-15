@@ -2,7 +2,21 @@
 // only, as setup.mts plans. Nothing is changed until the person asks.
 
 import * as vscode from 'vscode';
-import { WANTED, describe, parseRecord, plan, remember, undoPlan, type Change, type Held, type SetupState } from './setup.mts';
+import {
+  COLOR_THEME,
+  WANTED,
+  describe,
+  lookInForce,
+  lookPlan,
+  parseRecord,
+  plan,
+  remember,
+  undoPlan,
+  type Change,
+  type Held,
+  type Look,
+  type SetupState,
+} from './setup.mts';
 
 const RECORD = 'aiTransformation.setup';
 const OFFERED = 'aiTransformation.setupOffered';
@@ -37,7 +51,7 @@ export class Setup implements vscode.Disposable {
     this.disposables.push(
       this.changed,
       vscode.workspace.onDidChangeConfiguration((e) => {
-        const ours = ['workbench.colorTheme', ...WANTED.map((w) => w.key)];
+        const ours = [COLOR_THEME, ...WANTED.map((w) => w.key)];
         if (!this.running && ours.some((key) => e.affectsConfiguration(key))) this.update();
       }),
       vscode.window.onDidChangeActiveColorTheme(() => !this.running && this.update()),
@@ -59,16 +73,28 @@ export class Setup implements vscode.Disposable {
     const record = this.record();
     const changes = record ? [] : this.changes();
     if (changes.length) return { status: 'pending', changes: describe(changes, read), problem: this.problem };
-    return { status: 'done', canUndo: !!record, fresh: this.fresh, note: this.problem ?? (record ? this.overridden() : null) };
+    return { status: 'done', canUndo: !!record, fresh: this.fresh, note: this.problem ?? (record ? this.overridden() : null) ?? this.hint() };
+  }
+
+  /** Just after setup, where to find the other colours, for someone who did not expect these. */
+  private hint(): string | null {
+    const follows = this.fresh && this.look() === 'auto';
+    return follows ? 'VS Code now matches your computer. To pick light or dark yourself, open the Overview.' : null;
   }
 
   /** The folder's own settings beat the person's, so say so when they do. */
   private overridden(): string | null {
     const config = vscode.workspace.getConfiguration();
-    const parts = WANTED.filter((w) => {
-      const held = config.inspect(w.key);
-      return [held?.workspaceValue, held?.workspaceFolderValue].some((v) => v !== undefined && v !== w.value);
-    }).map((w) => PART_NAMES[w.part]);
+    const follows = config.get('window.autoDetectColorScheme') === true;
+    const parts = [{ key: COLOR_THEME, part: 'colours' } as const, ...WANTED]
+      // While VS Code follows the computer, the one fixed theme is not drawn.
+      .filter((w) => !(follows && w.key === COLOR_THEME))
+      .filter((w) => {
+        const held = config.inspect(w.key);
+        const { user, byDefault } = read(w.key);
+        return [held?.workspaceValue, held?.workspaceFolderValue].some((v) => v !== undefined && v !== (user ?? byDefault));
+      })
+      .map((w) => PART_NAMES[w.part]);
     return parts.length ? `This folder’s own settings still decide its ${[...new Set(parts)].join(' and ')}.` : null;
   }
 
@@ -97,29 +123,55 @@ export class Setup implements vscode.Disposable {
       // Someone who has run setup, and perhaps undone it, has found it: no notification about it after that.
       await this.offered();
       if (changes.length === 0) return true;
-      const earlier = this.memory.get(RECORD);
-      // The old values are kept before the first write, so they survive even if VS Code closes halfway.
-      await this.memory.update(RECORD, remember(this.record(), changes));
-      const written: Change[] = [];
-      try {
-        for (const change of changes) {
-          await write(change.key, change.write);
-          written.push(change);
-        }
-        this.fresh = true;
-        return true;
-      } catch (err) {
-        this.problem = `VS Code would not save the settings, so nothing was changed. ${reason(err)}`;
-        try {
-          for (const change of written.reverse()) await write(change.key, change.before);
-          await this.memory.update(RECORD, earlier);
-        } catch {
-          // The record stays, so Undo Setup can still put the old values back.
-          this.problem = `VS Code saved only some of the settings. Undo Setup puts them back. ${reason(err)}`;
-        }
-        return false;
-      }
+      this.problem = await this.apply(changes, true);
+      this.fresh = this.problem === null;
+      return this.fresh;
     });
+  }
+
+  /** Writes the changes, all or none. Returns why not, or null when they are written. With `record`, Undo Setup can
+   *  put the old values back. */
+  private async apply(changes: readonly Change[], record: boolean): Promise<string | null> {
+    const earlier = this.memory.get(RECORD);
+    // The old values are kept before the first write, so they survive even if VS Code closes halfway.
+    if (record) await this.memory.update(RECORD, remember(this.record(), changes));
+    const written: Change[] = [];
+    try {
+      for (const change of changes) {
+        await write(change.key, change.write);
+        written.push(change);
+      }
+      return null;
+    } catch (err) {
+      try {
+        for (const change of written.reverse()) await write(change.key, change.before);
+        if (record) await this.memory.update(RECORD, earlier);
+      } catch {
+        // The record stays, so Undo Setup can still put the old values back.
+        return `VS Code saved only some of the settings.${record ? ' Undo Setup puts them back.' : ''} ${reason(err)}`;
+      }
+      return `VS Code would not save the settings, so nothing was changed. ${reason(err)}`;
+    }
+  }
+
+  /** The look in force, or null under a high-contrast theme, which is left alone. */
+  look(): Look | 'other' | null {
+    return highContrast() ? null : lookInForce(read);
+  }
+
+  /** Gives VS Code the look the person picked. Returns what they should know: that it could not be saved, or that
+   *  the folder's own settings win. After setup, Undo Setup takes this back too. */
+  async pick(look: Look): Promise<{ problem: string } | { note: string } | null> {
+    if (highContrast()) return { note: 'You are using a high-contrast theme, so the colours were left alone.' };
+    while (this.running) await this.running;
+    const outcome = { problem: null as string | null };
+    await this.once(async () => {
+      outcome.problem = await this.apply(lookPlan(look, read), !!this.record());
+      return outcome.problem === null;
+    });
+    if (outcome.problem !== null) return { problem: outcome.problem };
+    const note = this.overridden();
+    return note !== null ? { note } : null;
   }
 
   /** Puts back what setup changed. */

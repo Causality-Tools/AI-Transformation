@@ -126,6 +126,7 @@ test('render: the workspace Overview shows no demo data, only the way to it', ()
     wikis: [{ kind: 'ado', dir: '/made/up/wiki', label: 'wiki', pages: 3, home: '/made/up/wiki/Home.md' }],
     workspace: 'made-up',
     observedAt: new Date('2026-12-14T12:00:00Z'),
+    look: 'light',
   });
   const html = render(ui.App, { initial: state });
   assert.ok(html.includes('>Open the demo project</button>'));
@@ -139,7 +140,7 @@ const home = (setup: SetupState, wikis = [WIKI], workspace: string | undefined =
 const DONE: SetupState = { status: 'done', canUndo: true, fresh: false, note: null };
 
 test('render: Home offers Complete Setup and says what it changes, until it is done', () => {
-  const changes = ['Use our colours, light or dark to match your computer, in place of Monokai.'];
+  const changes = ['Use our colours, light or dark to match your computer, in place of Monokai. You can pick light or dark yourself on the Overview.'];
   const pending = home({ status: 'pending', changes, problem: null });
   assert.ok(pending.includes('>Complete Setup</button>'));
   assert.ok(pending.includes(`<li>${changes[0]}</li>`), 'the change is not named before the click');
@@ -170,4 +171,16 @@ test('render: Home shows the mark and the ways in, with no folder path', () => {
   const empty = render(ui.Home, { initial: homeState({ workspace: undefined, wikis: [], setup: DONE }) });
   assert.ok(empty.includes('>Open a folder<'), 'an empty window has no way to open a folder');
   assert.ok(!empty.includes('>Overview<'), 'an empty window offers an Overview of nothing');
+});
+
+test('render: the Overview offers Light, Dark and Match computer, with the one in use marked', () => {
+  const view = (look: Parameters<typeof overviewState>[0]['look']) =>
+    render(ui.App, { initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look }) });
+  const pressed = (html: string) => [...html.matchAll(/aria-pressed="(true|false)">([^<]+)</g)].filter((m) => m[1] === 'true').map((m) => m[2]);
+  for (const [look, label] of [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match computer']] as const) {
+    assert.equal(count(view(look), 'class="look-choice"'), 3);
+    assert.deepEqual(pressed(view(look)), [label]);
+  }
+  assert.deepEqual(pressed(view('other')), [], 'a theme that is not ours is shown as one of ours');
+  assert.equal(count(view(null), 'look-choice'), 0, 'high contrast is offered a switch');
 });

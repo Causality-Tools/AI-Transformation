@@ -41,6 +41,57 @@ body {
   text-transform: uppercase;
 }
 
+.masthead-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.masthead-top .brand {
+  margin: 0;
+}
+
+/* One control with three choices. The chosen one is filled, bold and underlined, so it does not rest on colour. */
+.look {
+  display: inline-flex;
+  border: 1px solid var(--at-border-control);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.look-choice {
+  padding: 5px 14px;
+  border: 0;
+  background: var(--at-surface-panel);
+  color: var(--at-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.look-choice + .look-choice {
+  border-left: 1px solid var(--at-border-control);
+}
+
+.look-choice:hover {
+  background: var(--at-surface-hover);
+  color: var(--at-text-primary);
+}
+
+.look-choice[aria-pressed='true'] {
+  background: var(--at-surface-selected);
+  color: var(--at-text-primary);
+  font-weight: 600;
+  box-shadow: inset 0 -2px var(--at-brand-accent);
+}
+
+.look-choice:focus-visible {
+  outline: 2px solid var(--at-brand-accent);
+  outline-offset: -2px;
+}
+
 .mark {
   width: 18px;
   height: 18px;

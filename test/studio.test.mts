@@ -26,7 +26,7 @@ test('sections: Overview and Living Wiki first and live; the rest labelled unava
 });
 
 test('overview: wikis get opaque ids, and no folder path reaches the webview', () => {
-  const state = overviewState({ wikis: WIKIS, workspace: 'demo', observedAt: AT });
+  const state = overviewState({ wikis: WIKIS, workspace: 'demo', observedAt: AT, look: 'dark' });
   assert.equal(state.observedAt, '2026-12-14T12:00:00.000Z');
   assert.deepEqual(state.wikis, [
     { id: 'w0', label: 'ado-wiki', kind: 'ado', pages: 12, hasHome: true },
@@ -41,7 +41,7 @@ test('overview: wikis get opaque ids, and no folder path reaches the webview', (
 });
 
 test('overview: wikis not read yet are null with no time, and a missing workspace name is said plainly', () => {
-  const state = overviewState({ wikis: undefined, workspace: undefined, observedAt: AT });
+  const state = overviewState({ wikis: undefined, workspace: undefined, observedAt: AT, look: 'dark' });
   assert.equal(state.wikis, null);
   assert.equal(state.observedAt, null);
   assert.equal(state.workspace, 'No folder open');
@@ -49,11 +49,11 @@ test('overview: wikis not read yet are null with no time, and a missing workspac
 
 test('overview: the time shown is when the wikis were read, passed in, not when the state is built', () => {
   const readEarlier = new Date('2026-12-14T09:15:00Z');
-  assert.equal(overviewState({ wikis: WIKIS, workspace: 'demo', observedAt: readEarlier }).observedAt, '2026-12-14T09:15:00.000Z');
-  assert.equal(overviewState({ wikis: WIKIS, workspace: 'demo', observedAt: undefined }).observedAt, null);
+  assert.equal(overviewState({ wikis: WIKIS, workspace: 'demo', observedAt: readEarlier, look: 'dark' }).observedAt, '2026-12-14T09:15:00.000Z');
+  assert.equal(overviewState({ wikis: WIKIS, workspace: 'demo', observedAt: undefined, look: 'dark' }).observedAt, null);
 });
 
-test('protocol: the extension accepts exactly the three webview messages', () => {
+test('protocol: the extension accepts exactly the webview messages it knows', () => {
   const v = PROTOCOL_VERSION;
   assert.deepEqual(parseToExtension({ v, requestId: 'req-1', type: 'overview.ready' }), {
     v,
@@ -94,7 +94,7 @@ test('protocol: anything else from a webview is dropped', () => {
 
 test('protocol: the webview accepts a state the extension built, and nothing that strays from its shape', () => {
   const v = PROTOCOL_VERSION;
-  const payload = overviewState({ wikis: WIKIS, workspace: 'demo', observedAt: AT });
+  const payload = overviewState({ wikis: WIKIS, workspace: 'demo', observedAt: AT, look: 'dark' });
   const message = { v, requestId: 'state-1', type: 'overview.state', payload };
   assert.deepEqual(parseToWebview(message), message);
   assert.ok(parseToWebview({ ...message, payload: { ...payload, wikis: null, observedAt: null } }));
@@ -103,6 +103,7 @@ test('protocol: the webview accepts a state the extension built, and nothing tha
   const bad: unknown[] = [
     { ...message, type: 'overview.ready' },
     { ...message, payload: { ...payload, extra: 1 } },
+    { ...message, payload: { ...payload, look: 'sepia' } },
     { ...message, payload: { ...payload, observedAt: 'yesterday' } },
     { ...message, payload: { ...payload, wikis: [{ ...wiki, dir: '/made/up/ado-wiki' }] } },
     { ...message, payload: { ...payload, wikis: [{ ...wiki, kind: 'confluence' }] } },

@@ -1,7 +1,7 @@
 // The messages between the extension and its webviews. Both sides parse every message with these functions and
 // drop anything that does not match exactly: unknown types, extra fields, wrong shapes or oversized messages.
 // There is deliberately no message that names a command, a file, a setting or a URL. Home may ask for setup to be
-// completed or undone; what that changes is fixed in setup.mts, and the message carries nothing.
+// completed or undone, and the Overview for one of three looks; what those change is fixed in setup.mts.
 
 import {
   ID,
@@ -30,7 +30,7 @@ import {
 } from './demo.mts';
 import type { HomeState } from './home.mts';
 import type { OverviewState, SectionCard, WikiSummary } from './overview.mts';
-import type { SetupState } from './setup.mts';
+import { LOOKS, type Look, type SetupState } from './setup.mts';
 
 export const PROTOCOL_VERSION = 1;
 const MAX_MESSAGE_CHARS = 64 * 1024;
@@ -48,6 +48,7 @@ export type ToExtension =
   | Envelope<'overview.ready'>
   | Envelope<'wiki.show'>
   | Envelope<'demo.show'>
+  | (Envelope<'look.pick'> & { payload: { look: Look } })
   | (Envelope<'wiki.open'> & { payload: { wikiId: string } });
 
 /** From the extension to the Overview. */
@@ -115,6 +116,12 @@ export function parseToExtension(raw: unknown): ToExtension | undefined {
       return envelope(raw, false) ? { v: PROTOCOL_VERSION, requestId: raw.requestId, type: raw.type } : undefined;
     case 'wiki.open':
       return wikiOpen(raw);
+    case 'look.pick': {
+      if (!envelope(raw, true)) return undefined;
+      const p = raw.payload;
+      const look = isObj(p) && hasOnly(p, ['look']) ? LOOKS.find((l) => l === p.look) : undefined;
+      return look && { v: PROTOCOL_VERSION, requestId: raw.requestId, type: 'look.pick', payload: { look } };
+    }
     default:
       return undefined;
   }
@@ -165,7 +172,8 @@ function section(x: unknown): x is SectionCard {
 function state(x: unknown): x is OverviewState {
   return (
     isObj(x) &&
-    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'sections']) &&
+    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'sections', 'look']) &&
+    (x.look === null || x.look === 'other' || LOOKS.some((l) => l === x.look)) &&
     (x.observedAt === null || (typeof x.observedAt === 'string' && !Number.isNaN(Date.parse(x.observedAt)))) &&
     isText(x.workspace, 500) &&
     wikisOrNull(x.wikis) &&

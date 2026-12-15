@@ -7,7 +7,7 @@ import { homeMove, homeState, type Scene } from './home.mts';
 import { openWiki, type WikiApi } from './overviewPanel.mts';
 import { PROTOCOL_VERSION, parseFromHome, type ToHome } from './protocol.mts';
 import type { Setup } from './setupService.mts';
-import { webviewHtml } from './webviewHtml.mts';
+import { tabIcon, webviewHtml } from './webviewHtml.mts';
 
 export const HOME_VIEW_TYPE = 'aiTransformation.home';
 /** Closing one tab and opening another arrive as separate events; the pause lets a swap settle. */
@@ -90,8 +90,7 @@ export class Home implements vscode.Disposable {
       { enableScripts: true, localResourceRoots: [root] },
     );
     this.panel = panel;
-    const mark = (kind: string) => vscode.Uri.joinPath(this.extensionUri, 'media', `mark-${kind}.svg`);
-    panel.iconPath = { dark: mark('dark'), light: mark('light') };
+    panel.iconPath = tabIcon(this.extensionUri);
     panel.webview.html = webviewHtml(panel.webview, root, { title: 'Home', bundle: 'home' });
     const receiving = panel.webview.onDidReceiveMessage((raw) => this.receive(raw));
     panel.onDidDispose(() => {

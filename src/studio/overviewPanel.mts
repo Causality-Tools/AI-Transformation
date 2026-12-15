@@ -4,7 +4,8 @@
 import * as vscode from 'vscode';
 import { overviewState, wikiId, type WikiInfo } from './overview.mts';
 import { PROTOCOL_VERSION, parseToExtension, type ToWebview } from './protocol.mts';
-import { webviewHtml } from './webviewHtml.mts';
+import type { Look } from './setup.mts';
+import { tabIcon, webviewHtml } from './webviewHtml.mts';
 
 export const OVERVIEW_VIEW_TYPE = 'aiTransformation.overview';
 
@@ -16,6 +17,13 @@ export interface WikiApi {
   observedAt(): Date | undefined;
   onDidChange: vscode.Event<unknown>;
   openPage(file: string): Thenable<unknown>;
+}
+
+/** The colours in use, and the way to change them. */
+export interface LookApi {
+  current(): Look | 'other' | null;
+  onDidChange: vscode.Event<unknown>;
+  pick(look: Look): void;
 }
 
 /** Opens a wiki's first page. The id is resolved here, against the wikis the extension found; a webview never names
@@ -30,10 +38,11 @@ export class OverviewPanel {
   private static current: OverviewPanel | undefined;
   private readonly panel: vscode.WebviewPanel;
   private readonly wiki: WikiApi;
+  private readonly look: LookApi;
   private readonly disposables: vscode.Disposable[] = [];
   private sent = 0;
 
-  static show(extensionUri: vscode.Uri, wiki: WikiApi): void {
+  static show(extensionUri: vscode.Uri, wiki: WikiApi, look: LookApi): void {
     if (OverviewPanel.current) {
       OverviewPanel.current.panel.reveal();
       return;
@@ -43,18 +52,20 @@ export class OverviewPanel {
       enableScripts: true,
       localResourceRoots: [root],
     });
-    panel.iconPath = vscode.Uri.joinPath(extensionUri, 'media', 'studio.svg');
-    OverviewPanel.current = new OverviewPanel(panel, root, wiki);
+    panel.iconPath = tabIcon(extensionUri);
+    OverviewPanel.current = new OverviewPanel(panel, root, wiki, look);
   }
 
-  private constructor(panel: vscode.WebviewPanel, root: vscode.Uri, wiki: WikiApi) {
+  private constructor(panel: vscode.WebviewPanel, root: vscode.Uri, wiki: WikiApi, look: LookApi) {
     this.panel = panel;
     this.wiki = wiki;
+    this.look = look;
     panel.webview.html = webviewHtml(panel.webview, root, { title: 'Overview', bundle: 'overview' });
     this.disposables.push(
       panel.onDidDispose(() => this.dispose()),
       panel.webview.onDidReceiveMessage((raw) => this.receive(raw)),
       wiki.onDidChange(() => this.post()),
+      look.onDidChange(() => this.post()),
     );
   }
 
@@ -74,6 +85,9 @@ export class OverviewPanel {
       case 'demo.show':
         void vscode.commands.executeCommand('aiTransformation.openDemo');
         break;
+      case 'look.pick':
+        this.look.pick(message.payload.look);
+        break;
       case 'wiki.open':
         openWiki(this.wiki, message.payload.wikiId);
         break;
@@ -90,6 +104,7 @@ export class OverviewPanel {
         wikis: this.wiki.list(),
         workspace: vscode.workspace.name ?? folders?.[0]?.name,
         observedAt: this.wiki.observedAt(),
+        look: this.look.current(),
       }),
     };
     void this.panel.webview.postMessage(message);

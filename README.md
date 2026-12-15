@@ -37,7 +37,11 @@ computer, and replaces any theme, title or start page you had set yourself. It s
 it opens the Studio side bar. You will find it on Home, at the top of the Studio side bar, in the Command Palette
 (**AI Transformation: Complete Setup**), and once in a notification if Home is not showing.
 
-**AI Transformation: Undo Setup** puts your earlier settings back exactly. A setting you changed after setup stays as
+**Light or dark** is one click on the Overview: **Light**, **Dark** or **Match computer**, at the top right. From the
+Command Palette, **AI Transformation: Switch Between Light and Dark** does the same.
+
+**AI Transformation: Undo Setup** puts your earlier settings back exactly, a light or dark choice made on the Overview
+since then included. A setting you changed after setup stays as
 you left it. Setup leaves the colours alone if you use a high-contrast theme. Run it before you uninstall the
 extension: what setup wrote is in your own settings, so it outlives the extension.
 
@@ -95,8 +99,8 @@ whole if anything is wrong, such as a path that leads out of the folder; the pan
 Home, the dashboard and the demo are webviews built with React. Each loads only its own bundled files, under a strict
 content security policy, and exchanges a short, fixed set of messages with the extension
 (`src/studio/protocol.mts`). Each side checks every message and drops anything else, and no message can name a
-command, a file, a setting or an address. Home can ask for setup to be completed or undone; what that changes is fixed
-in `src/studio/setup.mts`.
+command, a file, a setting or an address. Home can ask for setup to be completed or undone, and the Overview for one of
+three looks; what those change is fixed in `src/studio/setup.mts`.
 
 ## Wiki Viewer
 
@@ -196,7 +200,8 @@ Extension Development Host, with its own empty profile, and closes it when the c
 - the preview's real HTML for root-relative links, `%2D` names, attachments and `[[_TOC_]]` anchors;
 - that a page opens in the Markdown preview;
 - that Home opens in an empty window, makes way for a page, returns, and stays closed once closed by hand;
-- that the look is there by default, and that Complete Setup and Undo Setup change only the settings they should;
+- that the look is there by default, that Complete Setup and Undo Setup change only the settings they should, and that
+  the light and dark command changes the theme;
 - the Studio's views and commands, and that Open Overview opens the dashboard;
 - that Open Demo Project opens the demo in its own tab, titled as a demo; that a demo wiki page opens in the
   preview with working links and contents; that a demo source file cannot be typed into or saved; and that the

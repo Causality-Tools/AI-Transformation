@@ -6,6 +6,7 @@ import { DEMO_SCHEME, DemoData, DemoFiles, DemoPanel, openDemoTarget } from './d
 import { Home } from './homePanel.mts';
 import { NavTree } from './navTree.mts';
 import { OverviewPanel, type WikiApi } from './overviewPanel.mts';
+import type { Look } from './setup.mts';
 import { Setup } from './setupService.mts';
 
 /** Long enough after start-up for Home to have opened, if it is going to. */
@@ -16,11 +17,20 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
   const open = (target: unknown) => openDemoTarget(demo, wiki, target);
   const setup = new Setup(context.globalState);
   const nav = new NavTree(setup);
+  const look = {
+    current: () => setup.look(),
+    onDidChange: setup.onDidChange,
+    pick: (choice: Look) => void pickLook(setup, choice),
+  };
   context.subscriptions.push(
     setup,
     nav,
     vscode.window.createTreeView('aiTransformation.nav', { treeDataProvider: nav }),
-    vscode.commands.registerCommand('aiTransformation.openOverview', () => OverviewPanel.show(context.extensionUri, wiki)),
+    vscode.commands.registerCommand('aiTransformation.openOverview', () => OverviewPanel.show(context.extensionUri, wiki, look)),
+    vscode.commands.registerCommand('aiTransformation.switchLightDark', () => {
+      const light = vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Light;
+      return pickLook(setup, light ? 'dark' : 'light');
+    }),
     vscode.commands.registerCommand('aiTransformation.openDemo', () => DemoPanel.show(context.extensionUri, demo, open)),
     // Not in the manifest, so not in the Command Palette: the demo panel's own route to open what it offers, by
     // opaque id only. The host tests use it to follow the same route.
@@ -63,6 +73,14 @@ async function undoSetup(setup: Setup, home: Home): Promise<boolean> {
   if (!done) void reportProblem(setup.failure);
   else if (!home.isOpen) void vscode.window.showInformationMessage('Your earlier settings are back.');
   return done;
+}
+
+/** Changes the colours, and says so only when the person would not see what they picked. */
+async function pickLook(setup: Setup, look: Look): Promise<void> {
+  const outcome = await setup.pick(look);
+  if (!outcome) return;
+  if ('problem' in outcome) void reportProblem(outcome.problem);
+  else void vscode.window.showInformationMessage(outcome.note);
 }
 
 async function reportProblem(problem: string | null): Promise<void> {

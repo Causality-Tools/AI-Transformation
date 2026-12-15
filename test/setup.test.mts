@@ -8,12 +8,15 @@ import {
   TITLE,
   WANTED,
   describe,
+  lookInForce,
+  lookPlan,
   parseRecord,
   plan,
   remember,
   replacedThemes,
   undoPlan,
   type Held,
+  type Look,
   type SetupState,
 } from '../src/studio/setup.mts';
 
@@ -55,7 +58,7 @@ test('defaults: the manifest gives our look, and never follows light or dark wit
 test('setup: on untouched settings it changes one thing, following light or dark', () => {
   const p = person();
   assert.deepEqual(plan(p.read, false), [{ key: 'window.autoDetectColorScheme', part: 'colours', write: true }]);
-  assert.deepEqual(describe(plan(p.read, false), p.read), ['Use our colours, light or dark to match your computer.']);
+  assert.deepEqual(describe(plan(p.read, false), p.read), ['Use our colours, light or dark to match your computer. You can pick light or dark yourself on the Overview.']);
   const record = setUp(p);
   assert.deepEqual(p.user, { 'window.autoDetectColorScheme': true });
   assert.deepEqual(plan(p.read, false), [], 'nothing is left to do');
@@ -74,7 +77,7 @@ test('setup: settings of the person’s own are named first, replaced, and put b
   const p = person(own);
   const lines = describe(plan(p.read, false), p.read);
   assert.equal(lines.length, 3);
-  assert.ok(lines[0]?.endsWith('in place of Monokai.'), lines[0]);
+  assert.ok(lines[0]?.includes('in place of Monokai.'), lines[0]);
   const record = setUp(p);
   for (const w of WANTED) {
     const held = p.read(w.key);
@@ -121,6 +124,51 @@ test('setup run twice: what Undo puts back is the person’s own value, never on
   const again = setUp(p, first);
   for (const c of undoPlan(again, p.read)) p.write(c.key, c.write);
   assert.deepEqual(p.user, { 'window.title': 'second' });
+});
+
+const pick = (p: ReturnType<typeof person>, look: Look, earlier?: ReturnType<typeof parseRecord>) => {
+  const changes = lookPlan(look, p.read);
+  for (const c of changes) p.write(c.key, c.write);
+  return earlier && remember(earlier, changes);
+};
+
+test('look: each choice gives that look, from any other, and choosing it again changes nothing', () => {
+  for (const start of [{}, { 'workbench.colorTheme': 'Monokai' }, { 'window.autoDetectColorScheme': true, 'workbench.preferredDarkColorTheme': 'Abyss' }]) {
+    const p = person(start);
+    for (const look of ['light', 'dark', 'auto', 'light', 'auto', 'dark'] as const) {
+      pick(p, look);
+      assert.equal(lookInForce(p.read), look, `${JSON.stringify(start)} to ${look}`);
+      assert.deepEqual(lookPlan(look, p.read), []);
+    }
+  }
+  assert.equal(lookInForce(person().read), 'dark');
+  assert.equal(lookInForce(person({ 'workbench.colorTheme': 'Monokai' }).read), 'other');
+});
+
+test('look: the setting that makes it show is written last, so the window changes colour once', () => {
+  const auto = person({ 'window.autoDetectColorScheme': true });
+  assert.deepEqual(lookPlan('light', auto.read).map((c) => c.key), ['workbench.colorTheme', 'window.autoDetectColorScheme']);
+  const other = person({ 'workbench.preferredDarkColorTheme': 'Abyss' });
+  assert.equal(lookPlan('auto', other.read).at(-1)?.key, 'window.autoDetectColorScheme');
+});
+
+test('look: someone who picked light or dark before setup is not offered the computer’s instead', () => {
+  const p = person({ 'window.title': 'mine' });
+  pick(p, 'dark');
+  assert.deepEqual(plan(p.read, false).map((c) => c.key), ['window.title']);
+});
+
+test('look: after setup, picking any look and then undoing setup gives back exactly what was there before setup', () => {
+  for (const own of [{}, { 'workbench.colorTheme': 'Monokai', 'window.title': 'mine' }, { 'window.autoDetectColorScheme': true, 'workbench.preferredLightColorTheme': 'Quiet Light' }]) {
+    for (const looks of [['dark'], ['light'], ['light', 'dark', 'auto'], ['dark', 'auto', 'light']] as Look[][]) {
+      const p = person(own);
+      let record = setUp(p);
+      for (const look of looks) record = pick(p, look, record)!;
+      assert.ok(parseRecord(JSON.parse(JSON.stringify(record))), 'the record is not readable again');
+      for (const c of undoPlan(record, p.read)) p.write(c.key, c.write);
+      assert.deepEqual(p.user, own, `${JSON.stringify(own)} then ${looks}`);
+    }
+  }
 });
 
 test('setup record: a stored value that is not one of ours is ignored', () => {
@@ -188,5 +236,13 @@ test('protocol: Home accepts a state the extension built, with no folder path, a
     { ...good, wikis: [{ id: 'w0' }] },
   ]) {
     assert.equal(parseToHome(wrap(bad)), undefined, JSON.stringify(bad));
+  }
+});
+
+test('protocol: the Overview may pick one of three looks, and no other theme or setting', () => {
+  const msg = (payload: unknown) => ({ v: PROTOCOL_VERSION, requestId: 'r1', type: 'look.pick', payload });
+  for (const look of ['light', 'dark', 'auto']) assert.deepEqual(parseToExtension(msg({ look })), msg({ look }));
+  for (const bad of [{ look: 'Monokai' }, { look: 'other' }, { look: null }, {}, { look: 'dark', key: 'window.title' }, undefined]) {
+    assert.equal(parseToExtension(msg(bad)), undefined, JSON.stringify(bad));
   }
 });

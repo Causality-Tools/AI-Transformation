@@ -5,11 +5,32 @@
 import { useEffect, useRef, useState } from 'react';
 import type { OverviewState, SectionCard, WikiSummary } from '../../src/studio/overview.mts';
 import { PROTOCOL_VERSION, parseToWebview, type ToExtension } from '../../src/studio/protocol.mts';
+import type { Look } from '../../src/studio/setup.mts';
 import { Brand, Time, plural } from '../shared.tsx';
 
 type Post = (message: ToExtension) => void;
 
 const KIND: Record<WikiSummary['kind'], string> = { github: 'GitHub wiki', ado: 'Azure DevOps wiki' };
+
+const LOOKS: readonly { look: Look; label: string }[] = [
+  { look: 'light', label: 'Light' },
+  { look: 'dark', label: 'Dark' },
+  { look: 'auto', label: 'Match computer' },
+];
+
+/** Not shown under a high-contrast theme, where `look` is null. */
+function LookSwitch({ look, onPick }: { look: OverviewState['look']; onPick: (look: Look) => void }) {
+  if (look === null) return null;
+  return (
+    <div className="look" role="group" aria-label="Colours for VS Code">
+      {LOOKS.map((l) => (
+        <button key={l.look} type="button" className="look-choice" aria-pressed={look === l.look} onClick={() => onPick(l.look)}>
+          {l.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function WikiCard({ state, send }: { state: OverviewState; send: (m: ToExtension['type'], wikiId?: string) => void }) {
   const { wikis } = state;
@@ -92,6 +113,9 @@ export function App({ post, initial }: { post: Post; initial?: OverviewState }) 
     else if (type === 'overview.ready' || type === 'wiki.show' || type === 'demo.show') post({ v: PROTOCOL_VERSION, requestId, type });
   };
 
+  const pick = (look: Look) =>
+    post({ v: PROTOCOL_VERSION, requestId: `req-${++counter.current}`, type: 'look.pick', payload: { look } });
+
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const message = parseToWebview(event.data);
@@ -105,7 +129,10 @@ export function App({ post, initial }: { post: Post; initial?: OverviewState }) 
   return (
     <div className="page">
       <header className="masthead">
-        <Brand />
+        <div className="masthead-top">
+          <Brand />
+          {state && <LookSwitch look={state.look} onPick={pick} />}
+        </div>
         <h1>Overview</h1>
         <p className="context" aria-live="polite">
           {state ? (

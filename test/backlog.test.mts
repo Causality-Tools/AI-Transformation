@@ -61,6 +61,17 @@ test('backlog: losing access drops everything that was read', async () => {
   }
 });
 
+test('backlog: another project or account starts from nothing, even when its first reading fails', async () => {
+  const { f, seen } = feed();
+  await f.connect(new FakeProvider());
+  ready(f.state);
+  seen.length = 0;
+  f.starting('Second project');
+  await f.connect(new FakeProvider(new ProviderError('offline', 'made-up offline'), 'Second project'));
+  assert.equal(f.state.status, 'failed');
+  assert.ok(seen.length && !JSON.stringify(seen).includes('bookings') && seen.every((s) => s.status !== 'ready'));
+});
+
 test('backlog: readings do not overlap, and a late answer for one project is never shown for another', async () => {
   const { f } = feed();
   let answer!: (page: BacklogPage) => void;

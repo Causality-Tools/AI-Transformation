@@ -3,6 +3,7 @@
 
 import * as vscode from 'vscode';
 import { overviewState, wikiId, type OverviewState, type WikiInfo } from './overview.mts';
+import type { BacklogSource } from './backlogSource.mts';
 import type { ProjectSource } from './projectSource.mts';
 import { PROTOCOL_VERSION, parseToExtension, type Screen, type ToWebview } from './protocol.mts';
 import type { RepositorySource } from './repositorySource.mts';
@@ -36,6 +37,7 @@ export interface Sources {
   look: LookApi;
   project: ProjectSource;
   repositories: RepositorySource;
+  backlog: BacklogSource;
   /** Check Project File, on the project's own file. */
   checkProject(): void;
 }
@@ -49,7 +51,7 @@ export function openWiki(wiki: WikiApi, id: string): void {
 }
 
 /** What the Overview shows now. */
-export function currentState({ wiki, look, project, repositories }: Sources): OverviewState {
+export function currentState({ wiki, look, project, repositories, backlog }: Sources): OverviewState {
   return overviewState({
     wikis: wiki.list(),
     workspace: vscode.workspace.name ?? vscode.workspace.workspaceFolders?.[0]?.name,
@@ -57,6 +59,7 @@ export function currentState({ wiki, look, project, repositories }: Sources): Ov
     look: look.current(),
     project: project.view(),
     repositories: repositories.state(),
+    backlog: backlog.state(),
   });
 }
 
@@ -89,7 +92,7 @@ export class OverviewPanel {
   private constructor(panel: vscode.WebviewPanel, root: vscode.Uri, sources: Sources) {
     this.panel = panel;
     this.sources = sources;
-    const { wiki, look, project, repositories } = sources;
+    const { wiki, look, project, repositories, backlog } = sources;
     panel.webview.html = webviewHtml(panel.webview, root, { title: 'Overview', bundle: 'overview' });
     this.disposables.push(
       panel.onDidDispose(() => this.dispose()),
@@ -97,8 +100,9 @@ export class OverviewPanel {
       // VS Code throws a hidden tab's page away, and the page says it is ready again when it is back.
       panel.onDidChangeViewState(() => {
         if (!panel.visible) this.ready = false;
+        else backlog.shown();
       }),
-      ...[wiki, look, project, repositories].map((source) => source.onDidChange(() => this.post())),
+      ...[wiki, look, project, repositories, backlog].map((source) => source.onDidChange(() => this.post())),
     );
   }
 
@@ -125,6 +129,24 @@ export class OverviewPanel {
       }
       case 'project.check':
         this.sources.checkProject();
+        break;
+      case 'backlog.connect':
+      case 'backlog.otherAccount':
+        void this.sources.backlog.connect(message.type === 'backlog.otherAccount');
+        break;
+      case 'backlog.disconnect':
+        void this.sources.backlog.disconnect();
+        break;
+      case 'backlog.refresh':
+        this.sources.backlog.refresh();
+        break;
+      case 'backlog.item':
+        void this.sources.backlog.item(message.payload.id).then((item) => {
+          if (item) this.send({ type: 'item.state', payload: item });
+        });
+        break;
+      case 'backlog.browse':
+        this.sources.backlog.browse(message.payload.id);
         break;
       case 'repositories.show':
         void vscode.commands.executeCommand('workbench.view.scm');

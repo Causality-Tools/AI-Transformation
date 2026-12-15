@@ -2,6 +2,7 @@
 // (dist/studio.js) inside a guard, so the wiki keeps working if it is missing or fails.
 
 import * as vscode from 'vscode';
+import { BacklogSource } from './backlogSource.mts';
 import { DEMO_SCHEME, DemoData, DemoFiles, DemoPanel, openDemoTarget } from './demoPanel.mts';
 import { Home } from './homePanel.mts';
 import { NavTree } from './navTree.mts';
@@ -28,11 +29,13 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
   const checks = new ProjectChecks();
   const project = new ProjectSource();
   const repositories = new RepositorySource(project);
+  const backlog = new BacklogSource(project, context.globalState);
   const sources: Sources = {
     wiki,
     look,
     project,
     repositories,
+    backlog,
     checkProject: () => void project.open().then(() => checks.run()),
   };
   context.subscriptions.push(
@@ -40,6 +43,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     checks,
     project,
     repositories,
+    backlog,
     nav,
     vscode.window.createTreeView('aiTransformation.nav', { treeDataProvider: nav }),
     vscode.commands.registerCommand('aiTransformation.openOverview', () => OverviewPanel.show(context.extensionUri, sources)),

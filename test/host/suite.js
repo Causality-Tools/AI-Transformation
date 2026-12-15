@@ -189,6 +189,13 @@ exports.run = async function run() {
       project.repositories[1].path = 'backend';
       project.repositories.push({ ...project.repositories[0], id: 'later', remote: `${project.repositories[0].remote}2`, path: 'clones/later' });
       fs.writeFileSync(file, JSON.stringify(project));
+      // The suite shares this process with the extension, so it sees anything the extension would ask the network for.
+      const realFetch = globalThis.fetch;
+      const asked = [];
+      globalThis.fetch = (url) => {
+        asked.push(String(url));
+        return Promise.reject(new TypeError('not in a test'));
+      };
       try {
         const s = await wait((x) => x.project.status === 'ready' && x.repositories.items.filter((r) => r.status === 'ready').length === 2);
         assert.equal(s.project.name, project.displayName);
@@ -201,11 +208,20 @@ exports.run = async function run() {
           ],
         );
         assert.ok(!JSON.stringify(s).includes(ws) && !JSON.stringify(s).includes('dev.azure.com'), 'a folder or an address reached the page');
+        // Listed, and nothing asked of Azure DevOps before the person connects.
+        assert.deepEqual(s.backlog, { status: 'signedOut', source: `Azure DevOps, ${project.providers.ado.project}`, note: null });
+        await vscode.commands.executeCommand('aiTransformation.openBacklog');
+        await sleep(500);
+        assert.deepEqual(asked, []);
+        delete project.backlog;
+        fs.writeFileSync(file, JSON.stringify(project));
+        await wait((x) => x.backlog.status === 'absent' && x.backlog.why === 'notListed');
         fs.rmSync(path.join(ws, 'clones', 'frontend', 'new.txt'));
         await wait((x) => x.repositories.items[0].changes === 0);
         fs.writeFileSync(file, '{}');
-        await wait((x) => x.project.status === 'invalid' && x.repositories.from === 'window');
+        await wait((x) => x.project.status === 'invalid' && x.repositories.from === 'window' && x.backlog.why === 'noProject');
       } finally {
+        globalThis.fetch = realFetch;
         fs.rmSync(file, { force: true });
       }
       await wait((x) => x.project.status === 'none');

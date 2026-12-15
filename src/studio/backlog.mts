@@ -104,9 +104,16 @@ export class BacklogFeed {
     this.#set({ status: 'signedOut', source, note });
   }
 
+  /** Another project, or another account: what was read before is dropped, and an answer is on its way. */
+  starting(source: string): void {
+    this.#restart(undefined);
+    this.#set({ status: 'reading', source });
+  }
+
   /** Signed in: reads from this provider from now on. */
   connect(provider: BacklogProvider): Promise<void> {
     this.#restart(provider);
+    this.#state = { status: 'reading', source: provider.source };
     return this.refresh();
   }
 

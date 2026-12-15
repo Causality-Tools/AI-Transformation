@@ -36,7 +36,8 @@ it opens the Studio side bar. You will find it on Home, at the top of the Studio
 (**AI Transformation: Complete Setup**), and once in a notification if Home is not showing.
 
 **AI Transformation: Undo Setup** puts your earlier settings back exactly. A setting you changed after setup stays as
-you left it. Setup leaves the colours alone if you use a high-contrast theme.
+you left it. Setup leaves the colours alone if you use a high-contrast theme. Run it before you uninstall the
+extension: what setup wrote is in your own settings, so it outlives the extension.
 
 **Home** shows the Causality Tools mark and the ways in: the Overview, the demo project and your wikis. It opens by
 itself when nothing else is open, and makes way when you open something. If you close it, it stays closed until you

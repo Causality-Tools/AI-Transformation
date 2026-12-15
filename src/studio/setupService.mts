@@ -94,6 +94,8 @@ export class Setup implements vscode.Disposable {
     return this.once(async () => {
       this.problem = null;
       const changes = this.changes();
+      // Someone who has run setup, and perhaps undone it, has found it: no notification about it after that.
+      await this.offered();
       if (changes.length === 0) return true;
       const earlier = this.memory.get(RECORD);
       // The old values are kept before the first write, so they survive even if VS Code closes halfway.

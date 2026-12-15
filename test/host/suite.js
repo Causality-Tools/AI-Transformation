@@ -147,7 +147,7 @@ exports.run = async function run() {
 
     await check('the Studio views and commands are registered', async () => {
       const known = new Set(await vscode.commands.getCommands(true));
-      for (const name of ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup', 'switchLightDark', 'checkProjectFile', 'openRepositories', 'openBacklog']) {
+      for (const name of ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup', 'switchLightDark', 'checkProjectFile', 'openRepositories', 'openBacklog', 'openTeam', 'assessTeam']) {
         assert.ok(known.has(`aiTransformation.${name}`), `${name} is missing`);
       }
       await vscode.commands.executeCommand('aiTransformation.nav.focus');
@@ -217,6 +217,8 @@ exports.run = async function run() {
         fs.writeFileSync(file, JSON.stringify(project));
         await wait((x) => x.backlog.status === 'absent' && x.backlog.why === 'notListed');
         fs.rmSync(path.join(ws, 'clones', 'frontend', 'new.txt'));
+        // Git looks again by itself only while the window is in front, which a test window may not be.
+        await vscode.extensions.getExtension('vscode.git').exports.getAPI(1).getRepository(vscode.Uri.file(path.join(ws, 'clones', 'frontend'))).status();
         await wait((x) => x.repositories.items[0].changes === 0);
         fs.writeFileSync(file, '{}');
         await wait((x) => x.project.status === 'invalid' && x.repositories.from === 'window' && x.backlog.why === 'noProject');
@@ -226,6 +228,47 @@ exports.run = async function run() {
       }
       await wait((x) => x.project.status === 'none');
       await vscode.commands.executeCommand('aiTransformation.openRepositories');
+    });
+
+    await check('a team report in the folder is found, read and marked, and one for a restricted project is not asked for', async () => {
+      const state = async () => (await vscode.commands.executeCommand('aiTransformation.overview.state')).team;
+      const wait = async (test, ms = 15000) => {
+        let last;
+        for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) if (test((last = await state()))) return last;
+        throw new Error(`Team Skills did not get there: ${JSON.stringify(last)}`);
+      };
+      await wait((t) => t.assess === 'ready' && t.reports.length === 0);
+      const root = path.join(ws, 'team-skills');
+      const dir = path.join(root, '2026-12-15-2105');
+      const file = path.join(ws, 'made-up.ai-project.json');
+      const { team } = JSON.parse(fs.readFileSync(path.join(vscode.extensions.getExtension(ID).extensionPath, 'examples', 'demo-atlas', 'project.json'), 'utf8'));
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+        fs.mkdirSync(path.join(root, 'not-a-report'));
+        fs.writeFileSync(path.join(dir, 'brief.md'), 'Made up.');
+        await wait((t) => t.reports.length === 1 && t.reports[0].status === 'waiting');
+        fs.writeFileSync(path.join(dir, 'report.json'), '{"schemaVersion": 1}');
+        await wait((t) => t.reports[0].status === 'unreadable' && /missing field/.test(t.reports[0].problem));
+        const text = JSON.stringify(team);
+        fs.writeFileSync(path.join(dir, 'report.json'), text);
+        const t = await wait((x) => x.reports[0].status === 'ready');
+        assert.deepEqual([t.reports[0].people, t.reports[0].page, t.reports[0].checkedAt], [3, false, null]);
+        assert.ok(!JSON.stringify(t).includes(ws) && !JSON.stringify(t).includes('Developer A'), 'a folder or a name reached the Overview');
+        // Checked means this report: the mark falls away when the report changes.
+        const sha256 = require('crypto').createHash('sha256').update(text).digest('hex');
+        fs.writeFileSync(path.join(dir, 'checked.json'), JSON.stringify({ checkedAt: '2026-12-15T22:00:00.000Z', sha256 }));
+        await wait((x) => x.reports[0].checkedAt === '2026-12-15T22:00:00.000Z');
+        fs.writeFileSync(path.join(dir, 'report.json'), `${text} `);
+        await wait((x) => x.reports[0].checkedAt === null);
+        const project = JSON.parse(fs.readFileSync(path.join(ws, GOOD_PROJECT), 'utf8'));
+        fs.writeFileSync(file, JSON.stringify({ ...project, classification: 'restricted' }));
+        await wait((x) => x.assess === 'restricted' && x.reports.length === 1);
+        await vscode.commands.executeCommand('aiTransformation.openTeam');
+      } finally {
+        fs.rmSync(file, { force: true });
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+      await wait((t) => t.assess === 'ready' && t.reports.length === 0);
     });
 
     const demoWiki = path.join(vscode.extensions.getExtension(ID).extensionPath, 'examples', 'demo-atlas', 'wiki');

@@ -147,7 +147,7 @@ export const PROJECT_SCHEMA: Schema = {
     classification: {
       type: 'string',
       enum: CLASSIFICATIONS,
-      description: 'How confidential the project is. A label only, for now: nothing uses it yet, and it protects nothing by itself.',
+      description: 'How confidential the project is. “restricted” turns Team Skills off, so its repositories are not given to Claude Code. It protects nothing else.',
       errorMessage: 'Use internal, client-confidential or restricted.',
     },
     providers: {

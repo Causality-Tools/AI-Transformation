@@ -52,5 +52,125 @@
     { "id": "210", "pipeline": "backend-ci", "number": "20261211.1", "result": "succeeded", "branch": "feature/1209-cancel", "commit": "9a7c6e4", "startedAt": "2026-12-11T15:40:00Z", "finishedAt": "2026-12-11T15:49:00Z", "stages": [{ "name": "Build", "result": "succeeded" }, { "name": "Test", "result": "succeeded" }, { "name": "Publish", "result": "succeeded" }], "tests": { "passed": 146, "failed": 0, "skipped": 0 } },
     { "id": "324", "pipeline": "frontend-ci", "number": "20261213.1", "result": "succeeded", "branch": "feature/1205-status-timeline", "commit": "e6f3b95", "startedAt": "2026-12-13T08:15:00Z", "finishedAt": "2026-12-13T08:24:00Z", "stages": [{ "name": "Build", "result": "succeeded" }, { "name": "Test", "result": "succeeded" }, { "name": "Publish", "result": "succeeded" }], "tests": { "passed": 212, "failed": 0, "skipped": 3 } },
     { "id": "211", "pipeline": "backend-ci", "number": "20261213.1", "result": "failed", "branch": "feature/1204-status-endpoint", "commit": "f2b8d03", "startedAt": "2026-12-13T09:25:00Z", "finishedAt": "2026-12-13T09:33:00Z", "stages": [{ "name": "Build", "result": "succeeded" }, { "name": "Test", "result": "failed" }, { "name": "Publish", "result": "skipped" }], "tests": { "passed": 146, "failed": 2, "skipped": 0 } }
-  ]
+  ],
+  "team": {
+    "schemaVersion": 1,
+    "title": "Who built Project Atlas, and how well (made up)",
+    "assessedOn": "2026-12-14",
+    "period": {
+      "from": "2026-12-01",
+      "to": "2026-12-14"
+    },
+    "repositories": [
+      "frontend",
+      "backend"
+    ],
+    "findings": [
+      {
+        "title": "The two halves meet in one place",
+        "text": "Booking works end to end because the form and the API were agreed first, in one description both repositories follow."
+      },
+      {
+        "title": "Tests came late",
+        "text": "The pipeline published test results only from the second week, so earlier work has little evidence behind it."
+      }
+    ],
+    "limits": [
+      "Made up for the demo: there are no such people, and nobody was assessed.",
+      "Work done outside the two repositories, such as talking to workshops, leaves no trace in them."
+    ],
+    "people": [
+      {
+        "name": "Developer A",
+        "group": null,
+        "role": "Booking form and tracking page",
+        "commits": 23,
+        "authoredLines": 1840,
+        "onMain": 78,
+        "skill": 4,
+        "competency": 3.5,
+        "effectiveness": 4,
+        "confidence": "medium",
+        "summary": "Built the booking form end to end and found the cause of the time zone bug; tests came after the fact.",
+        "work": "The booking form, the workshop's time zone on every booking time, and the start of the status timeline.",
+        "strengths": [
+          {
+            "text": "Fixed the time zone bug at its cause, in one shared function, instead of on each page.",
+            "evidence": "pull request !42, src/booking/times.ts"
+          },
+          {
+            "text": "Small pull requests that each do one thing.",
+            "evidence": "pull requests !41 and !42"
+          }
+        ],
+        "gaps": [
+          {
+            "text": "The form was merged before it had any test.",
+            "evidence": "pull request !41"
+          }
+        ],
+        "notes": [
+          "An AI co-author line on 9 of 23 commits"
+        ],
+        "interest": null
+      },
+      {
+        "name": "Developer B",
+        "group": null,
+        "role": "Bookings and repairs API",
+        "commits": 19,
+        "authoredLines": 2120,
+        "onMain": 91,
+        "skill": 4,
+        "competency": 4.5,
+        "effectiveness": 4,
+        "confidence": "high",
+        "summary": "A careful API with tests for its failures, and the fix that stopped confirmation emails going out twice.",
+        "work": "Creating, confirming and cancelling a booking, the confirmation email and the repair status endpoint.",
+        "strengths": [
+          {
+            "text": "Each way a booking can fail has its own answer and its own test.",
+            "evidence": "pull request !17, src/bookings/api.py"
+          },
+          {
+            "text": "Sending the email once is guarded by a record of what was sent, not by timing.",
+            "evidence": "pull request !18, src/bookings/email.py"
+          }
+        ],
+        "gaps": [
+          {
+            "text": "The repair status endpoint is still waiting for review, and the tracking page depends on it.",
+            "evidence": "pull request !19"
+          }
+        ],
+        "notes": [],
+        "interest": null
+      },
+      {
+        "name": "Tester",
+        "group": null,
+        "role": "Test results in the pipeline",
+        "commits": 1,
+        "authoredLines": 64,
+        "onMain": 100,
+        "skill": null,
+        "competency": 4,
+        "effectiveness": 4,
+        "confidence": "low",
+        "summary": "One small change that gave the whole team its test results; too little code to rate skill level.",
+        "work": "Publishing the frontend's test results from its pipeline.",
+        "strengths": [
+          {
+            "text": "Every run since then shows which tests failed.",
+            "evidence": "pull request !43, azure-pipelines.yml"
+          }
+        ],
+        "gaps": [],
+        "notes": [
+          "A single commit, so confidence is low and there is no overall figure"
+        ],
+        "interest": null
+      }
+    ]
+  }
 }

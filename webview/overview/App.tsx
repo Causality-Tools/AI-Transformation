@@ -8,8 +8,10 @@ import { PROTOCOL_VERSION, parseToWebview, type OverviewAction, type Screen, typ
 import type { RepoRow, RepositoriesState } from '../../src/studio/repositories.mts';
 import type { Look } from '../../src/studio/setup.mts';
 import type { ItemState } from '../../src/studio/backlog.mts';
+import { REPORT_ID, type ReportState } from '../../src/studio/team.mts';
 import { Brand, Time, plural } from '../shared.tsx';
 import { BacklogCard, BacklogItem, BacklogList, type BacklogNav } from './Backlog.tsx';
+import { PersonScreen, ReportScreen, TeamCard, type TeamNav } from './Team.tsx';
 
 type Post = (message: ToExtension) => void;
 type Act = (type: OverviewAction) => void;
@@ -234,7 +236,12 @@ function PlannedCard({ section }: { section: SectionCard }) {
   );
 }
 
-export type View = { kind: 'overview' } | { kind: 'backlog' } | { kind: 'item'; id: number };
+export type View =
+  | { kind: 'overview' }
+  | { kind: 'backlog' }
+  | { kind: 'item'; id: number }
+  | { kind: 'report'; report: string }
+  | { kind: 'person'; report: string; person: number };
 
 /** The screens kept while the tab was hidden, if they are well formed. */
 export function savedTrail(raw: unknown): View[] | undefined {
@@ -242,16 +249,31 @@ export function savedTrail(raw: unknown): View[] | undefined {
   const trail: View[] = [];
   for (const v of raw) {
     if (typeof v !== 'object' || v === null) return undefined;
-    const { kind, id } = v as { kind?: unknown; id?: unknown };
+    const { kind, id, report, person } = v as Record<string, unknown>;
     if (kind === 'overview' || kind === 'backlog') trail.push({ kind });
     else if (kind === 'item' && Number.isInteger(id)) trail.push({ kind, id: id as number });
+    else if (kind === 'report' && typeof report === 'string' && REPORT_ID.test(report)) trail.push({ kind, report });
+    else if (kind === 'person' && typeof report === 'string' && REPORT_ID.test(report) && Number.isInteger(person)) trail.push({ kind, report, person: person as number });
     else return undefined;
   }
   return trail[0]?.kind === 'overview' ? trail : undefined;
 }
 
 function Crumbs({ trail, back }: { trail: View[]; back: (to: number) => void }) {
-  const title = (v: View) => (v.kind === 'overview' ? 'Overview' : v.kind === 'backlog' ? 'Backlog' : `Item ${v.id}`);
+  const title = (v: View) => {
+    switch (v.kind) {
+      case 'overview':
+        return 'Overview';
+      case 'backlog':
+        return 'Backlog';
+      case 'item':
+        return `Item ${v.id}`;
+      case 'report':
+        return 'Team Skills';
+      case 'person':
+        return 'Profile';
+    }
+  };
   return (
     <nav className="crumbs" aria-label="Where you are">
       <ol>
@@ -271,23 +293,26 @@ function Crumbs({ trail, back }: { trail: View[]; back: (to: number) => void }) 
   );
 }
 
-/** `saved` and `remember` keep the screen while VS Code hides the tab. `initial` and `initialItem` are for tests, which
+/** `saved` and `remember` keep the screen while VS Code hides the tab. `initial`, `initialItem` and `initialReport` are for tests, which
  *  render the panel without a running extension. */
 export function App({
   post,
   initial,
   initialItem,
+  initialReport,
   saved,
   remember,
 }: {
   post: Post;
   initial?: OverviewState;
   initialItem?: ItemState;
+  initialReport?: ReportState;
   saved?: View[];
   remember?: (trail: View[]) => void;
 }) {
   const [state, setState] = useState<OverviewState | undefined>(initial);
   const [found, setFound] = useState<ItemState | undefined>(initialItem);
+  const [report, setReport] = useState<ReportState | undefined>(initialReport);
   const [trail, setTrail] = useState<View[]>(saved ?? [{ kind: 'overview' }]);
   /** The part to move to, once there is something to show. */
   const [target, setTarget] = useState<Screen | 'screen'>();
@@ -296,6 +321,7 @@ export function App({
   const stamp = () => ({ v: PROTOCOL_VERSION, requestId: `req-${++counter.current}` }) as const;
   const act: Act = (type) => post({ ...stamp(), type });
   const openWiki = (wikiId: string) => post({ ...stamp(), type: 'wiki.open', payload: { wikiId } });
+  const onReport: TeamNav['on'] = (type, id) => post({ ...stamp(), type, payload: { report: id } });
   const pick = (look: Look) => post({ ...stamp(), type: 'look.pick', payload: { look } });
 
   useEffect(() => {
@@ -303,6 +329,7 @@ export function App({
       const message = parseToWebview(event.data);
       if (message?.type === 'overview.state') setState(message.payload);
       else if (message?.type === 'item.state') setFound(message.payload);
+      else if (message?.type === 'report.state') setReport(message.payload);
       else if (message?.type === 'screen.show') {
         setTrail([{ kind: 'overview' }]);
         setTarget(message.payload.screen);
@@ -332,7 +359,12 @@ export function App({
 
   // A screen whose data has gone, after signing out or a refresh without that item, gives way to the last that stands.
   const backlog = state?.backlog;
-  const stands = (v: View) => v.kind === 'overview' || (backlog?.status === 'ready' && (v.kind === 'backlog' || backlog.items.some((w) => w.id === v.id)));
+  const reportRow = (id: string) => state?.team.reports.find((r) => r.id === id && r.status === 'ready');
+  const stands = (v: View) => {
+    if (v.kind === 'overview') return true;
+    if (v.kind === 'report' || v.kind === 'person') return !!reportRow(v.report);
+    return backlog?.status === 'ready' && (v.kind === 'backlog' || backlog.items.some((w) => w.id === v.id));
+  };
   const shown = trail.filter(stands);
   const view = shown.at(-1) ?? { kind: 'overview' };
   const viewed = view.kind === 'item' ? backlog?.status === 'ready' && backlog.items.find((w) => w.id === view.id) : undefined;
@@ -344,6 +376,13 @@ export function App({
     if (itemId !== undefined) post({ ...stamp(), type: 'backlog.item', payload: { id: itemId } });
   }, [itemId, readAt]);
 
+  // Likewise a report: when it is opened, and whenever anything about it changes.
+  const row = view.kind === 'report' || view.kind === 'person' ? reportRow(view.report) : undefined;
+  const rowNow = row && JSON.stringify(row);
+  useEffect(() => {
+    if (row) onReport('team.report', row.id);
+  }, [rowNow]);
+
   const go = (to: View[]) => {
     setTrail(to.slice(0, 1).concat(to.slice(1).slice(-20)));
     setTarget('screen');
@@ -354,6 +393,14 @@ export function App({
     item: (id) => go([...shown, { kind: 'item', id }]),
     browse: (id) => post({ ...stamp(), type: 'backlog.browse', payload: { id } }),
   };
+
+  const team: TeamNav = {
+    act,
+    on: onReport,
+    report: (id) => go([{ kind: 'overview' }, { kind: 'report', report: id }]),
+    person: (id, person) => go([...shown, { kind: 'person', report: id, person }]),
+  };
+  const read = report && report.id === row?.id ? report : undefined;
 
   return (
     <div className="page">
@@ -387,12 +434,15 @@ export function App({
       {backlog?.status === 'ready' && viewed && (
         <BacklogItem state={backlog} item={viewed} found={found?.id === viewed.id ? found : undefined} nav={nav} />
       )}
+      {row && view.kind === 'report' && <ReportScreen row={row} found={read} nav={team} />}
+      {row && view.kind === 'person' && <PersonScreen row={row} index={view.person} found={read} />}
       {state && view.kind === 'overview' && <ProjectNotice project={state.project} act={act} />}
       {state && view.kind === 'overview' && (
         <main className="grid">
           <BacklogCard state={state.backlog} nav={nav} />
           <WikiCard state={state} act={act} openWiki={openWiki} />
           <RepositoriesCard state={state.repositories} act={act} />
+          <TeamCard state={state.team} nav={team} />
           {state.sections.map((s) => (
             <PlannedCard key={s.id} section={s} />
           ))}

@@ -156,6 +156,7 @@ test('demo: broken data is refused whole, naming where it broke', () => {
     ['an open pull request with a close time', changed((r) => (r.pullRequests[7].closedAt = '2026-12-13T10:00:00Z')), /closedAt/],
     ['a sprint that ends before it starts', changed((r) => (r.sprint.end = '2026-11-01')), /sprint\.end/],
     ['a negative test count', changed((r) => (r.runs[0].tests.failed = -1)), /runs\[0\]\.tests\.failed/],
+    ['a rating off the scale', changed((r) => (r.team.people[0].skill = 6)), /people\[0\]\.skill/],
     ['a bad commit', changed((r) => (r.runs[0].commit = 'main; rm -rf /')), /runs\[0\]\.commit/],
   ];
   for (const [what, json, reason] of cases) {
@@ -202,6 +203,7 @@ test('protocol: a demo state with any part not marked as demo data is refused', 
     (s: any) => (s.wiki.source = 'live'),
     (s: any) => (s.pulls.source = 'live'),
     (s: any) => delete s.pipelines.source,
+    (s: any) => (s.team.source = 'live'),
   ]) {
     const message = stateMessage();
     unmark(message.payload);

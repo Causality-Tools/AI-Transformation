@@ -10,6 +10,7 @@ import { OverviewPanel, currentState, type Sources, type WikiApi } from './overv
 import { ProjectChecks } from './projectChecks.mts';
 import { ProjectSource } from './projectSource.mts';
 import { RepositorySource } from './repositorySource.mts';
+import { TeamSource } from './teamSource.mts';
 import type { Look } from './setup.mts';
 import { Setup } from './setupService.mts';
 
@@ -30,12 +31,14 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
   const project = new ProjectSource();
   const repositories = new RepositorySource(project);
   const backlog = new BacklogSource(project, context.globalState);
+  const team = new TeamSource(project, repositories);
   const sources: Sources = {
     wiki,
     look,
     project,
     repositories,
     backlog,
+    team,
     checkProject: () => void project.open().then(() => checks.run()),
   };
   context.subscriptions.push(
@@ -44,11 +47,14 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     project,
     repositories,
     backlog,
+    team,
     nav,
     vscode.window.createTreeView('aiTransformation.nav', { treeDataProvider: nav }),
     vscode.commands.registerCommand('aiTransformation.openOverview', () => OverviewPanel.show(context.extensionUri, sources)),
     vscode.commands.registerCommand('aiTransformation.openBacklog', () => OverviewPanel.show(context.extensionUri, sources, 'backlog')),
     vscode.commands.registerCommand('aiTransformation.openRepositories', () => OverviewPanel.show(context.extensionUri, sources, 'repositories')),
+    vscode.commands.registerCommand('aiTransformation.openTeam', () => OverviewPanel.show(context.extensionUri, sources, 'team')),
+    vscode.commands.registerCommand('aiTransformation.assessTeam', () => team.assess()),
     vscode.commands.registerCommand('aiTransformation.checkProjectFile', () => checks.run()),
     vscode.commands.registerCommand('aiTransformation.switchLightDark', () => {
       const light = vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Light;

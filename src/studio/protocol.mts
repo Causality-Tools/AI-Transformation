@@ -35,6 +35,7 @@ import { CLASSIFICATIONS } from './projectSchema.mts';
 import { CATEGORIES as KINDS, FAILURES, MAX_DETAIL_CHARS, MAX_ITEMS } from './provider.mts';
 import { GIT_STATUSES, MAX_REPOSITORIES, REPO_STATUSES, type RepositoriesState } from './repositories.mts';
 import { LOOKS, type Look, type SetupState } from './setup.mts';
+import { ASSESS, MAX, MAX_REPORTS, MOST, REPORT_ID, REPORT_STATUSES, reportId, teamReport, type ReportState, type TeamState } from './team.mts';
 
 export const PROTOCOL_VERSION = 1;
 const MAX_MESSAGE_CHARS = 64 * 1024;
@@ -59,25 +60,32 @@ const OVERVIEW_ACTIONS = [
   'backlog.otherAccount',
   'backlog.disconnect',
   'backlog.refresh',
+  'team.assess',
 ] as const;
 export type OverviewAction = (typeof OVERVIEW_ACTIONS)[number];
+
+/** What can be done with one team report: read it, open its page or folder, ask for it again, or say it was checked. */
+const REPORT_ACTIONS = ['team.report', 'team.page', 'team.folder', 'team.again', 'team.check', 'team.uncheck'] as const;
+export type ReportAction = (typeof REPORT_ACTIONS)[number];
 
 /** From the Overview to the extension. `repositories.show` opens VS Code's Source Control view. */
 export type ToExtension =
   | Envelope<OverviewAction>
   /** An item in the list now: its details, or its page at the provider in the browser. */
   | (Envelope<'backlog.item' | 'backlog.browse'> & { payload: { id: number } })
+  | (Envelope<ReportAction> & { payload: { report: string } })
   | (Envelope<'look.pick'> & { payload: { look: Look } })
   | (Envelope<'wiki.open'> & { payload: { wikiId: string } });
 
 /** The parts of the Overview the side bar can open it at. */
-export const SCREENS = ['overview', 'repositories', 'backlog'] as const;
+export const SCREENS = ['overview', 'repositories', 'backlog', 'team'] as const;
 export type Screen = (typeof SCREENS)[number];
 
 /** From the extension to the Overview. */
 export type ToWebview =
   | (Envelope<'overview.state'> & { payload: OverviewState })
   | (Envelope<'item.state'> & { payload: ItemState })
+  | (Envelope<'report.state'> & { payload: ReportState })
   | (Envelope<'screen.show'> & { payload: { screen: Screen } });
 
 /** From the demo panel to the extension. */
@@ -138,6 +146,13 @@ export function parseToExtension(raw: unknown): ToExtension | undefined {
   if (!isObj(raw)) return undefined;
   const action = OVERVIEW_ACTIONS.find((a) => a === raw.type);
   if (action) return envelope(raw, false) ? { v: PROTOCOL_VERSION, requestId: raw.requestId, type: action } : undefined;
+  const onReport = REPORT_ACTIONS.find((a) => a === raw.type);
+  if (onReport) {
+    if (!envelope(raw, true)) return undefined;
+    const p = raw.payload;
+    if (!isObj(p) || !hasOnly(p, ['report']) || typeof p.report !== 'string' || !REPORT_ID.test(p.report)) return undefined;
+    return { v: PROTOCOL_VERSION, requestId: raw.requestId, type: onReport, payload: { report: p.report } };
+  }
   switch (raw.type) {
     case 'wiki.open':
       return wikiOpen(raw);
@@ -324,11 +339,39 @@ const itemState = (x: unknown): x is ItemState =>
     bool(d.cut, 'cut');
   });
 
+const team = (x: unknown): x is TeamState =>
+  passes(() => {
+    const o = fields(x, 'team', ['assess', 'classification', 'reports']);
+    oneOf(o.assess, 'assess', ASSESS);
+    nullable(o.classification, 'classification', (c, a) => oneOf(c, a, CLASSIFICATIONS));
+    list(o.reports, 'reports', MAX_REPORTS, (v, at) => {
+      const r = fields(v, at, ['id', 'askedAt', 'status', 'title', 'people', 'checkedAt', 'page', 'problem']);
+      reportId(r.id, `${at}.id`);
+      instant(r.askedAt, `${at}.askedAt`);
+      oneOf(r.status, `${at}.status`, REPORT_STATUSES);
+      nullable(r.title, `${at}.title`, (t, a) => words(t, a, MAX.title));
+      count(r.people, `${at}.people`, MOST.people);
+      nullable(r.checkedAt, `${at}.checkedAt`, instant);
+      bool(r.page, `${at}.page`);
+      nullable(r.problem, `${at}.problem`, (t, a) => words(t, a, 1000));
+    });
+  });
+
+const reportState = (x: unknown): x is ReportState =>
+  passes(() => {
+    const o = fields(x, 'report', ['id', 'report', 'problem']);
+    reportId(o.id, 'id');
+    if (o.report === null) words(o.problem, 'problem', 1000);
+    else if (o.problem !== null) fail('problem', 'expected null beside a report');
+    else teamReport(o.report);
+  });
+
 function state(x: unknown): x is OverviewState {
   return (
     isObj(x) &&
-    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'sections', 'look']) &&
+    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'team', 'sections', 'look']) &&
     backlog(x.backlog) &&
+    team(x.team) &&
     project(x.project) &&
     repositories(x.repositories) &&
     (x.look === null || x.look === 'other' || LOOKS.some((l) => l === x.look)) &&
@@ -344,9 +387,21 @@ function state(x: unknown): x is OverviewState {
 export function parseToWebview(raw: unknown): ToWebview | undefined {
   if (!isObj(raw) || !envelope(raw, true, MAX_STATE_CHARS)) return undefined;
   const p = raw.payload;
-  const ok =
-    raw.type === 'overview.state' ? state(p) : raw.type === 'item.state' ? itemState(p) : raw.type === 'screen.show' && isObj(p) && hasOnly(p, ['screen']) && SCREENS.some((s) => s === p.screen);
-  return ok ? (raw as unknown as ToWebview) : undefined;
+  const shape = () => {
+    switch (raw.type) {
+      case 'overview.state':
+        return state(p);
+      case 'item.state':
+        return itemState(p);
+      case 'report.state':
+        return reportState(p);
+      case 'screen.show':
+        return isObj(p) && hasOnly(p, ['screen']) && SCREENS.some((s) => s === p.screen);
+      default:
+        return false;
+    }
+  };
+  return shape() ? (raw as unknown as ToWebview) : undefined;
 }
 
 function setup(x: unknown): x is SetupState {
@@ -413,13 +468,14 @@ function link(x: unknown, at: string): Link {
 }
 
 function demoState(x: unknown): DemoState {
-  const o = fields(x, 'state', ['source', 'name', 'summary', 'datedAt', 'milestone', 'sprint', 'backlog', 'wiki', 'pulls', 'pipelines', 'planned']);
+  const o = fields(x, 'state', ['source', 'name', 'summary', 'datedAt', 'milestone', 'sprint', 'backlog', 'wiki', 'pulls', 'pipelines', 'team', 'planned']);
   const milestone = fields(o.milestone, 'milestone', ['name', 'due']);
   const sprint = fields(o.sprint, 'sprint', ['name', 'start', 'end']);
   const backlog = fields(o.backlog, 'backlog', ['source', 'done', 'inScope', 'byCategory', 'items', 'removed']);
   const wiki = fields(o.wiki, 'wiki', ['source', 'pages']);
   const pulls = fields(o.pulls, 'pulls', ['source', 'open', 'awaiting', 'merged', 'items']);
   const pipelines = fields(o.pipelines, 'pipelines', ['source', 'failing', 'items', 'runs']);
+  const team = fields(o.team, 'team', ['source', 'report']);
   const item = (v: unknown, at: string) => {
     const w = fields(v, at, ['id', 'type', 'title', 'state', 'category', 'assignedTo', 'criteria', 'pulls']);
     return {
@@ -527,6 +583,7 @@ function demoState(x: unknown): DemoState {
         };
       }),
     },
+    team: { source: demo(team.source, 'team.source'), report: teamReport(team.report) },
     planned: list(o.planned, 'planned', 20, (v, at) => {
       if (!section(v)) fail(at, 'is not a section card');
       return v;

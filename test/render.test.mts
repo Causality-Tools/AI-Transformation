@@ -14,6 +14,7 @@ import { counted, type BacklogState, type ItemState } from '../src/studio/backlo
 import { homeState } from '../src/studio/home.mts';
 import { overviewState } from '../src/studio/overview.mts';
 import type { SetupState } from '../src/studio/setup.mts';
+import { CAUTION, type ReportRow, type ReportState, type TeamState } from '../src/studio/team.mts';
 import { SPRINT } from './fakeProvider.mts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -66,9 +67,9 @@ test('render: the demo says it is a demo in its title, its banner and on every c
   assert.ok(html.includes(`<strong>Demo project.</strong> ${BANNER} and dated`), 'no banner');
   const live = count(html, '<section class="card');
   const planned = count(html, 'card-planned');
-  assert.equal(live - planned, 4, 'expected four cards with data');
-  assert.equal(count(html, 'Demo data, made up · dated'), 4, 'a card with data is not labelled as demo data');
-  assert.equal(count(html, 'class="pill pill-demo"'), 4);
+  assert.equal(live - planned, 5, 'expected five cards with data');
+  assert.equal(count(html, 'Demo data, made up · dated'), 5, 'a card with data is not labelled as demo data');
+  assert.equal(count(html, 'class="pill pill-demo"'), 5);
   assert.equal(planned, 3);
   assert.ok(html.includes('<span class="metric-value">9</span><span class="metric-label">of 14 items done</span>'));
   assert.ok(html.includes('<span class="metric-value">2</span><span class="metric-label">open</span>'));
@@ -106,9 +107,11 @@ test('render: the demo shows it is reading, then empty lists plainly', () => {
   assert.ok(loading.includes('aria-busy="true"') && loading.includes('Reading the demo data'));
   assert.ok(loading.includes(BANNER));
 
+  const whole = JSON.parse(readFileSync(join(ROOT, DEMO_FOLDER, 'project.json'), 'utf8'));
   const empty = parseDemoProject(
     JSON.stringify({
-      ...JSON.parse(readFileSync(join(ROOT, DEMO_FOLDER, 'project.json'), 'utf8')),
+      ...whole,
+      team: { ...whole.team, people: [] },
       workItems: [],
       pullRequests: [],
       pipelines: [],
@@ -117,7 +120,7 @@ test('render: the demo shows it is reading, then empty lists plainly', () => {
   );
   assert.ok(empty.ok);
   const html = render(ui.Demo, { initial: { kind: 'state', state: demoState(empty.value, []).state } });
-  for (const text of ['No items in this sprint.', 'No pull requests.', 'No pipelines.', 'The demo wiki has no pages.']) {
+  for (const text of ['No items in this sprint.', 'No pull requests.', 'No pipelines.', 'The demo wiki has no pages.', 'The report names nobody.']) {
     assert.ok(html.includes(text), text);
   }
   assert.ok(!html.includes('metric-value'));
@@ -264,4 +267,50 @@ test('render: the list and an item are text, reachable by buttons, and give way 
   assert.ok(gone.includes('>Connect</button>') && !gone.includes('bookings'));
   assert.equal(ui.savedScreens([{ kind: 'item', id: 1 }]), undefined);
   assert.equal(ui.savedScreens([home, { kind: 'item', id: 'x' }]), undefined);
+});
+
+test('render: Team Skills keeps names off the Overview, and says what a report is worth on every screen', () => {
+  const id = '2026-12-15-2105';
+  const row: ReportRow = { id, askedAt: '2026-12-15T21:05:00.000Z', status: 'ready', title: 'Who built it', people: 3, checkedAt: null, page: true, problem: null };
+  const { report } = shipped().team;
+  const found: ReportState = { id, report: { ...report, people: [{ ...report.people[0]!, group: 'Team A', summary: 'Wrote <script>x</script>', interest: 'Asked for this report' }, ...report.people.slice(1)] }, problem: null };
+  const view = (team: Partial<TeamState>, saved?: unknown[], initialReport?: ReportState) =>
+    render(ui.App, {
+      saved: saved && ui.savedScreens(saved),
+      initialReport,
+      initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', team: { assess: 'ready', classification: 'internal', reports: [row], ...team } }),
+    });
+  const home = { kind: 'overview' };
+
+  const card = view({}, undefined, found);
+  for (const text of ['Team Skills', '<span class="metric-value">3</span>', 'Not checked by a person', 'Who built it', 'Assess team', 'sends what it reads to Anthropic', CAUTION]) assert.ok(card.includes(text), text);
+  assert.ok(!card.includes('Developer A'), 'the card names someone');
+  const none = view({ reports: [] });
+  assert.ok(none.includes('Assess team') && !none.includes('in the latest report') && none.includes('No report yet'));
+  const off = view({ assess: 'restricted' });
+  assert.ok(off.includes('marked restricted') && !off.includes('Assess team</button>') && off.includes('Who built it'));
+  const waiting = view({ reports: [{ ...row, status: 'waiting', title: null, people: 0 }, { ...row, id: `${id}-1`, status: 'unreadable', title: null, people: 0, problem: 'people[0].skill: wrong' }] });
+  for (const text of ['No report yet', 'Open Claude Code again', 'people[0].skill: wrong', 'Ask Claude Code to put it right', 'Open the full report']) assert.ok(waiting.includes(text), text);
+
+  const list = view({}, [home, { kind: 'report', report: id }], found);
+  for (const text of ['AI assessment, not checked by a person.', CAUTION, 'Mark as checked', 'Open the full report', 'What stands out', 'Developer B', 'Not rated', '>Team</th>', 'Limits']) assert.ok(list.includes(text), text);
+  assert.ok(!list.includes('<script>') && list.includes('&lt;script&gt;'));
+  assert.ok(list.indexOf('Developer B') < list.indexOf('>Tester<'), 'not highest first');
+  const checked = view({ reports: [{ ...row, checkedAt: '2026-12-16T09:00:00.000Z' }] }, [home, { kind: 'report', report: id }], found);
+  assert.ok(checked.includes('Checked by a person') && checked.includes('Mark as not checked') && !checked.includes('not checked by a person'));
+  assert.ok(view({}, [home, { kind: 'report', report: id }]).includes('Reading the report'));
+  assert.ok(view({}, [home, { kind: 'report', report: id }], { ...found, id: '2026-01-01-0000' }).includes('Reading the report'), 'another report was shown');
+
+  const person = view({}, [home, { kind: 'report', report: id }, { kind: 'person', report: id, person: 0 }], found);
+  for (const text of ['Developer A', 'Strengths', 'Evidence: pull request !42', 'Conflict of interest', 'Asked for this report', CAUTION]) assert.ok(person.includes(text), text);
+  assert.ok(view({}, [home, { kind: 'person', report: id, person: 9 }], found).includes('no longer in the report'));
+  assert.ok(view({ reports: [] }, [home, { kind: 'report', report: id }], found).includes('No report yet'), 'a report that is gone stayed on screen');
+  for (const bad of [{ kind: 'report', report: '../x' }, { kind: 'person', report: id, person: 'x' }]) assert.equal(ui.savedScreens([home, bad]), undefined);
+});
+
+test('render: the demo’s team report says nobody was assessed', () => {
+  for (const saved of [[{ kind: 'home' }, { kind: 'team' }], [{ kind: 'home' }, { kind: 'person', id: '1' }]]) {
+    const html = render(ui.Demo, { initial: { kind: 'state', state: shipped() }, saved: ui.savedTrail(saved) });
+    assert.ok(html.includes('Made up: nobody was assessed.') && html.includes(BANNER) && html.includes('Developer B'));
+  }
 });

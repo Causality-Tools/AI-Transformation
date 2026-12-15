@@ -50,10 +50,6 @@
 }
 
 .result-quiet,
-.muted-inline {
-  color: var(--at-text-secondary);
-}
-
 .card-error {
   border-color: var(--at-status-error);
 }

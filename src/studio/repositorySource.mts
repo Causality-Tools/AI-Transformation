@@ -54,6 +54,7 @@ export class RepositorySource implements vscode.Disposable {
   #apiEvents: vscode.Disposable[] = [];
   #started = false;
   #state: RepositoriesState = READING;
+  #folders: { label: string; dir: string }[] = [];
   #timer: NodeJS.Timeout | undefined;
   #turn = 0;
 
@@ -69,6 +70,11 @@ export class RepositorySource implements vscode.Disposable {
       void this.#start();
     }
     return this.#state;
+  }
+
+  /** The repositories shown as ready, with their folders. For the extension only: a folder never reaches a webview. */
+  folders(): readonly { label: string; dir: string }[] {
+    return this.#folders;
   }
 
   async #start(): Promise<void> {
@@ -127,6 +133,10 @@ export class RepositorySource implements vscode.Disposable {
     // The first reading waits for Git to open the project's clones, rather than say for a moment that it has not.
     if (ready && this.#opening.size && this.#state.status === 'reading') return;
     this.#state = repositoriesState({ status: git === 'off' ? 'off' : ready ? 'ready' : 'reading', seen, listed, observedAt });
+    const dirs = new Map((listed ?? []).map((l) => [l.id, l.dir]));
+    this.#folders = listed
+      ? this.#state.items.flatMap((r) => (r.status === 'ready' ? [{ label: r.label, dir: dirs.get(r.label)! }] : []))
+      : seen.map(({ label, dir }) => ({ label, dir }));
     this.#changed.fire();
   }
 

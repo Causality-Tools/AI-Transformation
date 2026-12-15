@@ -61,7 +61,7 @@ chosen.
 
 The **AI Transformation** icon in the activity bar opens the Studio side bar, which has two views:
 
-- **Studio** lists the sections. Overview, Living Wiki, Backlog and Repositories work today. The rest are listed as "Not
+- **Studio** lists the sections. Overview, Living Wiki, Backlog, Repositories and Team Skills work today. The rest are listed as "Not
   available yet" until they have a data source.
 - **Living Wiki** shows the same page tree as the Explorer's Wiki view.
 
@@ -101,6 +101,32 @@ Your organisation may have to approve VS Code's sign-in first. If so, the card s
 Microsoft accounts are not supported. It reads up to 400 items, and says so when there are more. Item text is plain:
 formatting, links and pictures are on the item's own page, one click away.
 
+### Team Skills
+
+**Team Skills** gives you a report on who built what and how well: each contributor's skill level, competency and
+effectiveness, with the evidence. [Claude Code](https://code.claude.com/docs/en/vs-code) writes it, so that extension has
+to be installed and signed in. Everything else here works without it.
+
+1. Press **Assess team** on the Overview, or run **AI Transformation: Assess Team**.
+2. Choose the repositories: the project's own, others on GitHub by address, or both. Then choose the period.
+3. Claude Code opens with the request filled in, beside a tab with the full instructions. Read them, then send the request
+   yourself; the extension cannot.
+4. When Claude has written the report, the card shows it: a comparison table, a profile of each person, and a button for the
+   full report, which opens in your browser.
+
+Please read a report with care:
+
+- **It rates the work visible in the repositories, not the person.** Advice, review and work in someone else's name leave
+  little trace there. Where the evidence is thin, Claude is asked not to rate.
+- **It is an AI assessment.** It says "not checked by a person" until you press **Mark as checked**, and says so again if the
+  report changes afterwards.
+- **Do not use it for pay, hiring or performance decisions.** Using AI to rate people at work can bring legal duties.
+- **Claude Code sends what it reads to Anthropic**, through your own Claude account. Assess team is off when the project file
+  says `restricted`, and a `client-confidential` project gets an extra warning.
+- **Reports name people, so they stay on your computer.** They are in a folder called `team-skills` at the top of the open
+  folder, with a `.gitignore` that keeps Git from picking them up. Delete a report's folder to delete the report. The card
+  itself shows only how many people a report covers; names are one click in.
+
 ### The demo project
 
 **AI Transformation: Open Demo Project**, or **Open the demo project** on the Overview, opens Project Atlas: a
@@ -116,6 +142,7 @@ up as well; it never shows the time it was opened.
 - **Pipelines and tests:** each pipeline's latest run and last success, with stages and test counts, and the
   pipeline's definition file.
 - **Living Wiki:** the demo wiki's pages, in the Markdown preview.
+- **Team Skills:** a made-up report on three made-up people. Nobody was assessed.
 
 The demo keeps the screen you were on when its tab is hidden, for instance while a page or file it opened is in
 front.
@@ -149,7 +176,8 @@ A project file cannot hold a command, a password or a token, and any field it do
   the same.
 
 The check reads the file and nothing else. It does not look at the folders or contact the addresses, so a good file
-can still name a repository that does not exist. The confidentiality label is only a label for now: it protects nothing.
+can still name a repository that does not exist. The confidentiality label does one thing so far: `restricted` turns
+[Team Skills](#team-skills) off. It protects nothing else.
 
 **Real project files stay out of this repository**, because they name an organisation and its projects. Git ignores
 every `*.ai-project.json` here except the made-up one.
@@ -245,7 +273,7 @@ npm run build       # themes/ from the tokens; schemas/ for project files; dist/
 npm run check       # type-check the TypeScript
 npm test            # node --test: wiki model, link rewriting, table of contents, design tokens, the demo
                     # data and messages, setup and undo, project files, repositories, the backlog and its Azure
-                    # DevOps reader, and the webviews rendered to HTML
+                    # DevOps reader, team reports, and the webviews rendered to HTML
 npm run test:host   # builds, then runs the extension in a real VS Code window, on made-up wikis
 ```
 
@@ -287,9 +315,11 @@ A script cannot click, so after a change also check by hand:
 3. Edit an `.order` file or `_Sidebar.md`: the tree should refresh.
 4. In the Overview, press **Open** on a wiki and **Show all pages**; switch between a dark, a light and a
    high-contrast theme.
-5. With a real project file, press **Connect** on the Backlog card, sign in, open the list and an item, then
+5. Press **Assess team**, choose a small repository, and send the request in Claude Code. The report should appear on the
+   card by itself.
+6. With a real project file, press **Connect** on the Backlog card, sign in, open the list and an item, then
    **Disconnect**.
-6. In the demo, go from each card to its list and details and back, with the mouse and with the keyboard alone;
+7. In the demo, go from each card to its list and details and back, with the mouse and with the keyboard alone;
    open a wiki page and a file from it.
 
 ## Licence

@@ -49,6 +49,14 @@ export const SECTIONS: readonly Section[] = [
     command: 'aiTransformation.openRepositories',
   },
   {
+    id: 'team',
+    label: 'Team Skills',
+    icon: 'organization',
+    availability: 'live',
+    detail: 'Reports on who built what and how well, written by Claude Code when you ask.',
+    command: 'aiTransformation.openTeam',
+  },
+  {
     id: 'pipelines',
     label: 'Pipelines',
     icon: 'rocket',

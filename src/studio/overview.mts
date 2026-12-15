@@ -5,6 +5,7 @@ import type { CLASSIFICATIONS } from './projectSchema.mts';
 import { READING, type RepositoriesState } from './repositories.mts';
 import { SECTIONS, type Availability } from './sections.mts';
 import type { Look } from './setup.mts';
+import { NO_TEAM, type TeamState } from './team.mts';
 
 export type WikiKind = 'github' | 'ado';
 
@@ -50,6 +51,7 @@ export interface OverviewState {
   project: ProjectView;
   repositories: RepositoriesState;
   backlog: BacklogState;
+  team: TeamState;
   /** The sections with no data source yet. */
   sections: SectionCard[];
   /** The colours in use: one of ours, 'other', or null under a high-contrast theme, when there is nothing to pick. */
@@ -75,6 +77,7 @@ export function overviewState(input: {
   project?: ProjectView;
   repositories?: RepositoriesState;
   backlog?: BacklogState;
+  team?: TeamState;
 }): OverviewState {
   return {
     observedAt: input.wikis && input.observedAt ? input.observedAt.toISOString() : null,
@@ -83,6 +86,7 @@ export function overviewState(input: {
     project: input.project ?? { status: 'none' },
     repositories: input.repositories ?? READING,
     backlog: input.backlog ?? { status: 'absent', why: 'noProject' },
+    team: input.team ?? NO_TEAM,
     sections: SECTIONS.filter((s) => s.availability === 'unavailable').map(({ id, label, availability, detail }) => ({
       id,
       label,

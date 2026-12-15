@@ -21,6 +21,7 @@ import {
   unique,
 } from './check.mts';
 import { SECTIONS, type Availability } from './sections.mts';
+import { teamReport, type TeamReport } from './team.mts';
 
 export const DEMO_FOLDER = 'examples/demo-atlas';
 export const MAX_PROJECT_CHARS = 256 * 1024;
@@ -108,6 +109,8 @@ export interface DemoProject {
     /** Null when the run published no test results. */
     tests: DemoTests | null;
   }[];
+  /** A team report, in the same form as a real one. */
+  team: TeamReport;
 }
 
 function tests(x: unknown, at: string): DemoTests {
@@ -129,6 +132,7 @@ function project(raw: unknown): DemoProject {
     'pullRequests',
     'pipelines',
     'runs',
+    'team',
   ]);
   if (o.schemaVersion !== 1) fail('schemaVersion', 'expected 1');
   const milestone = fields(o.milestone, 'milestone', ['name', 'due']);
@@ -216,6 +220,7 @@ function project(raw: unknown): DemoProject {
         tests: nullable(r.tests, `${at}.tests`, tests),
       };
     }),
+    team: teamReport(o.team, 'team'),
   };
 
   // Every reference must name something in the file.
@@ -371,6 +376,7 @@ export interface DemoState {
   wiki: { source: 'demo'; pages: Link[] };
   pulls: { source: 'demo'; open: number; awaiting: number; merged: number; items: PullView[] };
   pipelines: { source: 'demo'; failing: number; items: PipelineView[]; runs: RunView[] };
+  team: { source: 'demo'; report: TeamReport };
   planned: PlannedCard[];
 }
 
@@ -502,6 +508,7 @@ export function demoState(p: DemoProject, pages: readonly WikiPage[]): DemoBuild
         items: pipelines,
         runs,
       },
+      team: { source: 'demo', report: p.team },
       planned: [RISKS, ...SECTIONS.filter((s) => s.id === 'quality' || s.id === 'graph')].map(({ id, label, availability, detail }) => ({
         id,
         label,

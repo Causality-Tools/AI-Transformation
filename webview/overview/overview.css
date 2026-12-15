@@ -540,3 +540,31 @@ h2:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.muted-inline {
+  color: var(--at-text-secondary);
+}
+
+/* A wide table scrolls by itself, with the keyboard too, instead of widening the page. */
+.table-scroll {
+  overflow-x: auto;
+}
+
+.table-scroll:focus-visible {
+  outline: 2px solid var(--at-brand-accent);
+  outline-offset: 2px;
+}
+
+.points {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+/* Only what is inside an item: the item itself keeps its bullet. */
+.points > li > .prose,
+.points > li > .row-detail,
+.table .row-detail {
+  display: block;
+}

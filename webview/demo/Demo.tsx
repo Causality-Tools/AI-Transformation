@@ -18,6 +18,8 @@ import {
   type StageResult,
 } from '../../src/studio/demo.mts';
 import { PROTOCOL_VERSION, parseToDemo, type FromDemo } from '../../src/studio/protocol.mts';
+import { CAUTION } from '../../src/studio/team.mts';
+import { Findings, Limits, PeopleTable, Profile } from '../people.tsx';
 import { Brand, Day, When, plural } from '../shared.tsx';
 
 export type Model = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'state'; state: DemoState };
@@ -29,7 +31,9 @@ export type View =
   | { kind: 'pulls' }
   | { kind: 'pull'; id: string }
   | { kind: 'runs' }
-  | { kind: 'run'; id: string };
+  | { kind: 'run'; id: string }
+  | { kind: 'team' }
+  | { kind: 'person'; id: string };
 
 interface Nav {
   go: (view: View) => void;
@@ -255,6 +259,28 @@ function WikiCard({ state, nav }: { state: DemoState; nav: Nav }) {
   );
 }
 
+function TeamCard({ state, nav }: { state: DemoState; nav: Nav }) {
+  const { people } = state.team.report;
+  return (
+    <Card id="team" title="Team Skills" state={state}>
+      {people.length === 0 ? (
+        <p className="muted">The report names nobody.</p>
+      ) : (
+        <>
+          <p className="metric">
+            <span className="metric-value">{people.length}</span>
+            <span className="metric-label">{people.length === 1 ? 'person' : 'people'} in the latest report</span>
+          </p>
+          <p className="definition">{CAUTION}</p>
+          <button type="button" className="button button-quiet" onClick={() => nav.go({ kind: 'team' })}>
+            See the report
+          </button>
+        </>
+      )}
+    </Card>
+  );
+}
+
 function Planned({ card }: { card: PlannedCard }) {
   return (
     <section className="card card-planned" aria-labelledby={`card-${card.id}`}>
@@ -275,6 +301,7 @@ function Home({ state, nav }: { state: DemoState; nav: Nav }) {
       <PullsCard state={state} nav={nav} />
       <PipelinesCard state={state} nav={nav} />
       <WikiCard state={state} nav={nav} />
+      <TeamCard state={state} nav={nav} />
       {state.planned.map((card) => (
         <Planned key={card.id} card={card} />
       ))}
@@ -628,6 +655,33 @@ function Run({ state, id, nav, heading }: { state: DemoState; id: string; nav: N
   );
 }
 
+function Team({ state, nav, heading }: { state: DemoState; nav: Nav; heading: (el: HTMLHeadingElement | null) => void }) {
+  const { report } = state.team;
+  return (
+    <Detail title={report.title} heading={heading} state={state}>
+      <p className="warning">
+        <strong>Made up: nobody was assessed.</strong> {CAUTION}
+      </p>
+      <Findings report={report} />
+      <PeopleTable report={report} open={(i) => nav.go({ kind: 'person', id: String(i) })} />
+      <Limits report={report} />
+    </Detail>
+  );
+}
+
+function PersonView({ state, id, heading }: { state: DemoState; id: string; heading: (el: HTMLHeadingElement | null) => void }) {
+  const person = state.team.report.people[Number(id)];
+  if (!person) return <Missing what="person" heading={heading} state={state} />;
+  return (
+    <Detail title={person.name} heading={heading} state={state}>
+      <p className="warning">
+        <strong>Made up: nobody was assessed.</strong> {CAUTION}
+      </p>
+      <Profile person={person} />
+    </Detail>
+  );
+}
+
 function Missing({ what, heading, state }: { what: string; heading: (el: HTMLHeadingElement | null) => void; state: DemoState }) {
   return (
     <Detail title={`No such ${what}`} heading={heading} state={state}>
@@ -638,8 +692,8 @@ function Missing({ what, heading, state }: { what: string; heading: (el: HTMLHea
 
 // ——— The panel ———
 
-const KINDS = ['home', 'items', 'item', 'pulls', 'pull', 'runs', 'run'] as const;
-const WITH_ID = new Set<string>(['item', 'pull', 'run']);
+const KINDS = ['home', 'items', 'item', 'pulls', 'pull', 'runs', 'run', 'team', 'person'] as const;
+const WITH_ID = new Set<string>(['item', 'pull', 'run', 'person']);
 const SAVED_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
 
 /** The screens saved before the tab was hidden, if they are well formed; otherwise the cards. */
@@ -668,6 +722,8 @@ const TITLE: Record<View['kind'], string> = {
   pull: 'Pull request',
   runs: 'Pipeline runs',
   run: 'Run',
+  team: 'Team Skills',
+  person: 'Profile',
 };
 
 function Crumbs({ trail, back }: { trail: View[]; back: (to: number) => void }) {
@@ -792,8 +848,12 @@ export function Demo({
         <Pull {...props} id={view.id} />
       ) : view.kind === 'runs' ? (
         <Runs {...props} />
-      ) : (
+      ) : view.kind === 'run' ? (
         <Run {...props} id={view.id} />
+      ) : view.kind === 'team' ? (
+        <Team {...props} />
+      ) : (
+        <PersonView {...props} id={view.id} />
       );
   }
 

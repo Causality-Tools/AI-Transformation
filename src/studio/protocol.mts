@@ -28,14 +28,18 @@ import {
   type DemoState,
   type Link,
 } from './demo.mts';
+import { ABSENCES, type BacklogState, type ItemState } from './backlog.mts';
 import type { HomeState } from './home.mts';
 import type { OverviewState, ProjectView, SectionCard, WikiSummary } from './overview.mts';
 import { CLASSIFICATIONS } from './projectSchema.mts';
+import { CATEGORIES as KINDS, FAILURES, MAX_DETAIL_CHARS, MAX_ITEMS } from './provider.mts';
 import { GIT_STATUSES, MAX_REPOSITORIES, REPO_STATUSES, type RepositoriesState } from './repositories.mts';
 import { LOOKS, type Look, type SetupState } from './setup.mts';
 
 export const PROTOCOL_VERSION = 1;
 const MAX_MESSAGE_CHARS = 64 * 1024;
+/** The Overview's state can hold a whole sprint. */
+const MAX_STATE_CHARS = 1024 * 1024;
 const REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const WIKI_ID = /^w\d{1,4}$/;
 
@@ -45,22 +49,35 @@ interface Envelope<T extends string> {
   type: T;
 }
 
-const OVERVIEW_ACTIONS = ['overview.ready', 'wiki.show', 'demo.show', 'project.check', 'repositories.show'] as const;
+const OVERVIEW_ACTIONS = [
+  'overview.ready',
+  'wiki.show',
+  'demo.show',
+  'project.check',
+  'repositories.show',
+  'backlog.connect',
+  'backlog.otherAccount',
+  'backlog.disconnect',
+  'backlog.refresh',
+] as const;
 export type OverviewAction = (typeof OVERVIEW_ACTIONS)[number];
 
 /** From the Overview to the extension. `repositories.show` opens VS Code's Source Control view. */
 export type ToExtension =
   | Envelope<OverviewAction>
+  /** An item in the list now: its details, or its page at the provider in the browser. */
+  | (Envelope<'backlog.item' | 'backlog.browse'> & { payload: { id: number } })
   | (Envelope<'look.pick'> & { payload: { look: Look } })
   | (Envelope<'wiki.open'> & { payload: { wikiId: string } });
 
 /** The parts of the Overview the side bar can open it at. */
-export const SCREENS = ['overview', 'repositories'] as const;
+export const SCREENS = ['overview', 'repositories', 'backlog'] as const;
 export type Screen = (typeof SCREENS)[number];
 
 /** From the extension to the Overview. */
 export type ToWebview =
   | (Envelope<'overview.state'> & { payload: OverviewState })
+  | (Envelope<'item.state'> & { payload: ItemState })
   | (Envelope<'screen.show'> & { payload: { screen: Screen } });
 
 /** From the demo panel to the extension. */
@@ -95,20 +112,21 @@ type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x);
 const hasOnly = (o: Obj, keys: readonly string[]) => Object.keys(o).every((k) => keys.includes(k));
 const isText = (x: unknown, max = 200): x is string => typeof x === 'string' && x.length <= max;
+const isItemId = (x: unknown): x is number => Number.isInteger(x) && (x as number) > 0 && (x as number) < 2 ** 31;
 const isCount = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0;
 
-function tooBig(raw: unknown): boolean {
+function tooBig(raw: unknown, max: number): boolean {
   try {
-    return JSON.stringify(raw).length > MAX_MESSAGE_CHARS;
+    return JSON.stringify(raw).length > max;
   } catch {
     return true;
   }
 }
 
-function envelope(raw: unknown, payload: boolean): raw is Obj & Envelope<string> {
+function envelope(raw: unknown, payload: boolean, max = MAX_MESSAGE_CHARS): raw is Obj & Envelope<string> {
   return (
     isObj(raw) &&
-    !tooBig(raw) &&
+    !tooBig(raw, max) &&
     hasOnly(raw, payload ? ['v', 'requestId', 'type', 'payload'] : ['v', 'requestId', 'type']) &&
     raw.v === PROTOCOL_VERSION &&
     typeof raw.requestId === 'string' &&
@@ -123,6 +141,13 @@ export function parseToExtension(raw: unknown): ToExtension | undefined {
   switch (raw.type) {
     case 'wiki.open':
       return wikiOpen(raw);
+    case 'backlog.item':
+    case 'backlog.browse': {
+      if (!envelope(raw, true)) return undefined;
+      const p = raw.payload;
+      if (!isObj(p) || !hasOnly(p, ['id']) || !isItemId(p.id)) return undefined;
+      return { v: PROTOCOL_VERSION, requestId: raw.requestId, type: raw.type as 'backlog.item' | 'backlog.browse', payload: { id: p.id } };
+    }
     case 'look.pick': {
       if (!envelope(raw, true)) return undefined;
       const p = raw.payload;
@@ -194,8 +219,8 @@ function project(x: unknown): x is ProjectView {
 
 const BRANCH_NAME = /^[^\p{C}]{1,300}$/u;
 
-function repositories(x: unknown): x is RepositoriesState {
-  try {
+const repositories = (x: unknown): x is RepositoriesState =>
+  passes(() => {
     const o = fields(x, 'repositories', ['status', 'observedAt', 'from', 'items']);
     oneOf(o.status, 'status', GIT_STATUSES);
     nullable(o.observedAt, 'observedAt', instant);
@@ -211,6 +236,12 @@ function repositories(x: unknown): x is RepositoriesState {
       for (const k of ['changes', 'conflicts']) count(r[k], `${at}.${k}`);
       for (const k of ['ahead', 'behind']) nullable(r[k], `${at}.${k}`, (n, a) => count(n, a));
     });
+  });
+
+/** Runs a throwing check as a yes or no. */
+function passes(check: () => void): boolean {
+  try {
+    check();
     return true;
   } catch (err) {
     if (err instanceof Invalid) return false;
@@ -218,10 +249,86 @@ function repositories(x: unknown): x is RepositoriesState {
   }
 }
 
+/** Text from a provider: any characters, but no longer than it should be. */
+const words = (x: unknown, at: string, max = 400) => {
+  if (!isText(x, max)) fail(at, `expected text of at most ${max} characters`);
+};
+const itemId = (x: unknown, at: string) => {
+  if (!isItemId(x)) fail(at, 'expected a work item’s number');
+};
+const ITEM = ['id', 'type', 'title', 'state', 'category', 'assignedTo'];
+function workItem(w: Obj, at: string): void {
+  itemId(w.id, `${at}.id`);
+  for (const k of ['type', 'title', 'state']) words(w[k], `${at}.${k}`);
+  oneOf(w.category, `${at}.category`, KINDS);
+  nullable(w.assignedTo, `${at}.assignedTo`, (s, a) => words(s, a));
+}
+
+const BACKLOG_FIELDS: Record<BacklogState['status'], readonly string[]> = {
+  absent: ['status', 'why'],
+  signedOut: ['status', 'source', 'note'],
+  reading: ['status', 'source'],
+  failed: ['status', 'source', 'failure', 'message'],
+  ready: ['status', 'source', 'observedAt', 'refreshing', 'outOfDate', 'sprint', 'inScope', 'done', 'byCategory', 'items', 'more'],
+};
+
+const backlog = (x: unknown): x is BacklogState =>
+  passes(() => {
+    const status = oneOf(isObj(x) ? x.status : undefined, 'status', Object.keys(BACKLOG_FIELDS) as BacklogState['status'][]);
+    const o = fields(x, 'backlog', BACKLOG_FIELDS[status]);
+    if (status === 'absent') {
+      oneOf(o.why, 'why', ABSENCES);
+      return;
+    }
+    words(o.source, 'source');
+    if (status === 'signedOut') nullable(o.note, 'note', (n, a) => words(n, a, 1000));
+    if (status === 'failed') {
+      oneOf(o.failure, 'failure', FAILURES);
+      words(o.message, 'message', 1000);
+    }
+    if (status !== 'ready') return;
+    instant(o.observedAt, 'observedAt');
+    bool(o.refreshing, 'refreshing');
+    nullable(o.outOfDate, 'outOfDate', (n, a) => words(n, a, 1000));
+    nullable(o.sprint, 'sprint', (s, a) => {
+      const sprint = fields(s, a, ['name', 'start', 'end']);
+      words(sprint.name, `${a}.name`);
+      for (const k of ['start', 'end']) nullable(sprint[k], `${a}.${k}`, day);
+    });
+    for (const k of ['inScope', 'done']) count(o[k], k);
+    list(o.byCategory, 'byCategory', KINDS.length, (c, a) => {
+      const entry = fields(c, a, ['category', 'count']);
+      oneOf(entry.category, `${a}.category`, KINDS);
+      count(entry.count, `${a}.count`);
+    });
+    list(o.items, 'items', MAX_ITEMS, (w, a) => workItem(fields(w, a, ITEM), a));
+    bool(o.more, 'more');
+  });
+
+const itemState = (x: unknown): x is ItemState =>
+  passes(() => {
+    const o = fields(x, 'item', ['id', 'detail', 'problem']);
+    itemId(o.id, 'id');
+    if (o.detail === null) {
+      words(o.problem, 'problem', 1000);
+      return;
+    }
+    if (o.problem !== null) fail('problem', 'expected null beside details');
+    const d = fields(o.detail, 'detail', [...ITEM, 'iteration', 'area', 'tags', 'parent', 'changedAt', 'description', 'criteria', 'cut']);
+    workItem(d, 'detail');
+    for (const k of ['iteration', 'area']) words(d[k], k, 1000);
+    list(d.tags, 'tags', 100, (t, a) => words(t, a));
+    nullable(d.parent, 'parent', itemId);
+    nullable(d.changedAt, 'changedAt', instant);
+    for (const k of ['description', 'criteria']) words(d[k], k, MAX_DETAIL_CHARS);
+    bool(d.cut, 'cut');
+  });
+
 function state(x: unknown): x is OverviewState {
   return (
     isObj(x) &&
-    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'sections', 'look']) &&
+    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'sections', 'look']) &&
+    backlog(x.backlog) &&
     project(x.project) &&
     repositories(x.repositories) &&
     (x.look === null || x.look === 'other' || LOOKS.some((l) => l === x.look)) &&
@@ -235,10 +342,10 @@ function state(x: unknown): x is OverviewState {
 }
 
 export function parseToWebview(raw: unknown): ToWebview | undefined {
-  if (!isObj(raw) || !envelope(raw, true)) return undefined;
+  if (!isObj(raw) || !envelope(raw, true, MAX_STATE_CHARS)) return undefined;
   const p = raw.payload;
   const ok =
-    raw.type === 'overview.state' ? state(p) : raw.type === 'screen.show' && isObj(p) && hasOnly(p, ['screen']) && SCREENS.some((s) => s === p.screen);
+    raw.type === 'overview.state' ? state(p) : raw.type === 'item.state' ? itemState(p) : raw.type === 'screen.show' && isObj(p) && hasOnly(p, ['screen']) && SCREENS.some((s) => s === p.screen);
   return ok ? (raw as unknown as ToWebview) : undefined;
 }
 

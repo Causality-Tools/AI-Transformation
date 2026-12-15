@@ -36,8 +36,9 @@ export const SECTIONS: readonly Section[] = [
     id: 'backlog',
     label: 'Backlog',
     icon: 'checklist',
-    availability: 'unavailable',
-    detail: 'Work items for the current iteration, read-only at first.',
+    availability: 'live',
+    detail: 'The team’s current sprint, read and never changed.',
+    command: 'aiTransformation.openBacklog',
   },
   {
     id: 'repositories',

@@ -7,7 +7,9 @@ import type { OverviewState, ProjectView, SectionCard, WikiSummary } from '../..
 import { PROTOCOL_VERSION, parseToWebview, type OverviewAction, type Screen, type ToExtension } from '../../src/studio/protocol.mts';
 import type { RepoRow, RepositoriesState } from '../../src/studio/repositories.mts';
 import type { Look } from '../../src/studio/setup.mts';
+import type { ItemState } from '../../src/studio/backlog.mts';
 import { Brand, Time, plural } from '../shared.tsx';
+import { BacklogCard, BacklogItem, BacklogList, type BacklogNav } from './Backlog.tsx';
 
 type Post = (message: ToExtension) => void;
 type Act = (type: OverviewAction) => void;
@@ -230,11 +232,63 @@ function PlannedCard({ section }: { section: SectionCard }) {
   );
 }
 
-/** `initial` is for tests, which render the panel without a running extension. */
-export function App({ post, initial }: { post: Post; initial?: OverviewState }) {
+export type View = { kind: 'overview' } | { kind: 'backlog' } | { kind: 'item'; id: number };
+
+/** The screens kept while the tab was hidden, if they are well formed. */
+export function savedTrail(raw: unknown): View[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 50) return undefined;
+  const trail: View[] = [];
+  for (const v of raw) {
+    if (typeof v !== 'object' || v === null) return undefined;
+    const { kind, id } = v as { kind?: unknown; id?: unknown };
+    if (kind === 'overview' || kind === 'backlog') trail.push({ kind });
+    else if (kind === 'item' && Number.isInteger(id)) trail.push({ kind, id: id as number });
+    else return undefined;
+  }
+  return trail[0]?.kind === 'overview' ? trail : undefined;
+}
+
+function Crumbs({ trail, back }: { trail: View[]; back: (to: number) => void }) {
+  const title = (v: View) => (v.kind === 'overview' ? 'Overview' : v.kind === 'backlog' ? 'Backlog' : `Item ${v.id}`);
+  return (
+    <nav className="crumbs" aria-label="Where you are">
+      <ol>
+        {trail.map((view, i) => (
+          <li key={i}>
+            {i === trail.length - 1 ? (
+              <span aria-current="page">{title(view)}</span>
+            ) : (
+              <button type="button" className="link" onClick={() => back(i)}>
+                {title(view)}
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+/** `saved` and `remember` keep the screen while VS Code hides the tab. `initial` and `initialItem` are for tests, which
+ *  render the panel without a running extension. */
+export function App({
+  post,
+  initial,
+  initialItem,
+  saved,
+  remember,
+}: {
+  post: Post;
+  initial?: OverviewState;
+  initialItem?: ItemState;
+  saved?: View[];
+  remember?: (trail: View[]) => void;
+}) {
   const [state, setState] = useState<OverviewState | undefined>(initial);
+  const [found, setFound] = useState<ItemState | undefined>(initialItem);
+  const [trail, setTrail] = useState<View[]>(saved ?? [{ kind: 'overview' }]);
   /** The part to move to, once there is something to show. */
-  const [target, setTarget] = useState<Screen>();
+  const [target, setTarget] = useState<Screen | 'screen'>();
   const counter = useRef(0);
 
   const stamp = () => ({ v: PROTOCOL_VERSION, requestId: `req-${++counter.current}` }) as const;
@@ -246,7 +300,11 @@ export function App({ post, initial }: { post: Post; initial?: OverviewState }) 
     const onMessage = (event: MessageEvent) => {
       const message = parseToWebview(event.data);
       if (message?.type === 'overview.state') setState(message.payload);
-      else if (message?.type === 'screen.show') setTarget(message.payload.screen);
+      else if (message?.type === 'item.state') setFound(message.payload);
+      else if (message?.type === 'screen.show') {
+        setTrail([{ kind: 'overview' }]);
+        setTarget(message.payload.screen);
+      }
     };
     window.addEventListener('message', onMessage);
     act('overview.ready');
@@ -255,11 +313,45 @@ export function App({ post, initial }: { post: Post; initial?: OverviewState }) 
 
   useEffect(() => {
     if (!state || !target) return;
-    const heading = document.getElementById(target === 'repositories' ? 'card-repositories' : 'title');
+    setTarget(undefined);
+    if (target === 'screen') {
+      document.getElementById(trail.length > 1 ? 'screen-title' : 'title')?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+      return;
+    }
+    const heading = document.getElementById(target === 'overview' ? 'title' : `card-${target}`);
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView({ block: 'center' });
-    setTarget(undefined);
-  }, [state, target]);
+  }, [state, target, trail]);
+
+  useEffect(() => {
+    remember?.(trail);
+  }, [trail]);
+
+  // A screen whose data has gone, after signing out or a refresh without that item, gives way to the last that stands.
+  const backlog = state?.backlog;
+  const stands = (v: View) => v.kind === 'overview' || (backlog?.status === 'ready' && (v.kind === 'backlog' || backlog.items.some((w) => w.id === v.id)));
+  const shown = trail.filter(stands);
+  const view = shown.at(-1) ?? { kind: 'overview' };
+  const viewed = view.kind === 'item' ? backlog?.status === 'ready' && backlog.items.find((w) => w.id === view.id) : undefined;
+
+  // Read when the item is opened, when its tab comes back, and after a refresh.
+  const readAt = backlog?.status === 'ready' ? backlog.observedAt : undefined;
+  const itemId = viewed ? viewed.id : undefined;
+  useEffect(() => {
+    if (itemId !== undefined) post({ ...stamp(), type: 'backlog.item', payload: { id: itemId } });
+  }, [itemId, readAt]);
+
+  const go = (to: View[]) => {
+    setTrail(to.slice(0, 1).concat(to.slice(1).slice(-20)));
+    setTarget('screen');
+  };
+  const nav: BacklogNav = {
+    act,
+    list: () => go([{ kind: 'overview' }, { kind: 'backlog' }]),
+    item: (id) => go([...shown, { kind: 'item', id }]),
+    browse: (id) => post({ ...stamp(), type: 'backlog.browse', payload: { id } }),
+  };
 
   return (
     <div className="page">
@@ -288,9 +380,15 @@ export function App({ post, initial }: { post: Post; initial?: OverviewState }) 
           )}
         </p>
       </header>
-      {state && <ProjectNotice project={state.project} act={act} />}
-      {state && (
+      {shown.length > 1 && <Crumbs trail={shown} back={(to) => go(shown.slice(0, to + 1))} />}
+      {backlog?.status === 'ready' && view.kind === 'backlog' && <BacklogList state={backlog} nav={nav} />}
+      {backlog?.status === 'ready' && viewed && (
+        <BacklogItem state={backlog} item={viewed} found={found?.id === viewed.id ? found : undefined} nav={nav} />
+      )}
+      {state && view.kind === 'overview' && <ProjectNotice project={state.project} act={act} />}
+      {state && view.kind === 'overview' && (
         <main className="grid">
+          <BacklogCard state={state.backlog} nav={nav} />
           <WikiCard state={state} act={act} openWiki={openWiki} />
           <RepositoriesCard state={state.repositories} act={act} />
           {state.sections.map((s) => (

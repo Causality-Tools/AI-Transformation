@@ -489,3 +489,29 @@ h2:focus-visible {
 .facts .definition {
   margin-top: 6px;
 }
+
+.pill-old {
+  color: var(--at-status-warning);
+}
+
+.warning {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--at-status-warning);
+  background: var(--at-surface-base);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* A provider's own text, with its line breaks. */
+.prose {
+  margin: 0;
+  max-width: 80ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

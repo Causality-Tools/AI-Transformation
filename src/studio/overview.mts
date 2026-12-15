@@ -1,5 +1,6 @@
 // What the Overview panel shows, built from facts the extension has observed. Pure, so it is tested without VS Code.
 
+import type { BacklogState } from './backlog.mts';
 import type { CLASSIFICATIONS } from './projectSchema.mts';
 import { READING, type RepositoriesState } from './repositories.mts';
 import { SECTIONS, type Availability } from './sections.mts';
@@ -48,6 +49,7 @@ export interface OverviewState {
   wikis: WikiSummary[] | null;
   project: ProjectView;
   repositories: RepositoriesState;
+  backlog: BacklogState;
   /** The sections with no data source yet. */
   sections: SectionCard[];
   /** The colours in use: one of ours, 'other', or null under a high-contrast theme, when there is nothing to pick. */
@@ -72,6 +74,7 @@ export function overviewState(input: {
   look: OverviewState['look'];
   project?: ProjectView;
   repositories?: RepositoriesState;
+  backlog?: BacklogState;
 }): OverviewState {
   return {
     observedAt: input.wikis && input.observedAt ? input.observedAt.toISOString() : null,
@@ -79,6 +82,7 @@ export function overviewState(input: {
     wikis: wikiSummaries(input.wikis),
     project: input.project ?? { status: 'none' },
     repositories: input.repositories ?? READING,
+    backlog: input.backlog ?? { status: 'absent', why: 'noProject' },
     sections: SECTIONS.filter((s) => s.availability === 'unavailable').map(({ id, label, availability, detail }) => ({
       id,
       label,

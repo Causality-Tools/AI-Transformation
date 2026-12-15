@@ -95,6 +95,12 @@
         "icon": "$(dashboard)"
       },
       {
+        "command": "aiTransformation.openBacklog",
+        "title": "Open Backlog",
+        "category": "AI Transformation",
+        "icon": "$(checklist)"
+      },
+      {
         "command": "aiTransformation.openRepositories",
         "title": "Open Repositories",
         "category": "AI Transformation",

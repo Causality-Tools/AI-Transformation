@@ -43,6 +43,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     nav,
     vscode.window.createTreeView('aiTransformation.nav', { treeDataProvider: nav }),
     vscode.commands.registerCommand('aiTransformation.openOverview', () => OverviewPanel.show(context.extensionUri, sources)),
+    vscode.commands.registerCommand('aiTransformation.openBacklog', () => OverviewPanel.show(context.extensionUri, sources, 'backlog')),
     vscode.commands.registerCommand('aiTransformation.openRepositories', () => OverviewPanel.show(context.extensionUri, sources, 'repositories')),
     vscode.commands.registerCommand('aiTransformation.checkProjectFile', () => checks.run()),
     vscode.commands.registerCommand('aiTransformation.switchLightDark', () => {

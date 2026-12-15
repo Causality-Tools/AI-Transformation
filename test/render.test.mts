@@ -10,9 +10,11 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { DEMO_FOLDER, demoState, parseDemoProject, wikiPages, type DemoState } from '../src/studio/demo.mts';
+import { counted, type BacklogState, type ItemState } from '../src/studio/backlog.mts';
 import { homeState } from '../src/studio/home.mts';
 import { overviewState } from '../src/studio/overview.mts';
 import type { SetupState } from '../src/studio/setup.mts';
+import { SPRINT } from './fakeProvider.mts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = mkdtempSync(join(tmpdir(), 'ai-transformation-render-'));
@@ -21,7 +23,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 const bundled = await build({
   stdin: {
     contents: [
-      "export { App } from './webview/overview/App.tsx';",
+      "export { App, savedTrail as savedScreens } from './webview/overview/App.tsx';",
       "export { Demo, savedTrail } from './webview/demo/Demo.tsx';",
       "export { Home } from './webview/home/Home.tsx';",
       "export { createElement } from 'react';",
@@ -220,4 +222,46 @@ test('render: the Overview names the project, and each repository says where it 
   assert.ok(view().includes('No project file here'));
   assert.ok(view({ project: { status: 'invalid', problems: 2 } }).includes('The project file has 2 problems'));
   assert.ok(view({ repositories: { status: 'off', observedAt: null, from: 'window', items: [] } }).includes('Git support is off'));
+});
+
+const DETAIL = { ...SPRINT.items[0]!, iteration: 'Atlas\\Sprint 12', area: 'Atlas', tags: ['api'], parent: 7, changedAt: '2026-12-15T09:00:00.000Z', description: 'First line\nSecond <b>line</b>', criteria: '', cut: false };
+
+test('render: the Backlog card says where it stands, and only a reading shows numbers', async () => {
+  const view = (backlog: BacklogState) => render(ui.App, { initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', backlog }) });
+  const source = 'Azure DevOps, Atlas';
+  const ready = { status: 'ready', source, observedAt: '2026-12-15T12:00:00.000Z', refreshing: false, outOfDate: null, ...counted(SPRINT) } as const;
+
+  assert.ok(view({ status: 'absent', why: 'notListed' }).includes('names no backlog'));
+  const out = view({ status: 'signedOut', source, note: 'Signing in was cancelled.' });
+  assert.ok(out.includes('>Connect</button>') && out.includes('Signing in was cancelled.') && out.includes('never changed'));
+  const denied = view({ status: 'failed', source, failure: 'denied', message: 'No access.' });
+  assert.ok(denied.includes('No access.') && denied.includes('Use another account') && !denied.includes('metric-value">0</span><span class="metric-label">of 0 items'));
+  assert.ok(!view({ status: 'failed', source, failure: 'offline', message: 'Offline.' }).includes('Use another account'));
+
+  const live = view(ready);
+  for (const text of ['Sprint 12', '<span class="metric-value">1</span><span class="metric-label">of 3 items done</span>', 'See the 3 items', 'removed items are left out', `Source: ${source}`]) {
+    assert.ok(live.includes(text), text);
+  }
+  const old = view({ ...ready, outOfDate: 'Azure DevOps could not be reached.' });
+  assert.ok(old.includes('Out of date') && old.includes('The last refresh failed') && old.includes('could not be reached'));
+  const open = view({ ...ready, ...counted({ ...SPRINT, sprint: null, more: true }) });
+  assert.ok(open.includes('The team has no sprint now') && open.includes('Only the first 3 are read') && !open.includes('of 3 items done'));
+});
+
+test('render: the list and an item are text, reachable by buttons, and give way when the data goes', () => {
+  const ready = { status: 'ready', source: 'made up', observedAt: '2026-12-15T12:00:00.000Z', refreshing: false, outOfDate: null, ...counted(SPRINT) } as const;
+  const view = (saved: unknown[], backlog: BacklogState = ready, initialItem?: ItemState) =>
+    render(ui.App, { saved: ui.savedScreens(saved), initialItem, initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', backlog }) });
+  const home = { kind: 'overview' };
+  const list = view([home, { kind: 'backlog' }]);
+  for (const w of SPRINT.items.filter((x) => x.category !== 'removed')) assert.ok(list.includes(`>${w.id}</td>`), w.title);
+  assert.ok(list.includes('Add &lt;script&gt; bookings') && !list.includes('<script>') && list.includes('aria-current="page">Backlog'));
+  const item = view([home, { kind: 'backlog' }, { kind: 'item', id: 11 }], ready, { id: 11, detail: DETAIL, problem: null });
+  assert.ok(item.includes('First line\nSecond &lt;b&gt;line&lt;/b&gt;') && item.includes('None written.') && item.includes('Open in Azure DevOps'));
+  assert.ok(view([home, { kind: 'item', id: 11 }]).includes('Reading the details'));
+  assert.ok(view([home, { kind: 'item', id: 11 }], ready, { id: 11, detail: null, problem: 'Offline.' }).includes('could not be read. Offline.'));
+  const gone = view([home, { kind: 'backlog' }, { kind: 'item', id: 11 }], { status: 'signedOut', source: 'made up', note: null });
+  assert.ok(gone.includes('>Connect</button>') && !gone.includes('bookings'));
+  assert.equal(ui.savedScreens([{ kind: 'item', id: 1 }]), undefined);
+  assert.equal(ui.savedScreens([home, { kind: 'item', id: 'x' }]), undefined);
 });

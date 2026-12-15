@@ -201,7 +201,8 @@ Extension Development Host, with its own empty profile, and closes it when the c
   demo opens nothing it did not offer;
 - that both colour themes load.
 
-Set `VSCODE_BIN` when VS Code is not installed in the usual place.
+Set `VSCODE_BIN` when VS Code is not installed in the usual place. Keep the screen unlocked while it runs: the
+read-only check types into an editor, and typing does not reach a window behind a locked screen.
 
 VS Code always draws the theme of an extension under development, so the theme a person really sees can only be
 checked with the packed extension installed in a spare profile (`--user-data-dir` and `--extensions-dir`).

@@ -183,7 +183,8 @@ function loadStudio(context, wiki) {
     const commands = ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup'];
     for (const id of commands.map((name) => `aiTransformation.${name}`)) {
       try {
-        context.subscriptions.push(vscode.commands.registerCommand(id, () => vscode.window.showWarningMessage(notice)));
+        // Not returned: a caller would wait until the person dismisses the warning.
+        context.subscriptions.push(vscode.commands.registerCommand(id, () => void vscode.window.showWarningMessage(notice)));
       } catch {
         // The Studio got as far as registering its own command.
       }

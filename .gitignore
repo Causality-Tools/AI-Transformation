@@ -2,3 +2,6 @@
 node_modules/
 dist/
 .DS_Store
+# A real project file names its organisation and projects, so it never goes in this public repository.
+*.ai-project.json
+!/examples/demo-atlas/atlas.ai-project.json

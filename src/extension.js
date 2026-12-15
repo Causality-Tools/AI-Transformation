@@ -180,7 +180,7 @@ function loadStudio(context, wiki) {
     } catch {
       // The Studio got as far as registering its own view.
     }
-    const commands = ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup', 'switchLightDark'];
+    const commands = ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup', 'switchLightDark', 'checkProjectFile'];
     for (const id of commands.map((name) => `aiTransformation.${name}`)) {
       try {
         // Not returned: a caller would wait until the person dismisses the warning.

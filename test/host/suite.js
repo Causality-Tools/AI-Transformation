@@ -7,7 +7,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vscode = require('vscode');
-const { HOME_LINKS, SETUP_LINKS } = require('./fixture');
+const { BAD_PROJECTS, GOOD_PROJECT, HOME_LINKS, SETUP_LINKS } = require('./fixture');
 
 const ID = 'causality-tools.wiki-viewer';
 const PREVIEW = 'vscode.markdown.preview.editor';
@@ -147,7 +147,7 @@ exports.run = async function run() {
 
     await check('the Studio views and commands are registered', async () => {
       const known = new Set(await vscode.commands.getCommands(true));
-      for (const name of ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup', 'switchLightDark']) {
+      for (const name of ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup', 'switchLightDark', 'checkProjectFile']) {
         assert.ok(known.has(`aiTransformation.${name}`), `${name} is missing`);
       }
       await vscode.commands.executeCommand('aiTransformation.nav.focus');
@@ -228,6 +228,83 @@ exports.run = async function run() {
       await assert.rejects(Promise.resolve(vscode.workspace.openTextDocument(notOffered)));
     });
 
+    // What VS Code itself says about a project file, from the schema, and what the extension adds.
+    const said = (doc, mine) => vscode.languages.getDiagnostics(doc.uri).filter((d) => (d.source === 'AI Transformation') === mine);
+    // In a tab of its own: VS Code's JSON support checks only what is in one.
+    const open = async (file) => {
+      const doc = await vscode.workspace.openTextDocument(path.join(ws, file));
+      await vscode.window.showTextDocument(doc, { preview: false });
+      return doc;
+    };
+    const texts = (doc, found) => found.map((d) => doc.getText(d.range));
+
+    await check('VS Code and the extension split a bad project file between them, and never both report it', async () => {
+      const docs = [];
+      for (const b of BAD_PROJECTS) docs.push({ ...b, doc: await open(b.file) });
+      const good = await open(GOOD_PROJECT);
+      const quiet = () => docs.filter((b) => !said(b.doc, !b.schema).length).map((b) => b.name).join(', ');
+      await until(() => !quiet(), 20000);
+      assert.equal(quiet(), '', `nobody reported: ${quiet()}`);
+      // Every file that should have a report has one by now, so the good ones have been read too.
+      await sleep(1000);
+      const both = docs.filter((b) => said(b.doc, b.schema).length).map((b) => b.name).join(', ');
+      assert.equal(both, '', `the wrong half reported too: ${both}`);
+      const onGood = vscode.languages.getDiagnostics(good.uri).map((d) => d.message).join(', ');
+      assert.equal(onGood, '', `the good file: ${onGood}`);
+      for (const b of docs.filter((x) => !x.schema)) {
+        assert.deepEqual(texts(b.doc, said(b.doc, true)), [`"${b.at.split('.').pop()}"`], b.name);
+      }
+    });
+
+    await check('VS Code suggests the fields of a project file, and starts a new one', async () => {
+      const suggest = async (text, offset) => {
+        const file = path.join(ws, 'projects', `new-${offset}.ai-project.json`);
+        fs.writeFileSync(file, text);
+        const doc = await vscode.workspace.openTextDocument(file);
+        const list = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', doc.uri, doc.positionAt(offset));
+        return list.items.map((i) => (typeof i.label === 'string' ? i.label : i.label.label));
+      };
+      const fields = await suggest('{  }', 2);
+      for (const f of ['schemaVersion', 'projectId', 'classification', 'repositories']) assert.ok(fields.includes(f), `${f} (${fields})`);
+      assert.ok((await suggest('', 0)).includes('New project'));
+      const labels = await suggest('{ "classification": "" }', 21);
+      assert.ok(labels.some((l) => l.includes('client-confidential')), String(labels));
+    });
+
+    await check('Check Project File counts the problems, and they follow an edit', async () => {
+      const run = () => vscode.commands.executeCommand('aiTransformation.checkProjectFile');
+      const doc = await open(GOOD_PROJECT);
+      const editor = vscode.window.activeTextEditor;
+      assert.equal(await run(), 0);
+      const swap = (from, to) =>
+        editor.edit((e) => {
+          const start = doc.getText().indexOf(from);
+          assert.ok(start >= 0, from);
+          e.replace(new vscode.Range(doc.positionAt(start), doc.positionAt(start + from.length)), to);
+        });
+      await swap('"repos/backend"', '"repos/Frontend"');
+      assert.ok(await until(() => said(doc, true).length === 1), 'the clash was not reported as it was typed');
+      await swap('"branch": "wikiMaster"', '"branch": "--bad"');
+      assert.equal(await run(), 2);
+      await swap('"repos/Frontend"', '"repos/backend"');
+      assert.ok(await until(() => !said(doc, true).length), 'the report stayed after the clash was put right');
+      await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+    });
+
+    await check('with VS Code’s JSON checks off, the extension reports everything itself', async () => {
+      const b = BAD_PROJECTS.find((x) => x.name === 'a token');
+      const doc = await open(b.file);
+      const json = vscode.workspace.getConfiguration('json');
+      await json.update('validate.enable', false, vscode.ConfigurationTarget.Global);
+      try {
+        assert.ok(await until(() => said(doc, true).length === 1 && !said(doc, false).length), 'not taken over');
+      } finally {
+        await json.update('validate.enable', undefined, vscode.ConfigurationTarget.Global);
+      }
+      assert.ok(await until(() => !said(doc, true).length && said(doc, false).length === 1), 'not handed back');
+      await closeAll();
+    });
+
     // VS Code always draws the theme of an extension under development, so which theme a person sees by default, or
     // after choosing their own, can only be checked with the packed extension installed. This checks the settings.
     const held = (key) => vscode.workspace.getConfiguration().inspect(key);
@@ -240,6 +317,9 @@ exports.run = async function run() {
       'window.title',
       'workbench.startupEditor',
     ];
+    // VS Code sends an extension's saved values back to it a moment later, so for about a fifth of a second after an
+    // undo the old record can reappear. No person sets up again that fast; these checks would.
+    const settled = () => sleep(600);
     const own = () => Object.fromEntries(KEYS.map((k) => [k, held(k).globalValue]).filter(([, v]) => v !== undefined));
 
     await check('the look is there by default, and following light or dark is not', async () => {
@@ -256,6 +336,7 @@ exports.run = async function run() {
       assert.equal(await vscode.commands.executeCommand('aiTransformation.completeSetup'), true, 'a second run');
       assert.equal(await vscode.commands.executeCommand('aiTransformation.undoSetup'), true);
       assert.deepEqual(own(), {});
+      await settled();
     });
 
     await check('Complete Setup replaces a person’s own settings, and Undo Setup puts them back exactly', async () => {
@@ -271,6 +352,7 @@ exports.run = async function run() {
         assert.deepEqual(own(), mine);
       } finally {
         for (const k of KEYS) await put(k, undefined);
+        await settled();
       }
     });
 

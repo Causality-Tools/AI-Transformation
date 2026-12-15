@@ -94,6 +94,31 @@ The data is in `examples/demo-atlas/`: `project.json`, a six-page Azure DevOps-s
 repositories, all invented, with people named only by role. `src/studio/demo.mts` checks the file and refuses it
 whole if anything is wrong, such as a path that leads out of the folder; the panel then says why and offers Retry.
 
+### The project file
+
+A project file says what a project is made of: its name, how confidential it is, its wikis and repositories and the
+folder each goes in, and its Azure DevOps backlog and pipelines. Its name ends in `.ai-project.json`. Today the
+extension only checks it; setting up a workspace from one comes next.
+
+To write one, make a file such as `my-project.ai-project.json`, press Ctrl+Space and choose **New project**. VS Code
+then suggests each field, says what it is for, and underlines mistakes as you type. **AI Transformation: Check Project
+File** counts what is wrong and opens the list in the Problems panel. `examples/demo-atlas/atlas.ai-project.json` is a
+made-up one to copy from. (`project.json` beside it is something else: the demo's data.)
+
+A project file cannot hold a command, a password or a token, and any field it does not know is refused:
+
+- **Addresses** are `https://` on `dev.azure.com` or `github.com`, and belong to the organisation the file names. Azure
+  DevOps often puts your user name and an `@` in the address it offers; leave them out. Not accepted yet: SSH, Azure
+  DevOps Server, and names with characters other than letters, digits, spaces (`%20`), dots, dashes and underscores.
+- **Folders** are inside the project's own, with none inside another, and no two that Windows or a Mac would treat as
+  the same.
+
+The check reads the file and nothing else. It does not look at the folders or contact the addresses, so a good file
+can still name a repository that does not exist. The confidentiality label is only a label for now: it protects nothing.
+
+**Real project files stay out of this repository**, because they name an organisation and its projects. Git ignores
+every `*.ai-project.json` here except the made-up one.
+
 ### How the webviews are built
 
 Home, the dashboard and the demo are webviews built with React. Each loads only its own bundled files, under a strict
@@ -181,16 +206,16 @@ Node 22.18 or later. Install the locked development tools (install scripts are o
 
 ```sh
 npm ci
-npm run build       # themes/ from the tokens; dist/ with the Studio and its webview
+npm run build       # themes/ from the tokens; schemas/ for project files; dist/ with the Studio and its webviews
 npm run check       # type-check the TypeScript
 npm test            # node --test: wiki model, link rewriting, table of contents, design tokens, the demo
-                    # data and messages, setup and undo, and the webviews rendered to HTML
+                    # data and messages, setup and undo, project files, and the webviews rendered to HTML
 npm run test:host   # builds, then runs the extension in a real VS Code window, on made-up wikis
 ```
 
 The Wiki Viewer's own files are JavaScript. New code is TypeScript: `.mts` files, which Node runs directly, so
-`npm test` needs no build, and `.tsx` for the webviews, which esbuild bundles. `dist/` is built output and is not committed; `themes/` is committed, and a test
-fails when it no longer matches the tokens.
+`npm test` needs no build, and `.tsx` for the webviews, which esbuild bundles. `dist/` is built output and is not committed. `themes/`
+and `schemas/` are built and committed, and a test fails when either is out of date.
 
 The tests build small made-up wikis in a temporary folder. `npm run test:host` starts the installed VS Code as an
 Extension Development Host, with its own empty profile, and closes it when the checks finish. It checks:
@@ -206,6 +231,8 @@ Extension Development Host, with its own empty profile, and closes it when the c
 - that Open Demo Project opens the demo in its own tab, titled as a demo; that a demo wiki page opens in the
   preview with working links and contents; that a demo source file cannot be typed into or saved; and that the
   demo opens nothing it did not offer;
+- that VS Code and the extension between them report every made-up bad project file once, and nothing on the good one,
+  and that VS Code suggests its fields;
 - that both colour themes load.
 
 Set `VSCODE_BIN` when VS Code is not installed in the usual place. Keep the screen unlocked while it runs: the

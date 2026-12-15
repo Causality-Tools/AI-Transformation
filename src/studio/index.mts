@@ -6,6 +6,7 @@ import { DEMO_SCHEME, DemoData, DemoFiles, DemoPanel, openDemoTarget } from './d
 import { Home } from './homePanel.mts';
 import { NavTree } from './navTree.mts';
 import { OverviewPanel, type WikiApi } from './overviewPanel.mts';
+import { ProjectChecks } from './projectChecks.mts';
 import type { Look } from './setup.mts';
 import { Setup } from './setupService.mts';
 
@@ -36,6 +37,12 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     // opaque id only. The host tests use it to follow the same route.
     vscode.commands.registerCommand('aiTransformation.demo.openTarget', open),
     vscode.workspace.registerTextDocumentContentProvider(DEMO_SCHEME, new DemoFiles(demo)),
+  );
+
+  const checks = new ProjectChecks();
+  context.subscriptions.push(
+    checks,
+    vscode.commands.registerCommand('aiTransformation.checkProjectFile', () => checks.run()),
   );
 
   const home = new Home(context.extensionUri, wiki, setup);

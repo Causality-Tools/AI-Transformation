@@ -1,0 +1,303 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AI Transformation project",
+  "description": "What a project is made of and where each part lives. It holds no passwords, tokens or commands.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "projectId",
+    "displayName",
+    "classification",
+    "providers",
+    "wikis",
+    "repositories"
+  ],
+  "defaultSnippets": [
+    {
+      "label": "New project",
+      "description": "A project with one Azure DevOps wiki, to fill in",
+      "body": {
+        "schemaVersion": 1,
+        "projectId": "${1:my-project}",
+        "displayName": "${2:My project}",
+        "classification": "${3|internal,client-confidential,restricted|}",
+        "providers": {
+          "ado": {
+            "type": "azure-devops-services",
+            "organization": "${4:organisation}",
+            "project": "${5:project}"
+          }
+        },
+        "wikis": [
+          {
+            "id": "wiki",
+            "provider": "ado",
+            "remote": "https://dev.azure.com/${4:organisation}/${5:project}/_git/${5:project}.wiki",
+            "path": "wiki",
+            "branch": "wikiMaster"
+          }
+        ],
+        "repositories": []
+      }
+    }
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "The version of this file format.",
+      "errorMessage": "This version of AI Transformation reads schemaVersion 1. If the file has a higher number, update the extension."
+    },
+    "projectId": {
+      "type": "string",
+      "description": "A short name for the project that never changes.",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+      "patternErrorMessage": "Use 1 to 40 lower-case letters, digits or dashes, starting with a letter or digit."
+    },
+    "displayName": {
+      "type": "string",
+      "description": "The project’s name, as people see it.",
+      "pattern": "^(?! )[^\\p{C}]{1,100}(?<! )$",
+      "patternErrorMessage": "Use 1 to 100 ordinary characters, with no space at either end."
+    },
+    "classification": {
+      "type": "string",
+      "enum": [
+        "internal",
+        "client-confidential",
+        "restricted"
+      ],
+      "description": "How confidential the project is. A label only, for now: nothing uses it yet, and it protects nothing by itself.",
+      "errorMessage": "Use internal, client-confidential or restricted."
+    },
+    "providers": {
+      "type": "object",
+      "description": "Where the project’s parts live. Each has a short name that the rest of the file uses.",
+      "maxProperties": 10,
+      "propertyNames": {
+        "type": "string",
+        "description": "A short name for the provider.",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+        "patternErrorMessage": "Use 1 to 40 lower-case letters, digits or dashes, starting with a letter or digit."
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Azure DevOps, in the cloud (dev.azure.com).",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "organization",
+              "project"
+            ],
+            "properties": {
+              "type": {
+                "const": "azure-devops-services",
+                "description": "Azure DevOps, in the cloud.",
+                "errorMessage": "Use \"azure-devops-services\" or \"github\"."
+              },
+              "organization": {
+                "type": "string",
+                "description": "The organisation, as in https://dev.azure.com/organisation.",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,49}$",
+                "patternErrorMessage": "Use the organisation’s name as it is in its address: letters, digits and dashes."
+              },
+              "project": {
+                "type": "string",
+                "description": "The Azure DevOps project whose backlog and pipelines these are: its name, or its ID.",
+                "pattern": "^(?! )[^\\p{C}]{1,100}(?<! )$",
+                "patternErrorMessage": "Use 1 to 100 ordinary characters, with no space at either end."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "GitHub (github.com).",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "owner"
+            ],
+            "properties": {
+              "type": {
+                "const": "github",
+                "description": "GitHub.",
+                "errorMessage": "Use \"azure-devops-services\" or \"github\"."
+              },
+              "owner": {
+                "type": "string",
+                "description": "The organisation or person, as in https://github.com/owner.",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,49}$",
+                "patternErrorMessage": "Use the owner’s name as it is in its address: letters, digits and dashes."
+              }
+            }
+          }
+        ]
+      }
+    },
+    "wikis": {
+      "type": "array",
+      "description": "The project’s wikis. May be empty.",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "provider",
+          "remote",
+          "path",
+          "branch"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "A short name for the wiki, different from every other wiki and repository in this file.",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+            "patternErrorMessage": "Use 1 to 40 lower-case letters, digits or dashes, starting with a letter or digit."
+          },
+          "provider": {
+            "type": "string",
+            "description": "Which provider it is on: one of the names under \"providers\".",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+            "patternErrorMessage": "Use 1 to 40 lower-case letters, digits or dashes, starting with a letter or digit."
+          },
+          "remote": {
+            "type": "string",
+            "description": "The wiki’s clone address, such as https://dev.azure.com/organisation/project/_git/repository or https://github.com/owner/repository.git. Azure DevOps often puts a user name and an @ in its address: leave them out. Write a space as %20.",
+            "pattern": "^https://(?:dev\\.azure\\.com/[A-Za-z0-9][A-Za-z0-9-]{0,49}/(?:[A-Za-z0-9_-]|%20)(?:[A-Za-z0-9._-]|%20){0,99}/_git/(?:[A-Za-z0-9_-]|%20)(?:[A-Za-z0-9._-]|%20){0,99}|github\\.com/[A-Za-z0-9][A-Za-z0-9-]{0,49}/(?!\\.{1,2}(?:\\.git)?$)[A-Za-z0-9._-]{1,100})$",
+            "patternErrorMessage": "Use an https:// address with no user name, password or token before an @, and a space as %20, such as https://dev.azure.com/organisation/project/_git/repository or https://github.com/owner/repository.git."
+          },
+          "path": {
+            "type": "string",
+            "description": "The folder it goes in, inside the project’s own folder, such as wiki.",
+            "pattern": "^[A-Za-z0-9_](?:[A-Za-z0-9_.-]{0,62}[A-Za-z0-9_-])?(?:/[A-Za-z0-9_](?:[A-Za-z0-9_.-]{0,62}[A-Za-z0-9_-])?){0,9}$",
+            "patternErrorMessage": "Use a folder inside the project, such as repos/frontend: letters, digits, dots, dashes and underscores."
+          },
+          "branch": {
+            "type": "string",
+            "description": "The branch to read: usually wikiMaster on Azure DevOps and master on GitHub.",
+            "pattern": "^(?!.*(?:\\.\\.|//|/\\.|\\.lock$|[./]$))[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$",
+            "patternErrorMessage": "Use a plain branch name, such as main or release/2.0."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Whether the project needs it to open. True when left out.",
+            "default": true
+          }
+        }
+      }
+    },
+    "repositories": {
+      "type": "array",
+      "description": "The project’s code repositories. May be empty.",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "provider",
+          "remote",
+          "path",
+          "branch"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "A short name for the repository, different from every other wiki and repository in this file.",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+            "patternErrorMessage": "Use 1 to 40 lower-case letters, digits or dashes, starting with a letter or digit."
+          },
+          "provider": {
+            "type": "string",
+            "description": "Which provider it is on: one of the names under \"providers\".",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+            "patternErrorMessage": "Use 1 to 40 lower-case letters, digits or dashes, starting with a letter or digit."
+          },
+          "remote": {
+            "type": "string",
+            "description": "The repository’s clone address, such as https://dev.azure.com/organisation/project/_git/repository or https://github.com/owner/repository.git. Azure DevOps often puts a user name and an @ in its address: leave them out. Write a space as %20.",
+            "pattern": "^https://(?:dev\\.azure\\.com/[A-Za-z0-9][A-Za-z0-9-]{0,49}/(?:[A-Za-z0-9_-]|%20)(?:[A-Za-z0-9._-]|%20){0,99}/_git/(?:[A-Za-z0-9_-]|%20)(?:[A-Za-z0-9._-]|%20){0,99}|github\\.com/[A-Za-z0-9][A-Za-z0-9-]{0,49}/(?!\\.{1,2}(?:\\.git)?$)[A-Za-z0-9._-]{1,100})$",
+            "patternErrorMessage": "Use an https:// address with no user name, password or token before an @, and a space as %20, such as https://dev.azure.com/organisation/project/_git/repository or https://github.com/owner/repository.git."
+          },
+          "path": {
+            "type": "string",
+            "description": "The folder it goes in, inside the project’s own folder, such as repos/frontend.",
+            "pattern": "^[A-Za-z0-9_](?:[A-Za-z0-9_.-]{0,62}[A-Za-z0-9_-])?(?:/[A-Za-z0-9_](?:[A-Za-z0-9_.-]{0,62}[A-Za-z0-9_-])?){0,9}$",
+            "patternErrorMessage": "Use a folder inside the project, such as repos/frontend: letters, digits, dots, dashes and underscores."
+          },
+          "branch": {
+            "type": "string",
+            "description": "The branch to start from, such as main.",
+            "pattern": "^(?!.*(?:\\.\\.|//|/\\.|\\.lock$|[./]$))[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$",
+            "patternErrorMessage": "Use a plain branch name, such as main or release/2.0."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Whether the project needs it to open. True when left out.",
+            "default": true
+          }
+        }
+      }
+    },
+    "backlog": {
+      "type": "object",
+      "description": "Where the project’s work items are.",
+      "additionalProperties": false,
+      "required": [
+        "provider"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "description": "Which provider it is on: one of the names under \"providers\".",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+          "patternErrorMessage": "Use 1 to 40 lower-case letters, digits or dashes, starting with a letter or digit."
+        },
+        "team": {
+          "type": "string",
+          "description": "The Azure DevOps team whose iterations to follow: its name, or its ID. The project’s default team when left out.",
+          "pattern": "^(?! )[^\\p{C}]{1,100}(?<! )$",
+          "patternErrorMessage": "Use 1 to 100 ordinary characters, with no space at either end."
+        }
+      }
+    },
+    "pipelines": {
+      "type": "array",
+      "description": "The pipelines to show.",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "provider",
+          "definitionId",
+          "label"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "Which provider it is on: one of the names under \"providers\".",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+            "patternErrorMessage": "Use 1 to 40 lower-case letters, digits or dashes, starting with a letter or digit."
+          },
+          "definitionId": {
+            "type": "integer",
+            "description": "The pipeline’s number: definitionId in its web address.",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "errorMessage": "Use the pipeline’s number: definitionId in its web address."
+          },
+          "label": {
+            "type": "string",
+            "description": "The pipeline’s name, as people see it.",
+            "pattern": "^(?! )[^\\p{C}]{1,100}(?<! )$",
+            "patternErrorMessage": "Use 1 to 100 ordinary characters, with no space at either end."
+          }
+        }
+      }
+    }
+  }
+}

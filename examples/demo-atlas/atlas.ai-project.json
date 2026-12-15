@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "projectId": "project-atlas",
+  "displayName": "Project Atlas (made up)",
+  "classification": "internal",
+  "providers": {
+    "ado": { "type": "azure-devops-services", "organization": "example-org", "project": "Atlas" },
+    "gh": { "type": "github", "owner": "example-org" }
+  },
+  "wikis": [
+    {
+      "id": "wiki",
+      "provider": "ado",
+      "remote": "https://dev.azure.com/example-org/Atlas/_git/Atlas.wiki",
+      "path": "wiki",
+      "branch": "wikiMaster"
+    }
+  ],
+  "repositories": [
+    {
+      "id": "frontend",
+      "provider": "ado",
+      "remote": "https://dev.azure.com/example-org/Atlas/_git/frontend",
+      "path": "repos/frontend",
+      "branch": "main"
+    },
+    {
+      "id": "backend",
+      "provider": "gh",
+      "remote": "https://github.com/example-org/backend.git",
+      "path": "repos/backend",
+      "branch": "main",
+      "required": false
+    }
+  ],
+  "backlog": { "provider": "ado", "team": "Atlas Team" },
+  "pipelines": [
+    { "provider": "ado", "definitionId": 11, "label": "Frontend" },
+    { "provider": "ado", "definitionId": 12, "label": "Backend" }
+  ]
+}

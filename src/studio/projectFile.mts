@@ -4,7 +4,8 @@
 import { readSource, type Source } from './jsonSource.mts';
 import { AZURE_DEVOPS, CLASSIFICATIONS, FOLDER_PATH, GITHUB, ID, NAME, PROJECT_SCHEMA, REMOTE, SCHEMA_VERSION, check, type Path, type Problem } from './projectSchema.mts';
 
-export const PROJECT_FILE = /\.ai-project\.json$/i;
+/** Lower case only: VS Code does not match the schema to a name in capitals, and half a check would mislead. */
+export const PROJECT_FILE = /\.ai-project\.json$/;
 export const MAX_PROJECT_FILE_CHARS = 256 * 1024;
 
 export type Provider =

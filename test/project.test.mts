@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readSource } from '../src/studio/jsonSource.mts';
-import { MAX_PROJECT_FILE_CHARS, checkProject, summary, type ProjectFile } from '../src/studio/projectFile.mts';
+import { MAX_PROJECT_FILE_CHARS, PROJECT_FILE, checkProject, summary, type ProjectFile } from '../src/studio/projectFile.mts';
 import { CLASSIFICATIONS, PROJECT_SCHEMA } from '../src/studio/projectSchema.mts';
 
 interface Bad {
@@ -92,6 +92,11 @@ test('project file: what is allowed', () => {
   accepts((p) => Object.assign(p.repositories[1], { path: 'repos/frontend-2' }), 'a folder that only starts the same');
   accepts((p) => (p.repositories[0].branch = 'release/2.0_x'), 'a branch with a slash');
   accepts((p) => (p.displayName = 'Café 東京 & co.'), 'a name in any script');
+});
+
+test('project file: known by its ending, as VS Code matches it', () => {
+  assert.ok(PROJECT_FILE.test('/made/up/Atlas 2.ai-project.json'));
+  for (const name of ['Atlas.AI-Project.json', 'ai-project.json', 'a.ai-project.json.bak']) assert.ok(!PROJECT_FILE.test(`/made/up/${name}`), name);
 });
 
 test('project file: text that is not a project is refused without quoting it', () => {

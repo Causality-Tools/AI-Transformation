@@ -85,10 +85,10 @@ const checkout = (what: string): Schema => ({
     provider,
     remote: {
       type: 'string',
-      description: `The ${what}’s clone address, such as https://dev.azure.com/organisation/project/_git/repository or https://github.com/owner/repository.git. Azure DevOps often puts a user name and an @ in its address: leave them out. Write a space as %20.`,
+      description: `The ${what}’s clone address, such as https://dev.azure.com/organisation/project/_git/repository or https://github.com/owner/repository.git. Azure DevOps often puts the organisation’s name and an @ before dev.azure.com: leave them out. Write a space as %20.`,
       pattern: REMOTE,
       patternErrorMessage:
-        'Use an https:// address with no user name, password or token before an @, and a space as %20, such as https://dev.azure.com/organisation/project/_git/repository or https://github.com/owner/repository.git.',
+        'Use an https:// address with no name, password or token before an @, and a space as %20, such as https://dev.azure.com/organisation/project/_git/repository or https://github.com/owner/repository.git.',
     },
     path: {
       type: 'string',

@@ -97,7 +97,8 @@ whole if anything is wrong, such as a path that leads out of the folder; the pan
 ### The project file
 
 A project file says what a project is made of: its name, how confidential it is, its wikis and repositories and the
-folder each goes in, and its Azure DevOps backlog and pipelines. Its name ends in `.ai-project.json`. Today the
+folder each goes in, and its Azure DevOps backlog and pipelines. Its name ends in `.ai-project.json`, in
+lower case. Today the
 extension only checks it; setting up a workspace from one comes next.
 
 To write one, make a file such as `my-project.ai-project.json`, press Ctrl+Space and choose **New project**. VS Code
@@ -108,7 +109,7 @@ made-up one to copy from. (`project.json` beside it is something else: the demo'
 A project file cannot hold a command, a password or a token, and any field it does not know is refused:
 
 - **Addresses** are `https://` on `dev.azure.com` or `github.com`, and belong to the organisation the file names. Azure
-  DevOps often puts your user name and an `@` in the address it offers; leave them out. Not accepted yet: SSH, Azure
+  DevOps often puts the organisation's name and an `@` before the host in the address it offers; leave them out. Not accepted yet: SSH, Azure
   DevOps Server, and names with characters other than letters, digits, spaces (`%20`), dots, dashes and underscores.
 - **Folders** are inside the project's own, with none inside another, and no two that Windows or a Mac would treat as
   the same.

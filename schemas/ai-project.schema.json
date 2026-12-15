@@ -165,9 +165,9 @@
           },
           "remote": {
             "type": "string",
-            "description": "The wiki’s clone address, such as https://dev.azure.com/organisation/project/_git/repository or https://github.com/owner/repository.git. Azure DevOps often puts a user name and an @ in its address: leave them out. Write a space as %20.",
+            "description": "The wiki’s clone address, such as https://dev.azure.com/organisation/project/_git/repository or https://github.com/owner/repository.git. Azure DevOps often puts the organisation’s name and an @ before dev.azure.com: leave them out. Write a space as %20.",
             "pattern": "^https://(?:dev\\.azure\\.com/[A-Za-z0-9][A-Za-z0-9-]{0,49}/(?:[A-Za-z0-9_-]|%20)(?:[A-Za-z0-9._-]|%20){0,99}/_git/(?:[A-Za-z0-9_-]|%20)(?:[A-Za-z0-9._-]|%20){0,99}|github\\.com/[A-Za-z0-9][A-Za-z0-9-]{0,49}/(?!\\.{1,2}(?:\\.git)?$)[A-Za-z0-9._-]{1,100})$",
-            "patternErrorMessage": "Use an https:// address with no user name, password or token before an @, and a space as %20, such as https://dev.azure.com/organisation/project/_git/repository or https://github.com/owner/repository.git."
+            "patternErrorMessage": "Use an https:// address with no name, password or token before an @, and a space as %20, such as https://dev.azure.com/organisation/project/_git/repository or https://github.com/owner/repository.git."
           },
           "path": {
             "type": "string",
@@ -218,9 +218,9 @@
           },
           "remote": {
             "type": "string",
-            "description": "The repository’s clone address, such as https://dev.azure.com/organisation/project/_git/repository or https://github.com/owner/repository.git. Azure DevOps often puts a user name and an @ in its address: leave them out. Write a space as %20.",
+            "description": "The repository’s clone address, such as https://dev.azure.com/organisation/project/_git/repository or https://github.com/owner/repository.git. Azure DevOps often puts the organisation’s name and an @ before dev.azure.com: leave them out. Write a space as %20.",
             "pattern": "^https://(?:dev\\.azure\\.com/[A-Za-z0-9][A-Za-z0-9-]{0,49}/(?:[A-Za-z0-9_-]|%20)(?:[A-Za-z0-9._-]|%20){0,99}/_git/(?:[A-Za-z0-9_-]|%20)(?:[A-Za-z0-9._-]|%20){0,99}|github\\.com/[A-Za-z0-9][A-Za-z0-9-]{0,49}/(?!\\.{1,2}(?:\\.git)?$)[A-Za-z0-9._-]{1,100})$",
-            "patternErrorMessage": "Use an https:// address with no user name, password or token before an @, and a space as %20, such as https://dev.azure.com/organisation/project/_git/repository or https://github.com/owner/repository.git."
+            "patternErrorMessage": "Use an https:// address with no name, password or token before an @, and a space as %20, such as https://dev.azure.com/organisation/project/_git/repository or https://github.com/owner/repository.git."
           },
           "path": {
             "type": "string",

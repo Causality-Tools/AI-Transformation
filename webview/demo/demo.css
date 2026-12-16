@@ -32,24 +32,6 @@
   padding: 6px 0;
 }
 
-.result {
-  white-space: nowrap;
-  font-weight: 600;
-}
-
-.result-ok {
-  color: var(--at-brand-accent);
-}
-
-.result-bad {
-  color: var(--at-status-error);
-}
-
-.result-warn {
-  color: var(--at-status-warning);
-}
-
-.result-quiet,
 .card-error {
   border-color: var(--at-status-error);
 }

@@ -7,6 +7,7 @@ import type { AzureAccounts } from './azureAccounts.mts';
 import type { BacklogSource } from './backlogSource.mts';
 import type { ProjectSource } from './projectSource.mts';
 import { PROTOCOL_VERSION, parseToExtension, type Screen, type ToWebview } from './protocol.mts';
+import type { PipelineSource } from './pipelineSource.mts';
 import type { PullSource } from './pullSource.mts';
 import type { RepositorySource } from './repositorySource.mts';
 import type { TeamSource } from './teamSource.mts';
@@ -43,6 +44,7 @@ export interface Sources {
   accounts: AzureAccounts;
   backlog: BacklogSource;
   pulls: PullSource;
+  pipelines: PipelineSource;
   team: TeamSource;
   /** Check Project File, on the project's own file. */
   checkProject(): void;
@@ -57,7 +59,7 @@ export function openWiki(wiki: WikiApi, id: string): void {
 }
 
 /** What the Overview shows now. */
-export function currentState({ wiki, look, project, repositories, accounts, backlog, pulls, team }: Sources): OverviewState {
+export function currentState({ wiki, look, project, repositories, accounts, backlog, pulls, pipelines, team }: Sources): OverviewState {
   return overviewState({
     wikis: wiki.list(),
     workspace: vscode.workspace.name ?? vscode.workspace.workspaceFolders?.[0]?.name,
@@ -67,6 +69,7 @@ export function currentState({ wiki, look, project, repositories, accounts, back
     repositories: repositories.state(),
     backlog: backlog.state(),
     pulls: pulls.state(),
+    pipelines: pipelines.state(),
     connected: accounts.connected,
     team: team.state(),
   });
@@ -101,7 +104,7 @@ export class OverviewPanel {
   private constructor(panel: vscode.WebviewPanel, root: vscode.Uri, sources: Sources) {
     this.panel = panel;
     this.sources = sources;
-    const { wiki, look, project, repositories, accounts, backlog, pulls, team } = sources;
+    const { wiki, look, project, repositories, accounts, backlog, pulls, pipelines, team } = sources;
     panel.webview.html = webviewHtml(panel.webview, root, { title: 'Overview', bundle: 'overview' });
     this.disposables.push(
       panel.onDidDispose(() => this.dispose()),
@@ -109,9 +112,9 @@ export class OverviewPanel {
       // VS Code throws a hidden tab's page away, and the page says it is ready again when it is back.
       panel.onDidChangeViewState(() => {
         if (!panel.visible) this.ready = false;
-        else for (const source of [backlog, pulls]) source.shown();
+        else for (const source of [backlog, pulls, pipelines]) source.shown();
       }),
-      ...[wiki, look, project, repositories, accounts, backlog, pulls, team].map((source) => source.onDidChange(() => this.post())),
+      ...[wiki, look, project, repositories, accounts, backlog, pulls, pipelines, team].map((source) => source.onDidChange(() => this.post())),
     );
   }
 
@@ -167,6 +170,20 @@ export class OverviewPanel {
         break;
       case 'pulls.browse':
         this.sources.pulls.browse(message.payload.key);
+        break;
+      case 'pipelines.refresh':
+        this.sources.pipelines.refresh();
+        break;
+      case 'pipelines.run':
+        void this.sources.pipelines.run(message.payload.key).then((run) => {
+          if (run) this.send({ type: 'run.state', payload: run });
+        });
+        break;
+      case 'pipelines.browse':
+        this.sources.pipelines.browse(message.payload.key);
+        break;
+      case 'pipelines.file':
+        this.sources.pipelines.openFile(message.payload.key);
         break;
       case 'team.assess':
         void this.sources.team.assess();

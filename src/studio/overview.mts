@@ -3,6 +3,7 @@
 import type { BacklogState } from './backlog.mts';
 import type { CLASSIFICATIONS } from './projectSchema.mts';
 import { READING, type RepositoriesState } from './repositories.mts';
+import type { PipelinesState } from './pipelines.mts';
 import type { PullsState } from './pulls.mts';
 import { SECTIONS, type Availability } from './sections.mts';
 import type { Look } from './setup.mts';
@@ -53,6 +54,7 @@ export interface OverviewState {
   repositories: RepositoriesState;
   backlog: BacklogState;
   pulls: PullsState;
+  pipelines: PipelinesState;
   team: TeamState;
   /** The sections with no data source yet. */
   sections: SectionCard[];
@@ -82,6 +84,7 @@ export function overviewState(input: {
   repositories?: RepositoriesState;
   backlog?: BacklogState;
   pulls?: PullsState;
+  pipelines?: PipelinesState;
   team?: TeamState;
   connected?: boolean;
 }): OverviewState {
@@ -93,6 +96,7 @@ export function overviewState(input: {
     repositories: input.repositories ?? READING,
     backlog: input.backlog ?? { status: 'absent', why: 'noProject' },
     pulls: input.pulls ?? { status: 'absent', why: 'noProject' },
+    pipelines: input.pipelines ?? { status: 'absent', why: 'noProject' },
     team: input.team ?? NO_TEAM,
     sections: SECTIONS.filter((s) => s.availability === 'unavailable').map(({ id, label, availability, detail }) => ({
       id,

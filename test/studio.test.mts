@@ -35,7 +35,7 @@ test('overview: wikis get opaque ids, and no folder path reaches the webview', (
   assert.ok(!JSON.stringify(state).includes('/made/up'));
   assert.deepEqual(
     state.sections.map((s) => s.id),
-    ['pipelines', 'quality', 'graph'],
+    ['quality', 'graph'],
   );
   assert.ok(state.sections.every((s) => s.availability === 'unavailable'));
 });

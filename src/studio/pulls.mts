@@ -1,6 +1,7 @@
 // Pull requests as the Overview shows them, whoever hosts them, and what is counted from them. Pure.
 
-import { Feed, type Found, type Live, type Ready } from './feed.mts';
+import { Feed, type Found, type Live, type Ready, type Unread } from './feed.mts';
+import type { Outcome } from './pipelines.mts';
 import type { Failure } from './provider.mts';
 
 export const MERGED_DAYS = 14;
@@ -10,7 +11,7 @@ export const MAX_PULLS_EACH = 100;
 export const MAX_PULLS = 200;
 export const MAX_REVIEWERS = 50;
 export const MAX_LINKED = 50;
-export const MAX_REPOSITORY_NOTES = 100;
+export const MAX_CHECKS = 10;
 
 export const PULL_STATUSES = ['open', 'merged'] as const;
 export const VOTES = ['approved', 'suggestions', 'none', 'waiting', 'rejected', 'declined'] as const;
@@ -51,18 +52,22 @@ export interface LinkedItem {
   state: string;
 }
 
+/** A pipeline run that checked a pull request. */
+export interface CheckRun {
+  id: number;
+  pipeline: string;
+  number: string;
+  outcome: Outcome;
+}
+
 export interface PullDetail {
   reviewers: Reviewer[];
   items: LinkedItem[];
+  /** Newest first. Null when this account may not see the runs. */
+  checks: CheckRun[] | null;
   /** As it was written: formatting and pictures are left at the provider. */
   description: string;
   cut: boolean;
-}
-
-/** A repository or pipeline that could not be read, and why. */
-export interface Unread {
-  name: string;
-  why: string;
 }
 
 export interface PullsPage {

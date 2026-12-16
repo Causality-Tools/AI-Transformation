@@ -8,10 +8,12 @@ import { PROTOCOL_VERSION, ROW_KEY, parseToWebview, type OverviewAction, type Ro
 import type { RepoRow, RepositoriesState } from '../../src/studio/repositories.mts';
 import type { Look } from '../../src/studio/setup.mts';
 import type { ItemState } from '../../src/studio/backlog.mts';
+import type { RunState } from '../../src/studio/pipelines.mts';
 import type { PullState } from '../../src/studio/pulls.mts';
 import { REPORT_ID, type ReportState } from '../../src/studio/team.mts';
 import { Brand, Time, plural } from '../shared.tsx';
 import { BacklogCard, BacklogItem, BacklogList, type BacklogNav } from './Backlog.tsx';
+import { PipelinesCard, PipelinesList, RunScreen, type PipelinesNav } from './Pipelines.tsx';
 import { PullScreen, PullsCard, PullsList, type PullsNav } from './Pulls.tsx';
 import { PersonScreen, ReportScreen, TeamCard, type TeamNav } from './Team.tsx';
 
@@ -257,6 +259,8 @@ export type View =
   | { kind: 'item'; id: number }
   | { kind: 'pulls' }
   | { kind: 'pull'; key: string }
+  | { kind: 'pipelines' }
+  | { kind: 'run'; key: string }
   | { kind: 'report'; report: string }
   | { kind: 'person'; report: string; person: number };
 
@@ -267,9 +271,9 @@ export function savedTrail(raw: unknown): View[] | undefined {
   for (const v of raw) {
     if (typeof v !== 'object' || v === null) return undefined;
     const { kind, id, key, report, person } = v as Record<string, unknown>;
-    if (kind === 'overview' || kind === 'backlog' || kind === 'pulls') trail.push({ kind });
+    if (kind === 'overview' || kind === 'backlog' || kind === 'pulls' || kind === 'pipelines') trail.push({ kind });
     else if (kind === 'item' && Number.isInteger(id)) trail.push({ kind, id: id as number });
-    else if (kind === 'pull' && typeof key === 'string' && ROW_KEY.test(key)) trail.push({ kind, key });
+    else if ((kind === 'pull' || kind === 'run') && typeof key === 'string' && ROW_KEY.test(key)) trail.push({ kind, key });
     else if (kind === 'report' && typeof report === 'string' && REPORT_ID.test(report)) trail.push({ kind, report });
     else if (kind === 'person' && typeof report === 'string' && REPORT_ID.test(report) && Number.isInteger(person)) trail.push({ kind, report, person: person as number });
     else return undefined;
@@ -290,6 +294,10 @@ function Crumbs({ trail, back }: { trail: View[]; back: (to: number) => void }) 
         return 'Pull requests';
       case 'pull':
         return `!${v.key.split('-')[1]}`;
+      case 'pipelines':
+        return 'Pipelines';
+      case 'run':
+        return 'Run';
       case 'report':
         return 'Team Skills';
       case 'person':
@@ -322,6 +330,7 @@ export function App({
   initial,
   initialItem,
   initialPull,
+  initialRun,
   initialReport,
   saved,
   remember,
@@ -330,6 +339,7 @@ export function App({
   initial?: OverviewState;
   initialItem?: ItemState;
   initialPull?: PullState;
+  initialRun?: RunState;
   initialReport?: ReportState;
   saved?: View[];
   remember?: (trail: View[]) => void;
@@ -337,6 +347,7 @@ export function App({
   const [state, setState] = useState<OverviewState | undefined>(initial);
   const [found, setFound] = useState<ItemState | undefined>(initialItem);
   const [pullFound, setPull] = useState<PullState | undefined>(initialPull);
+  const [runFound, setRun] = useState<RunState | undefined>(initialRun);
   const [report, setReport] = useState<ReportState | undefined>(initialReport);
   const [trail, setTrail] = useState<View[]>(saved ?? [{ kind: 'overview' }]);
   /** The part to move to, once there is something to show. */
@@ -356,6 +367,7 @@ export function App({
       if (message?.type === 'overview.state') setState(message.payload);
       else if (message?.type === 'item.state') setFound(message.payload);
       else if (message?.type === 'pull.state') setPull(message.payload);
+      else if (message?.type === 'run.state') setRun(message.payload);
       else if (message?.type === 'report.state') setReport(message.payload);
       else if (message?.type === 'screen.show') {
         setTrail([{ kind: 'overview' }]);
@@ -387,11 +399,15 @@ export function App({
   // A screen whose data has gone, after signing out or a refresh without that item, gives way to the last that stands.
   const backlog = state?.backlog;
   const pulls = state?.pulls;
+  const pipelines = state?.pipelines;
+  const pipelineOf = (key: string) => (pipelines?.status === 'ready' ? pipelines.items.find((p) => p.runs.some((r) => r.key === key)) : undefined);
   const reportRow = (id: string) => state?.team.reports.find((r) => r.id === id && r.status === 'ready');
   const stands = (v: View) => {
     if (v.kind === 'overview') return true;
     if (v.kind === 'report' || v.kind === 'person') return !!reportRow(v.report);
     if (v.kind === 'pulls' || v.kind === 'pull') return pulls?.status === 'ready' && (v.kind === 'pulls' || pulls.items.some((p) => p.key === v.key));
+    if (v.kind === 'pipelines') return pipelines?.status === 'ready';
+    if (v.kind === 'run') return !!pipelineOf(v.key);
     return backlog?.status === 'ready' && (v.kind === 'backlog' || backlog.items.some((w) => w.id === v.id));
   };
   const shown = trail.filter(stands);
@@ -411,6 +427,14 @@ export function App({
   useEffect(() => {
     if (pullKey) onRow('pulls.pull', pullKey);
   }, [pullKey, pullsAt]);
+
+  const pipeline = view.kind === 'run' ? pipelineOf(view.key) : undefined;
+  const run = view.kind === 'run' ? pipeline?.runs.find((r) => r.key === view.key) : undefined;
+  const runKey = run?.key;
+  const pipelinesAt = pipelines?.status === 'ready' ? pipelines.observedAt : undefined;
+  useEffect(() => {
+    if (runKey) onRow('pipelines.run', runKey);
+  }, [runKey, pipelinesAt]);
 
   // Likewise a report: when it is opened, and whenever anything about it changes.
   const row = view.kind === 'report' || view.kind === 'person' ? reportRow(view.report) : undefined;
@@ -436,6 +460,15 @@ export function App({
     pull: (key) => go([...shown, { kind: 'pull', key }]),
     browse: (key) => onRow('pulls.browse', key),
     item: nav.item,
+    run: (key) => go([...shown, { kind: 'run', key }]),
+  };
+  const pipelinesNav: PipelinesNav = {
+    act,
+    list: () => go([{ kind: 'overview' }, { kind: 'pipelines' }]),
+    run: pullsNav.run,
+    browse: (key) => onRow('pipelines.browse', key),
+    file: (key) => onRow('pipelines.file', key),
+    pull: pullsNav.pull,
   };
   const known = backlog?.status === 'ready' ? backlog.items : [];
 
@@ -482,7 +515,18 @@ export function App({
       )}
       {pulls?.status === 'ready' && view.kind === 'pulls' && <PullsList state={pulls} nav={pullsNav} />}
       {pulls?.status === 'ready' && pull && (
-        <PullScreen state={pulls} pull={pull} found={pullFound?.key === pull.key ? pullFound : undefined} known={known} nav={pullsNav} />
+        <PullScreen state={pulls} pull={pull} found={pullFound?.key === pull.key ? pullFound : undefined} known={known} pipelines={pipelines?.status === 'ready' ? pipelines.items : []} nav={pullsNav} />
+      )}
+      {pipelines?.status === 'ready' && view.kind === 'pipelines' && <PipelinesList state={pipelines} nav={pipelinesNav} />}
+      {pipelines?.status === 'ready' && pipeline && run && (
+        <RunScreen
+          state={pipelines}
+          pipeline={pipeline}
+          run={run}
+          found={runFound?.key === run.key ? runFound : undefined}
+          pulls={pulls?.status === 'ready' ? pulls.items : []}
+          nav={pipelinesNav}
+        />
       )}
       {row && view.kind === 'report' && <ReportScreen row={row} found={read} nav={team} />}
       {row && view.kind === 'person' && <PersonScreen row={row} index={view.person} found={read} />}
@@ -491,6 +535,7 @@ export function App({
         <main className="grid">
           <BacklogCard state={state.backlog} nav={nav} />
           <PullsCard state={state.pulls} nav={pullsNav} />
+          <PipelinesCard state={state.pipelines} nav={pipelinesNav} />
           <WikiCard state={state} act={act} openWiki={openWiki} />
           <RepositoriesCard state={state.repositories} act={act} />
           <TeamCard state={state.team} nav={team} />

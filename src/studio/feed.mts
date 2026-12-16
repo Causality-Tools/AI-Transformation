@@ -4,6 +4,9 @@
 
 import { ProviderError, endsAccess, type Failure } from './provider.mts';
 
+/** A project file can list this many repositories, and this many pipelines. */
+export const MAX_UNREAD = 200;
+
 export const ABSENCES = ['noProject', 'notListed'] as const;
 export type Absence = (typeof ABSENCES)[number];
 
@@ -28,6 +31,12 @@ export type Ready<Shown extends object> = {
 export function problem(err: unknown): { failure: Failure; message: string } {
   if (err instanceof ProviderError) return { failure: err.failure, message: err.message };
   return { failure: 'unexpected', message: 'Something unexpected went wrong. Details are in the extension log.' };
+}
+
+/** A repository, project or pipeline that could not be read, and why. */
+export interface Unread {
+  name: string;
+  why: string;
 }
 
 /** What is behind one row, or why it could not be read. */

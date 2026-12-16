@@ -29,12 +29,13 @@ import {
   type Link,
 } from './demo.mts';
 import type { ItemState } from './backlog.mts';
-import { ABSENCES, type Live } from './feed.mts';
+import { ABSENCES, MAX_UNREAD, type Live } from './feed.mts';
 import type { HomeState } from './home.mts';
 import type { OverviewState, ProjectView, SectionCard, WikiSummary } from './overview.mts';
 import { CLASSIFICATIONS } from './projectSchema.mts';
 import { CATEGORIES as KINDS, FAILURES, MAX_DETAIL_CHARS, MAX_ITEMS } from './provider.mts';
-import { MAX_LINKED, MAX_PULLS, MAX_REPOSITORY_NOTES, MAX_REVIEWERS, PULL_STATUSES, REVIEW_STATES, VOTES, type PullState } from './pulls.mts';
+import { MAX_CHECKS, MAX_LINKED, MAX_PULLS, MAX_REVIEWERS, PULL_STATUSES, REVIEW_STATES, VOTES, type PullState } from './pulls.mts';
+import { MAX_PIPELINES, MAX_RUNS, MAX_STAGES, OUTCOMES, REASONS, type RunState } from './pipelines.mts';
 import { GIT_STATUSES, MAX_REPOSITORIES, REPO_STATUSES, type RepositoriesState } from './repositories.mts';
 import { LOOKS, type Look, type SetupState } from './setup.mts';
 import { ASSESS, MAX, MAX_REPORTS, MOST, REPORT_ID, REPORT_STATUSES, reportId, teamReport, type ReportState, type TeamState } from './team.mts';
@@ -65,6 +66,7 @@ const OVERVIEW_ACTIONS = [
   'azure.disconnect',
   'backlog.refresh',
   'pulls.refresh',
+  'pipelines.refresh',
   'team.assess',
 ] as const;
 export type OverviewAction = (typeof OVERVIEW_ACTIONS)[number];
@@ -73,8 +75,9 @@ export type OverviewAction = (typeof OVERVIEW_ACTIONS)[number];
 const REPORT_ACTIONS = ['team.report', 'team.page', 'team.folder', 'team.again', 'team.check', 'team.uncheck'] as const;
 export type ReportAction = (typeof REPORT_ACTIONS)[number];
 
-/** What can be done with one row of a list: read what is behind it, or open its own page in the browser. */
-const ROW_ACTIONS = ['pulls.pull', 'pulls.browse'] as const;
+/** What can be done with one row of a list: read what is behind it, open its own page in the browser, or open the file
+ *  in the person's clone that describes a run's pipeline. */
+const ROW_ACTIONS = ['pulls.pull', 'pulls.browse', 'pipelines.run', 'pipelines.browse', 'pipelines.file'] as const;
 export type RowAction = (typeof ROW_ACTIONS)[number];
 
 /** From the Overview to the extension. `repositories.show` opens VS Code's Source Control view. */
@@ -88,7 +91,7 @@ export type ToExtension =
   | (Envelope<'wiki.open'> & { payload: { wikiId: string } });
 
 /** The parts of the Overview the side bar can open it at. */
-export const SCREENS = ['overview', 'repositories', 'backlog', 'pulls', 'team'] as const;
+export const SCREENS = ['overview', 'repositories', 'backlog', 'pulls', 'pipelines', 'team'] as const;
 export type Screen = (typeof SCREENS)[number];
 
 /** From the extension to the Overview. */
@@ -96,6 +99,7 @@ export type ToWebview =
   | (Envelope<'overview.state'> & { payload: OverviewState })
   | (Envelope<'item.state'> & { payload: ItemState })
   | (Envelope<'pull.state'> & { payload: PullState })
+  | (Envelope<'run.state'> & { payload: RunState })
   | (Envelope<'report.state'> & { payload: ReportState })
   | (Envelope<'screen.show'> & { payload: { screen: Screen } });
 
@@ -345,7 +349,7 @@ const backlog = (x: unknown) =>
   });
 
 const unread = (x: unknown) =>
-  list(x, 'unread', MAX_REPOSITORY_NOTES, (v, at) => {
+  list(x, 'unread', MAX_UNREAD, (v, at) => {
     const u = fields(v, at, ['name', 'why']);
     words(u.name, `${at}.name`);
     words(u.why, `${at}.why`, 1000);
@@ -385,7 +389,7 @@ const found = (x: unknown, keys: readonly string[], detail: (d: Obj) => void): b
   });
 
 const pullState = (x: unknown) =>
-  found(x, ['reviewers', 'items', 'description', 'cut'], (d) => {
+  found(x, ['reviewers', 'items', 'checks', 'description', 'cut'], (d) => {
     list(d.reviewers, 'reviewers', MAX_REVIEWERS, (v, at) => {
       const r = fields(v, at, ['name', 'vote', 'required']);
       words(r.name, `${at}.name`);
@@ -397,8 +401,62 @@ const pullState = (x: unknown) =>
       itemId(w.id, `${at}.id`);
       for (const k of ['type', 'title', 'state']) words(w[k], `${at}.${k}`);
     });
+    nullable(d.checks, 'checks', (c, a) =>
+      list(c, a, MAX_CHECKS, (v, at) => {
+        const r = fields(v, at, ['id', 'pipeline', 'number', 'outcome']);
+        itemId(r.id, `${at}.id`);
+        for (const k of ['pipeline', 'number']) words(r[k], `${at}.${k}`);
+        oneOf(r.outcome, `${at}.outcome`, OUTCOMES);
+      }),
+    );
     words(d.description, 'description', MAX_DETAIL_CHARS);
     bool(d.cut, 'cut');
+  });
+
+const RUN = ['key', 'id', 'number', 'outcome', 'branch', 'pull', 'commit', 'reason', 'by', 'queuedAt', 'startedAt', 'finishedAt'];
+const pipelines = (x: unknown) =>
+  live(x, 'pipelines', ['items', 'unread', 'more', 'failing', 'listed'], (o) => {
+    count(o.failing, 'failing');
+    list(o.items, 'items', MAX_PIPELINES, (v, at) => {
+      const p = fields(v, at, ['key', 'name', 'repository', 'lastSucceededAt', 'runs']);
+      token(p.key, `${at}.key`, ROW_KEY);
+      words(p.name, `${at}.name`);
+      nullable(p.repository, `${at}.repository`, (s, a) => words(s, a));
+      nullable(p.lastSucceededAt, `${at}.lastSucceededAt`, instant);
+      list(p.runs, `${at}.runs`, MAX_RUNS, (w, a) => {
+        const r = fields(w, a, RUN);
+        token(r.key, `${a}.key`, ROW_KEY);
+        itemId(r.id, `${a}.id`);
+        for (const k of ['number', 'branch']) words(r[k], `${a}.${k}`);
+        oneOf(r.outcome, `${a}.outcome`, OUTCOMES);
+        oneOf(r.reason, `${a}.reason`, REASONS);
+        nullable(r.pull, `${a}.pull`, itemId);
+        nullable(r.commit, `${a}.commit`, (c, b) => token(c, b, /^[0-9a-f]{8}$/));
+        nullable(r.by, `${a}.by`, (s, b) => words(s, b));
+        instant(r.queuedAt, `${a}.queuedAt`);
+        for (const k of ['startedAt', 'finishedAt']) nullable(r[k], `${a}.${k}`, instant);
+      });
+    });
+    unread(o.unread);
+    bool(o.more, 'more');
+    bool(o.listed, 'listed');
+  });
+
+const DEFINITION = { file: ['kind', 'path', 'repository', 'here'], website: ['kind'], unknown: ['kind'] } as const;
+const runState = (x: unknown) =>
+  found(x, ['parts', 'steps', 'definition'], (d) => {
+    oneOf(d.parts, 'parts', ['stages', 'jobs']);
+    list(d.steps, 'steps', MAX_STAGES, (v, at) => {
+      const s = fields(v, at, ['name', 'outcome']);
+      words(s.name, `${at}.name`);
+      oneOf(s.outcome, `${at}.outcome`, OUTCOMES);
+    });
+    const kind = oneOf(isObj(d.definition) ? d.definition.kind : undefined, 'definition.kind', ['file', 'website', 'unknown']);
+    const f = fields(d.definition, 'definition', DEFINITION[kind]);
+    if (kind !== 'file') return;
+    words(f.path, 'definition.path', 500);
+    nullable(f.repository, 'definition.repository', (s, a) => words(s, a));
+    bool(f.here, 'definition.here');
   });
 
 const itemState = (x: unknown): x is ItemState =>
@@ -450,9 +508,10 @@ const reportState = (x: unknown): x is ReportState =>
 function state(x: unknown): x is OverviewState {
   return (
     isObj(x) &&
-    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'pulls', 'team', 'sections', 'look', 'connected']) &&
+    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'pulls', 'pipelines', 'team', 'sections', 'look', 'connected']) &&
     backlog(x.backlog) &&
     pulls(x.pulls) &&
+    pipelines(x.pipelines) &&
     typeof x.connected === 'boolean' &&
     team(x.team) &&
     project(x.project) &&
@@ -478,6 +537,8 @@ export function parseToWebview(raw: unknown): ToWebview | undefined {
         return itemState(p);
       case 'pull.state':
         return pullState(p);
+      case 'run.state':
+        return runState(p);
       case 'report.state':
         return reportState(p);
       case 'screen.show':

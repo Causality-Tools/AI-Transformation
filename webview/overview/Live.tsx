@@ -2,9 +2,8 @@
 // read. Everything shown is text; what a provider sends is never drawn as HTML.
 
 import type { ReactNode } from 'react';
-import type { Absence, Live, Ready } from '../../src/studio/feed.mts';
+import type { Absence, Live, Ready, Unread } from '../../src/studio/feed.mts';
 import type { OverviewAction } from '../../src/studio/protocol.mts';
-import type { Unread } from '../../src/studio/pulls.mts';
 import { Time, When } from '../shared.tsx';
 
 export type Act = (type: OverviewAction) => void;

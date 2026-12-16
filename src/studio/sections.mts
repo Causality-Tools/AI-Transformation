@@ -49,6 +49,14 @@ export const SECTIONS: readonly Section[] = [
     command: 'aiTransformation.openPulls',
   },
   {
+    id: 'pipelines',
+    label: 'Pipelines',
+    icon: 'rocket',
+    availability: 'live',
+    detail: 'Each pipeline’s latest runs and last success, read from Azure DevOps and never started from here.',
+    command: 'aiTransformation.openPipelines',
+  },
+  {
     id: 'repositories',
     label: 'Repositories',
     icon: 'repo',
@@ -63,13 +71,6 @@ export const SECTIONS: readonly Section[] = [
     availability: 'live',
     detail: 'Reports on who built what and how well, written by Claude Code when you ask.',
     command: 'aiTransformation.openTeam',
-  },
-  {
-    id: 'pipelines',
-    label: 'Pipelines',
-    icon: 'rocket',
-    availability: 'unavailable',
-    detail: 'Recent runs, their stages and results.',
   },
   {
     id: 'quality',

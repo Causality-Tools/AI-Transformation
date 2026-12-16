@@ -15,6 +15,7 @@ import { homeState } from '../src/studio/home.mts';
 import { overviewState } from '../src/studio/overview.mts';
 import type { SetupState } from '../src/studio/setup.mts';
 import { CAUTION, type ReportRow, type ReportState, type TeamState } from '../src/studio/team.mts';
+import { countedPipelines, type Pipeline, type PipelinesState, type Run, type RunState } from '../src/studio/pipelines.mts';
 import { countedPulls, type Pull, type PullState, type PullsState } from '../src/studio/pulls.mts';
 import { SPRINT } from './fakeProvider.mts';
 
@@ -289,13 +290,46 @@ test('render: pull requests show counts with their meaning, what was not read, a
   const list = view(ready, [home, { kind: 'pulls' }]);
   for (const text of ['2 open', '1 merged in the last 14 days', 'Awaiting review, has conflicts', 'Draft, has conflicts', 'Add &lt;script&gt; bookings', 'aria-current="page">Pull requests']) assert.ok(list.includes(text), text);
   const linked = { id: 11, type: 'User Story', title: SPRINT.items[0]!.title, state: 'Active' };
-  const detail = { reviewers: [{ name: 'Developer B', vote: 'none', required: true }] as const, items: [linked, { ...linked, id: 12, title: 'Elsewhere' }, { id: 13, type: '', title: '', state: '' }], description: 'One\n<b>two</b>', cut: false };
-  const one = view(ready, [home, { kind: 'pulls' }, { kind: 'pull', key: 'p0-41' }], { key: 'p0-41', detail: { ...detail, reviewers: [...detail.reviewers] }, problem: null });
-  for (const text of ['Pull request !41:', '<code>feature/one</code> into <code>main</code>', 'Developer B has not voted', '(required)', 'class="link">User Story 11: Add', 'User Story 12: Elsewhere', 'Item 13', '&lt;b&gt;two', 'Open in Azure DevOps']) assert.ok(one.includes(text), text);
+  const detail = { reviewers: [{ name: 'Developer B', vote: 'none', required: true }] as const, items: [linked, { ...linked, id: 12, title: 'Elsewhere' }, { id: 13, type: '', title: '', state: '' }], checks: [{ id: 202, pipeline: 'Web checks', number: '20261215.2', outcome: 'failed' }] as const, description: 'One\n<b>two</b>', cut: false };
+  const one = view(ready, [home, { kind: 'pulls' }, { kind: 'pull', key: 'p0-41' }], { key: 'p0-41', detail: { ...detail, reviewers: [...detail.reviewers], checks: [...detail.checks] }, problem: null });
+  for (const text of ['Pull request !41:', '<code>feature/one</code> into <code>main</code>', 'Developer B has not voted', '(required)', 'class="link">User Story 11: Add', 'User Story 12: Elsewhere', 'Item 13', 'Web checks, run 20261215.2', '&lt;b&gt;two', 'Open in Azure DevOps']) assert.ok(one.includes(text), text);
   assert.ok(!one.includes('class="link">User Story 12'));
   assert.ok(view(ready, [home, { kind: 'pull', key: 'p0-41' }], { key: 'p0-40', detail: null, problem: 'Offline.' }).includes('Reading the details'), 'another one’s answer was shown');
   assert.ok(!view({ status: 'signedOut', source: 'x', note: null }, [home, { kind: 'pull', key: 'p0-41' }]).includes('feature/one'));
   assert.equal(ui.savedScreens([home, { kind: 'pull', key: '../x' }]), undefined);
+});
+
+test('render: pipelines show what failed, with the run apart from the file that describes it', () => {
+  const run: Run = { key: 'b0-202', id: 202, number: '20261215.2', outcome: 'failed', branch: 'refs/pull/41/merge', pull: 41, commit: 'a1b2c3d4', reason: 'pullRequest', by: 'Developer A', queuedAt: '2026-12-15T02:00:00.000Z', startedAt: '2026-12-15T02:01:00.000Z', finishedAt: null };
+  const going: Run = { ...run, key: 'b0-203', id: 203, number: '20261215.3', outcome: 'running', branch: 'main', pull: null, reason: 'manual' };
+  const one: Pipeline = { key: 'd0-11', name: 'Web <checks>', repository: 'web', lastSucceededAt: '2026-12-14T01:09:00.000Z', runs: [going, run] };
+  const more = Array.from({ length: 6 }, (_, i): Pipeline => ({ ...one, key: `d0-${i + 20}`, name: `Never ran ${i}`, lastSucceededAt: null, runs: [] }));
+  const live = { status: 'ready', source: 'Azure DevOps, Atlas', observedAt: '2026-12-15T12:00:00.000Z', refreshing: false, outOfDate: null } as const;
+  const ready = { ...live, ...countedPipelines({ items: [...more, one], unread: [], more: false }, false) };
+  const pulls = { ...live, ...countedPulls({ items: [PULL], unread: [], more: false }, 0) };
+  const view = (pipelines: PipelinesState, saved?: unknown[], more: Record<string, unknown> = {}) =>
+    render(ui.App, { saved: saved && ui.savedScreens(saved), ...more, initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', pulls, pipelines, connected: true }) });
+  const home = { kind: 'overview' };
+  const card = view(ready);
+  for (const text of ['<span class="metric-value">1</span><span class="metric-label">of 7 pipelines failed</span>', 'Web &lt;checks&gt;', '20261215.3', 'Running', 'Last finished', '>20261215.2</button>', 'Failed', 'Last succeeded', 'Never ran 3', 'See all 7 pipelines', 'names no pipelines, so these are the ones that build']) assert.ok(card.includes(text), text);
+  assert.ok(!card.includes('Never ran 4') && !card.includes('Not available yet</span></header><p class="muted">Recent runs'));
+  const none = view({ ...ready, ...countedPipelines({ items: [], unread: [], more: false }, false) });
+  assert.ok(none.includes('No pipeline builds this project’s Azure DevOps repositories') && !none.includes('0 pipelines failed'));
+
+  const list = view(ready, [home, { kind: 'pipelines' }]);
+  for (const text of ['Web &lt;checks&gt;<span class="muted-inline"> (web)</span>', 'pull request !41', 'Started by hand', 'No runs yet.', 'aria-current="page">Pipelines']) assert.ok(list.includes(text), text);
+
+  const detail = { parts: 'stages', steps: [{ name: 'Build', outcome: 'succeeded' }, { name: 'Test', outcome: 'failed' }], definition: { kind: 'file', path: '.azure/ci.yml', repository: 'web', here: true } } as const;
+  const at = [home, { kind: 'pipelines' }, { kind: 'run', key: 'b0-202' }];
+  const shown = (definition: unknown = detail.definition) => view(ready, at, { initialRun: { key: 'b0-202', detail: { ...detail, definition }, problem: null } as unknown as RunState });
+  const whole = shown();
+  for (const text of ['Web &lt;checks&gt;, run 20261215.2', 'class="link">Pull request !41: Add &lt;script&gt;', 'at <code>a1b2c3d4</code>', 'A pull request, for Developer A', '<dt>Stages</dt>', 'Build: ', '<code>.azure/ci.yml</code> in web', '>Open the file</button>', 'as it is in your clone now', 'a record of what happened once']) assert.ok(whole.includes(text), text);
+  const away = shown({ ...detail.definition, here: false });
+  assert.ok(away.includes('not in a clone on this computer') && !away.includes('>Open the file<'));
+  assert.ok(shown({ kind: 'website' }).includes('Set up on the Azure DevOps website'));
+  // A run that checked a listed pull request is a click away from it, under the same name as on its card.
+  const pullAt = view(ready, [home, { kind: 'pull', key: 'p0-41' }], { initialPull: { key: 'p0-41', detail: { reviewers: [], items: [], checks: [{ id: 202, pipeline: 'Web checks', number: '20261215.2', outcome: 'failed' }, { id: 1, pipeline: 'Older', number: '1', outcome: 'succeeded' }], description: '', cut: false }, problem: null } });
+  assert.ok(pullAt.includes('class="link">Web &lt;checks&gt;, run 20261215.2') && pullAt.includes('<li>Older, run 1: '));
 });
 
 test('render: Team Skills keeps names off the Overview, and says what a report is worth on every screen', () => {

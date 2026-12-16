@@ -2,8 +2,8 @@
 
 A delivery workbench built as an extension of official VS Code. It brings together a project's living wiki,
 backlog, repositories and pipelines, for developers and project managers alike. This is early work. Today the
-extension is the Wiki Viewer described below, an Overview of your project's repositories with its backlog and pull
-requests from Azure DevOps, and a made-up demo project. The plan, the decisions and the backlog are in the [wiki](https://github.com/Causality-Tools/AI-Transformation/wiki).
+extension is the Wiki Viewer described below, an Overview of your project's repositories with its backlog, pull
+requests and pipelines from Azure DevOps, and a made-up demo project. The plan, the decisions and the backlog are in the [wiki](https://github.com/Causality-Tools/AI-Transformation/wiki).
 
 **If you had Wiki Viewer:** from version 0.4.1 VS Code lists this extension as **AI Transformation**. It is the same
 extension under a new name. It keeps its identity, `causality-tools.wiki-viewer`, and every `wikiViewer.*` command and
@@ -60,13 +60,13 @@ chosen.
 
 The **AI Transformation** icon in the activity bar opens the Studio side bar, which has two views:
 
-- **Studio** lists the sections. Overview, Living Wiki, Backlog, Pull Requests, Repositories and Team Skills work today.
-  The rest are listed as "Not available yet" until they have a data source.
+- **Studio** lists the sections. Overview, Living Wiki, Backlog, Pull Requests, Pipelines, Repositories and Team Skills
+  work today. The rest are listed as "Not available yet" until they have a data source.
 - **Living Wiki** shows the same page tree as the Explorer's Wiki view.
 
 **AI Transformation: Open Overview** opens a dashboard in the editor area. It shows only what it has read: the
 wikis in this workspace, their page counts and when they were read, with a button to open each one, and the project's
-backlog, pull requests and repositories. A section with no data source says so; nothing on it is made up.
+backlog, pull requests, pipelines and repositories. A section with no data source says so; nothing on it is made up.
 
 ### Repositories
 
@@ -106,13 +106,25 @@ formatting, links and pictures are on the item's own page, one click away.
 
 The **Pull requests** card covers the repositories in the project file that are on Azure DevOps: how many pull requests are
 open, how many await review, and how many merged in the last 14 days. Each opens to its branches, its reviewers and their
-votes, its linked work items and its description, with a button for its page in Azure DevOps. You cannot approve, merge or
+votes, its linked work items, the pipeline runs that checked it and its description, with a button for its page in Azure DevOps. You cannot approve, merge or
 comment from here.
 
 - **"Awaiting review"** means open, not a draft, with nobody asking for changes and an approval still missing. Your branch
   policies may ask for more than that before Azure DevOps lets it merge.
 - **Not on GitHub yet.** The card says how many of the project's repositories it leaves out.
 - **A repository it cannot read is named** on the card, with the reason, and the rest are still shown.
+
+### Pipelines
+
+The **Pipelines** card shows each pipeline's latest run on Azure DevOps, with what failed first, and when it last succeeded. A
+run opens to its result, branch and commit, what started it, its stages, and the pull request it checked. Nothing can be
+started, stopped or approved from here.
+
+- **Which pipelines.** The ones your project file names under `pipelines`. If it names none, the ones that build the project's
+  Azure DevOps repositories, as long as they are in the same Azure DevOps project.
+- **The definition is kept apart from the run.** **Open the file** opens the pipeline's file from your clone as it is now; the
+  run may have used another version. A pipeline set up on the website has no file, and the card says so.
+- **Not shown yet:** test results and classic releases.
 
 ### Team Skills
 

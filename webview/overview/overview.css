@@ -479,16 +479,26 @@ h2:focus-visible {
 }
 
 .table-items td,
-.table-pulls td {
+.table-pulls td,
+.table-runs td {
   overflow-wrap: anywhere;
 }
 
-.table-pulls {
+.table-pulls,
+.table-runs {
   table-layout: fixed;
 }
 
 .table-pulls th {
   width: 15%;
+}
+
+.table-runs th {
+  width: 18%;
+}
+
+.table-runs th:nth-child(2) {
+  width: auto;
 }
 
 .table-pulls th:nth-child(1) {
@@ -592,4 +602,26 @@ h2:focus-visible {
 .points > li > .row-detail,
 .table .row-detail {
   display: block;
+}
+
+/* How a run or a part of one went. A mark and a word say it; colour only repeats it. */
+.result {
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.result-ok {
+  color: var(--at-brand-accent);
+}
+
+.result-bad {
+  color: var(--at-status-error);
+}
+
+.result-warn {
+  color: var(--at-status-warning);
+}
+
+.result-quiet {
+  color: var(--at-text-secondary);
 }

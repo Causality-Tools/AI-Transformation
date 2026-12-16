@@ -1,6 +1,7 @@
 // One organisation in Azure DevOps in the cloud, over its documented REST API (7.1). Pure but for the fetch passed in,
 // so the tests give it made-up answers. It talks to one host, follows no redirect, and has no call that writes.
 
+import type { Outcome } from './pipelines.mts';
 import { ProviderError } from './provider.mts';
 
 export const HOST = 'https://dev.azure.com';
@@ -41,6 +42,33 @@ export const momentOf = (x: unknown): string | null => {
 };
 /** A person's name as shown to others. */
 export const nameOf = (who: unknown): string | null => (isObj(who) ? str(who.displayName, 200) : '') || null;
+
+const RESULT: Record<string, Outcome> = {
+  succeeded: 'succeeded',
+  partiallysucceeded: 'partiallySucceeded',
+  succeededwithissues: 'partiallySucceeded',
+  failed: 'failed',
+  canceled: 'canceled',
+  abandoned: 'canceled',
+  skipped: 'skipped',
+};
+
+/** A run says `notStarted` and `cancelling`, and a part of one says `pending`. */
+export function outcomeOf(status: unknown, result: unknown): Outcome {
+  switch (str(status).toLowerCase()) {
+    case 'completed':
+      return RESULT[str(result).toLowerCase()] ?? 'unknown';
+    case 'inprogress':
+    case 'cancelling':
+      return 'running';
+    case 'notstarted':
+    case 'postponed':
+    case 'pending':
+      return 'waiting';
+    default:
+      return 'unknown';
+  }
+}
 
 /** One part of a path. A name of only dots would climb out of it, however it is written. */
 export function segment(name: string): string {
@@ -83,11 +111,18 @@ export class AzureClient {
    * and a team; `route` is the part after `_apis/`. Every failure comes out as a reason in plain words.
    */
   async call(scope: readonly string[], route: string, signal: AbortSignal, query?: unknown): Promise<Obj> {
+    const answer = await this.maybe(scope, route, signal, query);
+    if (!answer) throw new ProviderError('unexpected', 'Azure DevOps gave no answer where one was expected.');
+    return answer;
+  }
+
+  /** The same, for something Azure DevOps may have nothing to say about. */
+  async maybe(scope: readonly string[], route: string, signal: AbortSignal, query?: unknown): Promise<Obj | undefined> {
     const url = `${HOST}/${[this.#organization, ...scope].map(segment).join('/')}/_apis/${route}${route.includes('?') ? '&' : '?'}${VERSION}`;
     return this.#send(url, signal, query, false);
   }
 
-  async #send(url: string, signal: AbortSignal, query: unknown, again: boolean): Promise<Obj> {
+  async #send(url: string, signal: AbortSignal, query: unknown, again: boolean): Promise<Obj | undefined> {
     const token = await this.#access.token();
     let response: Response;
     let text: string;
@@ -127,6 +162,7 @@ export class AzureClient {
     if (status === 403) throw new ProviderError('denied', this.#meanings.denied);
     const answer = parse(text);
     if (status === 404) throw new NoSuchThing(isObj(answer) ? str(answer.typeKey) : '', this.#meanings.notFound);
+    if (status === 204 || (response.ok && answer === null)) return undefined;
     if (!response.ok || !isObj(answer)) throw new ProviderError('unexpected', `Azure DevOps gave an answer this does not understand (${status}).`);
     return answer;
   }

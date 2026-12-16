@@ -1,8 +1,8 @@
 {
   "name": "wiki-viewer",
   "displayName": "AI Transformation",
-  "description": "A delivery workbench in VS Code. Today it reads GitHub and Azure DevOps wikis in their own page order, with a Home page, an Overview of your project's repositories and Azure DevOps backlog, and a made-up demo project. Formerly Wiki Viewer.",
-  "version": "0.7.0",
+  "description": "A delivery workbench in VS Code. Today it reads GitHub and Azure DevOps wikis in their own page order, with a Home page, an Overview of your project's repositories and its Azure DevOps backlog, pull requests and pipelines, and a made-up demo project. Formerly Wiki Viewer.",
+  "version": "0.8.0",
   "publisher": "causality-tools",
   "license": "Apache-2.0",
   "repository": {
@@ -105,6 +105,12 @@
         "title": "Open Pull Requests",
         "category": "AI Transformation",
         "icon": "$(git-pull-request)"
+      },
+      {
+        "command": "aiTransformation.openPipelines",
+        "title": "Open Pipelines",
+        "category": "AI Transformation",
+        "icon": "$(rocket)"
       },
       {
         "command": "aiTransformation.openRepositories",

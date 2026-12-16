@@ -1,9 +1,11 @@
 // Pull requests on the Overview: the card, the list behind its numbers, and one pull request.
 
+import type { Pipeline, Run } from '../../src/studio/pipelines.mts';
 import type { WorkItem } from '../../src/studio/provider.mts';
-import { MERGED_DAYS, type LinkedItem, type Pull, type PullState, type PullsReady as Ready, type PullsState, type ReviewState, type Vote } from '../../src/studio/pulls.mts';
+import { MERGED_DAYS, type CheckRun, type LinkedItem, type Pull, type PullState, type PullsReady as Ready, type PullsState, type ReviewState, type Vote } from '../../src/studio/pulls.mts';
 import { When, plural } from '../shared.tsx';
 import { Arriving, LiveCard, LiveScreen, NotRead, Prose, Refresh, type Act } from './Live.tsx';
+import { Result } from './Pipelines.tsx';
 
 export interface PullsNav {
   act: Act;
@@ -11,6 +13,7 @@ export interface PullsNav {
   pull: (key: string) => void;
   browse: (key: string) => void;
   item: (id: number) => void;
+  run: (key: string) => void;
 }
 
 const REVIEW: Record<ReviewState, string> = {
@@ -163,8 +166,42 @@ function Linked({ item, known, nav }: { item: LinkedItem; known: readonly WorkIt
   );
 }
 
-/** `known` is the items on the Backlog card, which can be opened from here. */
-export function PullScreen({ state, pull, found, known, nav }: { state: Ready; pull: Pull; found: PullState | undefined; known: readonly WorkItem[]; nav: PullsNav }) {
+function Check({ check, pipelines, nav }: { check: CheckRun; pipelines: readonly Pipeline[]; nav: PullsNav }) {
+  const isIt = (r: Run) => r.id === check.id && r.number === check.number;
+  const pipeline = pipelines.find((p) => p.runs.some(isIt));
+  const run = pipeline?.runs.find(isIt);
+  // The project file may have its own name for the pipeline, which the Pipelines card uses.
+  const name = `${pipeline?.name ?? check.pipeline}, run ${check.number}`;
+  return (
+    <>
+      {run ? (
+        <button type="button" className="link" onClick={() => nav.run(run.key)}>
+          {name}
+        </button>
+      ) : (
+        name
+      )}
+      : <Result outcome={check.outcome} />
+    </>
+  );
+}
+
+/** `known` and `pipelines` are what the other cards list, which can be opened from here. */
+export function PullScreen({
+  state,
+  pull,
+  found,
+  known,
+  pipelines,
+  nav,
+}: {
+  state: Ready;
+  pull: Pull;
+  found: PullState | undefined;
+  known: readonly WorkItem[];
+  pipelines: readonly Pipeline[];
+  nav: PullsNav;
+}) {
   const detail = found?.detail;
   return (
     <LiveScreen title={`Pull request !${pull.number}: ${pull.title}`} state={state}>
@@ -217,6 +254,22 @@ export function PullScreen({ state, pull, found, known, nav }: { state: Ready; p
                   {detail.items.map((w) => (
                     <li key={w.id}>
                       <Linked item={w} known={known} nav={nav} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </dd>
+            <dt>Checked by</dt>
+            <dd>
+              {detail.checks === null ? (
+                'This account may not see the runs, or they could not be read'
+              ) : detail.checks.length === 0 ? (
+                'No run found'
+              ) : (
+                <ul className="plain">
+                  {detail.checks.map((c) => (
+                    <li key={c.id}>
+                      <Check check={c} pipelines={pipelines} nav={nav} />
                     </li>
                   ))}
                 </ul>

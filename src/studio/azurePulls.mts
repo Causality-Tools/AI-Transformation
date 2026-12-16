@@ -1,23 +1,25 @@
 // Reads pull requests from Azure DevOps, repository by repository. One that cannot be read is named, and does not hide
 // the rest. The client it is given can only read.
 
-import { AzureClient, HOST, eachOf, isId, isObj, list, momentOf, nameOf, segment, str, type Access } from './azureClient.mts';
+import { AzureClient, HOST, eachOf, isId, isObj, list, momentOf, nameOf, outcomeOf, segment, str, type Access } from './azureClient.mts';
+import type { Unread } from './feed.mts';
 import type { ProjectFile } from './projectFile.mts';
 import { MAX_DETAIL_CHARS, ProviderError, type Failure } from './provider.mts';
 import {
+  MAX_CHECKS,
   MAX_LINKED,
   MAX_PULLS,
   MAX_PULLS_EACH,
   MAX_REVIEWERS,
   MERGED_DAYS,
   reviewOf,
+  type CheckRun,
   type LinkedItem,
   type Pull,
   type PullDetail,
   type PullsPage,
   type PullsProvider,
   type Reviewer,
-  type Unread,
   type Vote,
 } from './pulls.mts';
 
@@ -198,9 +200,11 @@ export class AzurePulls implements PullsProvider {
     const raw = await this.#git(index, `pullrequests/${number}?includeWorkItemRefs=true`, signal);
     const description = typeof raw.description === 'string' ? raw.description : '';
     const ids = list(raw.workItemRefs).map((r) => (isObj(r) ? Number(r.id) : NaN)).filter(isId);
+    const [items, checks] = await Promise.all([this.#items(index, [...new Set(ids)].slice(0, MAX_LINKED), signal), this.#checks(index, number, signal)]);
     return {
       reviewers: toReviewers(raw.reviewers).slice(0, MAX_REVIEWERS),
-      items: await this.#items(index, [...new Set(ids)].slice(0, MAX_LINKED), signal),
+      items,
+      checks,
       description: description.replace(/\r\n?/g, '\n').slice(0, MAX_DETAIL_CHARS),
       cut: description.length > MAX_DETAIL_CHARS,
     };
@@ -223,6 +227,28 @@ export class AzurePulls implements PullsProvider {
       if (!(err instanceof ProviderError) || err.failure === 'signedOut') throw err;
     }
     return ids.map((id) => found.get(id) ?? { id, type: '', title: '', state: '' });
+  }
+
+  /** The runs that checked it, which Azure DevOps runs on a branch of their own. `assumption`: it is always this one. */
+  async #checks(index: number, number: number, signal: AbortSignal): Promise<CheckRun[] | null> {
+    const { client, target, id } = this.#repos[index]!;
+    const route = `build/builds?branchName=${encodeURIComponent(`refs/pull/${number}/merge`)}&repositoryId=${await id}&repositoryType=TfsGit&queryOrder=queueTimeDescending&$top=${MAX_CHECKS}`;
+    try {
+      return list((await client!.call([target.project], route, signal)).value)
+        .filter(isObj)
+        .filter((b) => isId(b.id))
+        .slice(0, MAX_CHECKS)
+        .map((b) => ({
+          id: b.id as number,
+          pipeline: (isObj(b.definition) ? str(b.definition.name) : '') || 'A pipeline',
+          number: str(b.buildNumber, 260) || String(b.id),
+          outcome: outcomeOf(b.status, b.result),
+        }));
+    } catch (err) {
+      // As with items: the pull request is still worth showing.
+      if (!(err instanceof ProviderError) || err.failure === 'signedOut') throw err;
+      return null;
+    }
   }
 
   /** The pull request's own page, for the person's browser. */

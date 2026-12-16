@@ -80,6 +80,10 @@ test('pulls: one has its whole text, its reviewers and its items; an item that c
     { id: 101, type: 'User Story', title: 'Book a visit', state: 'Active' },
     { id: 999, type: '', title: '', state: '' },
   ]);
+  // The run that checked it is found by the branch Azure DevOps makes for that.
+  assert.deepEqual(detail.checks, [{ id: 202, pipeline: 'Web checks', number: '20261215.2', outcome: 'failed' }]);
+  const unseen = reader((c) => (c.path.includes('/build/') ? { status: 403 } : undefined));
+  assert.equal((await unseen.provider.pull('p0-41', signal())).checks, null);
   for (const c of calls) if (c.method !== 'GET') assert.match(c.path, /^\/example-org\/_apis\/wit\/workitemsbatch\?/);
   const noItems = reader((c) => (c.path.includes('workitemsbatch') ? { status: 403 } : undefined));
   assert.deepEqual((await noItems.provider.pull('p0-41', signal())).items.map((w) => [w.id, w.title]), [[101, ''], [999, '']]);

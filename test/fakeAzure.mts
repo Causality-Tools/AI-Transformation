@@ -56,6 +56,37 @@ export const PULLS: Record<string, ReturnType<typeof pull>[]> = {
   ],
   'Back End': [pull(51, 'Store bookings', { reviewers: [reviewer('Developer A', 5), reviewer('Reviewers', 10, { isContainer: true, isRequired: true })] })],
 };
+const build = (id: number, definition: number, buildNumber: string, status: string, result: string | undefined, more: Record<string, unknown> = {}) => ({
+  id,
+  buildNumber,
+  status,
+  ...(result ? { result } : {}),
+  definition: { id: definition, name: DEFINITIONS.find((d) => d.id === definition)?.name },
+  queueTime: `2026-12-15T0${id % 10}:00:00.5Z`,
+  startTime: `2026-12-15T0${id % 10}:01:00Z`,
+  ...(status === 'completed' ? { finishTime: `2026-12-15T0${id % 10}:09:00Z` } : {}),
+  sourceBranch: 'refs/heads/main',
+  sourceVersion: 'a1b2c3d4e5f60718293a4b5c6d7e8f9001122334',
+  reason: 'individualCI',
+  requestedFor: person('Developer A'),
+  repository: { id: repoId('frontend'), type: 'TfsGit' },
+  ...more,
+});
+/** Pipelines, with the repository each builds. */
+const DEFINITIONS = [
+  { id: 11, name: 'Web checks', builds: 'frontend', yaml: '/.azure/web checks.yml' },
+  { id: 12, name: 'Nightly', builds: 'frontend', yaml: 'nightly.yml' },
+  { id: 13, name: 'Old build', builds: 'Back End', yaml: undefined },
+];
+/** Newest last, to show that the order given is not relied on. */
+const BUILDS = () => [
+  build(201, 11, '20261215.1', 'completed', 'succeeded'),
+  build(202, 11, '20261215.2', 'completed', 'failed', { reason: 'pullRequest', sourceBranch: 'refs/pull/41/merge' }),
+  build(203, 11, '20261215.3', 'inProgress', undefined, { reason: 'manual' }),
+  build(204, 12, '20261215.4', 'completed', 'partiallySucceeded', { reason: 'schedule' }),
+  build(205, 12, '20261215.5', 'completed', 'somethingNew', { reason: 'somethingNew', requestedFor: undefined }),
+];
+
 /** A repository's id, made from its place in the list. */
 const REPOS = Object.keys(PULLS);
 export const repoId = (name: string) => `00000000-0000-4000-8000-00000000000${REPOS.indexOf(name)}`;
@@ -106,6 +137,33 @@ export function fakeAzure(answer: (call: Call) => Answer | undefined = () => und
       const status = new URLSearchParams(path.split('?')[1]).get('searchCriteria.status');
       return { body: { value: PULLS[name]!.filter((p) => p.status === status) } };
     }
+    const asked = new URLSearchParams(path.split('?')[1]);
+    if (route.endsWith('/git/repositories')) return { body: { value: REPOS.map((r) => ({ id: repoId(r), name: r })) } };
+    if (route.endsWith('/build/definitions')) {
+      const ids = asked.get('definitionIds')?.split(',').map(Number);
+      const value = DEFINITIONS.filter((d) => (ids ? ids.includes(d.id) : repoId(d.builds) === asked.get('repositoryId')));
+      return { body: { value: value.map(({ id, name }) => ({ id, name, quality: 'definition' })) } };
+    }
+    if (route.endsWith('/build/builds')) {
+      const ids = asked.get('definitions')?.split(',').map(Number);
+      const value = BUILDS().filter(
+        (b) =>
+          (!ids || ids.includes(b.definition.id)) &&
+          (!asked.get('branchName') || (b.sourceBranch === asked.get('branchName') && b.repository.id === asked.get('repositoryId'))) &&
+          (!asked.get('resultFilter') || b.result === asked.get('resultFilter')),
+      );
+      return { body: { value } };
+    }
+    const definition = DEFINITIONS.find((d) => route.endsWith(`/build/definitions/${d.id}`));
+    if (definition) {
+      const process = definition.yaml ? { type: 2, yamlFilename: definition.yaml } : { type: 1, phases: [] };
+      return { body: { id: definition.id, process, repository: { id: repoId(definition.builds), type: 'TfsGit' } } };
+    }
+    if (/\/build\/builds\/20[12]\/timeline$/.test(route)) {
+      const step = (type: string, name: string, order: number, result: string) => ({ type, name, order, state: 'completed', result });
+      return { body: { records: [step('Stage', 'Test', 2, 'failed'), step('Job', 'Unit tests', 1, 'failed'), step('Stage', 'Build', 1, 'succeededWithIssues'), step('Stage', 'Deploy', 3, 'skipped')] } };
+    }
+    if (route.endsWith('/timeline')) return { status: 204 };
     return { status: 404, body: { typeKey: 'Made.Up' } };
   };
   const fetch: Fetch = async (url, init) => {

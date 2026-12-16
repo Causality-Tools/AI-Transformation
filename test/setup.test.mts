@@ -45,6 +45,8 @@ test('defaults: the manifest gives our look, and never follows light or dark wit
   // As a default, this draws our theme over one the person has chosen (seen in VS Code 1.150).
   assert.ok(!('window.autoDetectColorScheme' in contributed));
   assert.deepEqual(contributed, {
+    // Edit opens a page ready to type in.
+    'markdown.editor.initialMode': 'edit',
     'workbench.colorTheme': THEME_LABEL.dark,
     'workbench.preferredDarkColorTheme': THEME_LABEL.dark,
     'workbench.preferredLightColorTheme': THEME_LABEL.light,

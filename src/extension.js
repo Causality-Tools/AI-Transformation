@@ -8,6 +8,8 @@ const { wikiPlugin } = require('./markdownIt');
 // The built-in Markdown preview as an editor. Its rendering loads markdown-it plugins; the rich Markdown editor's
 // does not, so pages open here.
 const PREVIEW = 'vscode.markdown.preview.editor';
+// VS Code's own rich Markdown editor. It changes only the text a person types over, so a page keeps its formatting.
+const EDITOR = 'vscode.markdown.editor';
 // The last is the Studio's made-up demo project: it shows only in its own panel, never as a workspace's wiki, even
 // in a clone of this repository. Naming it in wikiViewer.roots still shows it.
 const ALWAYS_EXCLUDED = ['**/.git/**', '**/node_modules/**', '**/target/**', '**/examples/demo-atlas/**'];
@@ -81,6 +83,8 @@ class WikiTree {
       this.link(node, undefined, `wiki:${wiki.dir}`);
       return node;
     });
+    // The title bar's Edit and Done show only on a wiki's own pages, not on every Markdown file.
+    vscode.commands.executeCommand('setContext', 'aiTransformation.wikiPages', [...this.byFile.keys()]);
     this.changed.fire();
   }
 
@@ -147,6 +151,56 @@ function activeUri() {
   if (input instanceof vscode.TabInputText || input instanceof vscode.TabInputCustom) return input.uri;
   if (input instanceof vscode.TabInputTextDiff) return input.modified;
   return undefined;
+}
+
+/** The page a command is about: a tree node, the file VS Code names from an editor's title, or the open tab's. */
+function pageUri(target) {
+  if (target instanceof vscode.Uri) return target;
+  return target && target.file ? vscode.Uri.file(target.file) : activeUri();
+}
+
+/** Whether this VS Code has the rich Markdown editor. Older ones do not. */
+function hasEditor() {
+  const builtIn = vscode.extensions.getExtension('vscode.markdown-language-features');
+  const editors = (builtIn && builtIn.packageJSON.contributes && builtIn.packageJSON.contributes.customEditors) || [];
+  return editors.some((e) => e.viewType === EDITOR);
+}
+
+/** Shows a page in another of its views, in place of the one open in this group. */
+async function swapView(uri, viewType) {
+  const group = vscode.window.tabGroups.activeTabGroup;
+  const isOld = (t) =>
+    t.input instanceof vscode.TabInputCustom &&
+    [PREVIEW, EDITOR].includes(t.input.viewType) &&
+    t.input.viewType !== viewType &&
+    t.input.uri.toString() === uri.toString();
+  const pinned = group.tabs.some((t) => isOld(t) && !t.isPreview);
+  await vscode.commands.executeCommand('vscode.openWith', uri, viewType, { preview: viewType === PREVIEW && !pinned });
+  const old = vscode.window.tabGroups.activeTabGroup.tabs.filter(isOld);
+  if (old.length) await vscode.window.tabGroups.close(old, true);
+}
+
+/** Opens a page ready to type in: in the rich editor, or as its source text where there is none. */
+async function editPage(target) {
+  const uri = pageUri(target);
+  if (!uri) return;
+  if (hasEditor()) {
+    try {
+      return await swapView(uri, EDITOR);
+    } catch (err) {
+      console.error('[ai-transformation] the Markdown editor did not open', err);
+    }
+  }
+  await vscode.window.showTextDocument(uri, { preview: false });
+}
+
+/** Saves the page and goes back to reading it. A page that cannot be saved stays open as it is. */
+async function readPage(target) {
+  const uri = pageUri(target);
+  if (!uri) return;
+  const doc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
+  if (doc && doc.isDirty && !(await doc.save())) return;
+  await swapView(uri, PREVIEW);
 }
 
 /** Pages in a tree node, and the first page in the wiki's own order. */
@@ -283,8 +337,10 @@ function activate(context) {
         preserveFocus: true,
       }),
     ),
+    vscode.commands.registerCommand('aiTransformation.editPage', editPage),
+    vscode.commands.registerCommand('aiTransformation.readPage', readPage),
     vscode.commands.registerCommand('wikiViewer.openSource', (node) => {
-      const target = node && node.file ? vscode.Uri.file(node.file) : activeUri();
+      const target = pageUri(node);
       if (target) vscode.window.showTextDocument(target, { preview: false });
     }),
     vscode.window.tabGroups.onDidChangeTabs(() => reveal()),

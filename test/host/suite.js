@@ -11,7 +11,8 @@ const { BAD_PROJECTS, GOOD_PROJECT, HOME_LINKS, SETUP_LINKS } = require('./fixtu
 
 const ID = 'causality-tools.ai-transformation';
 const PREVIEW = 'vscode.markdown.preview.editor';
-const COMMANDS = ['wikiViewer.refresh', 'wikiViewer.revealCurrent', 'wikiViewer.openSource', 'wikiViewer.openPage'];
+const EDITOR = 'vscode.markdown.editor';
+const COMMANDS = ['wikiViewer.refresh', 'wikiViewer.revealCurrent', 'wikiViewer.openSource', 'wikiViewer.openPage', 'aiTransformation.editPage', 'aiTransformation.readPage'];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const all = (re, text) => [...text.matchAll(re)].map((m) => m[1]);
@@ -108,6 +109,22 @@ exports.run = async function run() {
         return input instanceof vscode.TabInputCustom && input.viewType === PREVIEW && input.uri.fsPath === file;
       });
       assert.ok(shown, 'the preview tab did not open');
+    });
+
+    await check('Edit swaps the page into the Markdown editor, and Done saves it and goes back to reading', async () => {
+      const file = path.join(github, 'Getting-Started.md');
+      const before = fs.readFileSync(file, 'utf8');
+      const view = () => tabs().filter((t) => t.input instanceof vscode.TabInputCustom && t.input.uri.fsPath === file).map((t) => t.input.viewType);
+      assert.equal(vscode.workspace.getConfiguration('markdown.editor').get('initialMode'), 'edit', 'the editor would open locked');
+      await vscode.commands.executeCommand('aiTransformation.editPage');
+      assert.ok(await until(() => view().join() === EDITOR), `open as ${view()}`);
+      const change = new vscode.WorkspaceEdit();
+      change.insert(vscode.Uri.file(file), new vscode.Position(0, 2), 'Changed ');
+      await vscode.workspace.applyEdit(change);
+      await vscode.commands.executeCommand('aiTransformation.readPage');
+      assert.ok(await until(() => view().join() === PREVIEW), `open as ${view()}`);
+      assert.equal(fs.readFileSync(file, 'utf8'), `${before.slice(0, 2)}Changed ${before.slice(2)}`, 'not saved, or more than the change was');
+      fs.writeFileSync(file, before);
     });
 
     await check('Home makes way for a page, returns when the last tab closes, and stays closed once closed by hand', async () => {

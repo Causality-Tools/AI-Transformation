@@ -2,7 +2,7 @@
   "name": "ai-transformation",
   "displayName": "AI Transformation",
   "description": "One place for a project's wikis, backlog, pull requests, pipelines and repositories, from Azure DevOps and GitHub, and a Claude Code that knows where everything is.",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "publisher": "causality-tools",
   "license": "Apache-2.0",
   "repository": {
@@ -105,6 +105,18 @@
         "command": "wikiViewer.openPage",
         "title": "Open Page",
         "category": "Wiki"
+      },
+      {
+        "command": "aiTransformation.editPage",
+        "title": "Edit Page",
+        "category": "Wiki",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "aiTransformation.readPage",
+        "title": "Done: Save and Go Back to Reading",
+        "category": "Wiki",
+        "icon": "$(check)"
       },
       {
         "command": "aiTransformation.openOverview",
@@ -242,17 +254,42 @@
           "group": "navigation@2"
         }
       ],
+      "editor/title": [
+        {
+          "command": "aiTransformation.editPage",
+          "when": "activeCustomEditorId == 'vscode.markdown.preview.editor' && resourcePath in aiTransformation.wikiPages",
+          "group": "navigation@1"
+        },
+        {
+          "command": "aiTransformation.readPage",
+          "when": "activeCustomEditorId == 'vscode.markdown.editor' && resourcePath in aiTransformation.wikiPages",
+          "group": "navigation@1"
+        }
+      ],
       "view/item/context": [
+        {
+          "command": "aiTransformation.editPage",
+          "when": "(view == wikiViewer.pages || view == aiTransformation.wiki) && viewItem == page",
+          "group": "inline@1"
+        },
         {
           "command": "wikiViewer.openSource",
           "when": "(view == wikiViewer.pages || view == aiTransformation.wiki) && viewItem == page",
-          "group": "inline"
+          "group": "inline@2"
         }
       ],
       "commandPalette": [
         {
           "command": "wikiViewer.openPage",
           "when": "false"
+        },
+        {
+          "command": "aiTransformation.editPage",
+          "when": "activeCustomEditorId == 'vscode.markdown.preview.editor'"
+        },
+        {
+          "command": "aiTransformation.readPage",
+          "when": "activeCustomEditorId == 'vscode.markdown.editor'"
         },
         {
           "command": "aiTransformation.undoSetup",
@@ -283,6 +320,7 @@
       }
     ],
     "configurationDefaults": {
+      "markdown.editor.initialMode": "edit",
       "workbench.colorTheme": "AI Transformation Dark",
       "workbench.preferredDarkColorTheme": "AI Transformation Dark",
       "workbench.preferredLightColorTheme": "AI Transformation Light",

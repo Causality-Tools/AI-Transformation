@@ -65,6 +65,7 @@ The **AI Transformation** icon in the activity bar opens the Studio side bar, wh
 **AI Transformation: Open Overview** opens a dashboard in the editor area. It shows only what it has read: the
 wikis in this workspace, their page counts and when they were read, with a button to open each one, and the project's
 backlog, pull requests, pipelines and repositories. A section with no data source says so; nothing on it is made up.
+The cards stand in three columns, or two or one where the window is narrower.
 
 ### New project
 
@@ -276,6 +277,19 @@ resolves GitHub-style links that leave out `.md`. This extension adds only what 
     of its own.
   - It finds file names that keep a literal `%2D`, as Azure DevOps writes them.
 - **`[[_TOC_]]`.** It becomes the page's table of contents, linked to the preview's own heading anchors.
+- **Edit and Done.** The pencil, beside a page in the Wiki view and above an open one, opens the page in VS Code's own
+  Markdown editor, where you type into the page as it looks. The tick, **Done**, saves it and goes back to reading.
+
+### Editing a page
+
+The editor is part of VS Code, and Microsoft still calls it experimental. It changes only what you type over, so the rest
+of the file keeps its formatting. Saving changes the file on your computer; committing it is up to you.
+
+- Where VS Code has no such editor, the pencil opens the page's source text.
+- The extension makes that editor start ready to type in, for any Markdown file, through the default of
+  `markdown.editor.initialMode`. Once you use its own lock button, VS Code remembers your choice instead.
+- On an Azure DevOps page, links from the wiki's root, sized images, `[[_TOC_]]` and `::: mermaid` work or draw only while
+  reading. In the editor they show as written, and are kept.
 
 The Wiki Viewer is plain JavaScript and runs without a build.
 
@@ -359,7 +373,7 @@ Extension Development Host, with its own empty profile, and closes it when the c
 - activation and the commands;
 - that both kinds of wiki are found, and that `wikiViewer.roots` is honoured;
 - the preview's real HTML for root-relative links, `%2D` names, attachments and `[[_TOC_]]` anchors;
-- that a page opens in the Markdown preview;
+- that a page opens in the Markdown preview, and that Edit and Done swap it into the editor and back, saving only the change;
 - that Home opens in an empty window, makes way for a page, returns, and stays closed once closed by hand;
 - that the look is there by default, that Complete Setup and Undo Setup change only the settings they should, and that
   the light and dark command changes the theme;
@@ -383,7 +397,7 @@ No test signs in to Microsoft or contacts Azure DevOps. The unit tests give the 
 A script cannot click, so after a change also check by hand:
 
 1. Click the links in a page of each kind of wiki, and each `[[_TOC_]]` entry.
-2. Switch tabs and follow a link: the tree should highlight the page each time.
+2. Switch tabs and follow a link: the tree should highlight the page each time. Press the pencil, type, and press the tick.
 3. Edit an `.order` file or `_Sidebar.md`: the tree should refresh.
 4. In the Overview, press **Open** on a wiki and **Show all pages**; switch between a dark, a light and a
    high-contrast theme.

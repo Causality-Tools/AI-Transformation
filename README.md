@@ -61,7 +61,7 @@ chosen.
 
 The **AI Transformation** icon in the activity bar opens the Studio side bar, which has two views:
 
-- **Studio** lists the sections. Overview, Living Wiki, Backlog, Pull Requests, Pipelines, Repositories and Team Skills
+- **Studio** lists the sections. Overview, Living Wiki, Backlog, Pull Requests, Pipelines, Repositories, Claude and Team Skills
   work today. The rest are listed as "Not available yet" until they have a data source.
 - **Living Wiki** shows the same page tree as the Explorer's Wiki view.
 
@@ -131,6 +131,27 @@ started, stopped or approved from here.
 - **The definition is kept apart from the run.** **Open the file** opens the pipeline's file from your clone as it is now; the
   run may have used another version. A pipeline set up on the website has no file, and the card says so.
 - **Not shown yet:** test results and classic releases.
+
+### Claude
+
+AI Transformation is built around [Claude Code](https://code.claude.com/docs). **Set Up Claude** shows it where everything in your
+project is, from the [project file](#the-project-file). It writes these into your project's folder, after showing you each change:
+
+| File | What it gives Claude |
+|---|---|
+| `.claude/ai-project.md` | A map: each wiki and repository and its folder, the backlog, the pipelines, and a few working rules |
+| `.mcp.json` | A connection to each Azure DevOps organisation, through [Microsoft's own connector](https://github.com/microsoft/azure-devops-mcp) |
+| `.claude/settings.json` | Claude Code must ask you before it uses anything that can change Azure DevOps, and before a push, in every mode |
+| `CLAUDE.md` | A start for your own rules. If you have one already, it gains one line |
+
+- **You approve the connection once**, when Claude Code asks, and sign in with your Microsoft work account in the browser. No token.
+  It needs [Node.js](https://nodejs.org), because the connector runs on your computer.
+- **What you already have stays.** It adds only what is missing, and leaves alone a file it cannot read or that is a link.
+- **The Claude card** says what Claude can and cannot see: repositories, wikis, backlog, pull requests and pipelines.
+- **GitHub:** Claude reads code, wikis and history from your clones. It has no connection for pull requests and issues yet.
+- **Your team's own rules and skills.** **Use a team folder** names a folder with an `ORG_BRIEFING.md` and `.claude/skills`, such as a
+  clone of your team's template. They are copied into each project you set up.
+- **Off for `restricted` projects.** Claude Code sends what it reads to Anthropic, through your own Claude account.
 
 ### Team Skills
 

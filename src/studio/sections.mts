@@ -65,6 +65,14 @@ export const SECTIONS: readonly Section[] = [
     command: 'aiTransformation.openRepositories',
   },
   {
+    id: 'claude',
+    label: 'Claude',
+    icon: 'sparkle',
+    availability: 'live',
+    detail: 'What Claude Code can see of this project, and one click to set it up.',
+    command: 'aiTransformation.openClaude',
+  },
+  {
     id: 'team',
     label: 'Team Skills',
     icon: 'organization',

@@ -8,6 +8,7 @@ import { azureTargets } from './azurePulls.mts';
 import type { GitHubAccounts } from './githubAccounts.mts';
 import { githubTargets } from './githubPulls.mts';
 import type { BacklogSource } from './backlogSource.mts';
+import type { ClaudeSource } from './claudeSource.mts';
 import type { ProjectSource } from './projectSource.mts';
 import { PROTOCOL_VERSION, parseToExtension, type Screen, type ToWebview } from './protocol.mts';
 import type { PipelineSource } from './pipelineSource.mts';
@@ -50,6 +51,7 @@ export interface Sources {
   pulls: PullSource;
   pipelines: PipelineSource;
   team: TeamSource;
+  claude: ClaudeSource;
   /** Check Project File, on the project's own file. */
   checkProject(): void;
 }
@@ -63,7 +65,7 @@ export function openWiki(wiki: WikiApi, id: string): void {
 }
 
 /** What the Overview shows now. */
-export function currentState({ wiki, look, project, repositories, azure, github, backlog, pulls, pipelines, team }: Sources): OverviewState {
+export function currentState({ wiki, look, project, repositories, azure, github, backlog, pulls, pipelines, team, claude }: Sources): OverviewState {
   const file = project.found.status === 'ready' ? project.found.project : undefined;
   return overviewState({
     wikis: wiki.list(),
@@ -80,6 +82,7 @@ export function currentState({ wiki, look, project, repositories, azure, github,
       github: { repositories: file ? githubTargets(file).length : 0, connected: github.connected, note: github.note },
     },
     team: team.state(),
+    claude: claude.state(),
   });
 }
 
@@ -112,7 +115,7 @@ export class OverviewPanel {
   private constructor(panel: vscode.WebviewPanel, root: vscode.Uri, sources: Sources) {
     this.panel = panel;
     this.sources = sources;
-    const { wiki, look, project, repositories, azure, github, backlog, pulls, pipelines, team } = sources;
+    const { wiki, look, project, repositories, azure, github, backlog, pulls, pipelines, team, claude } = sources;
     panel.webview.html = webviewHtml(panel.webview, root, { title: 'Overview', bundle: 'overview' });
     this.disposables.push(
       panel.onDidDispose(() => this.dispose()),
@@ -122,7 +125,7 @@ export class OverviewPanel {
         if (!panel.visible) this.ready = false;
         else for (const source of [backlog, pulls, pipelines]) source.shown();
       }),
-      ...[wiki, look, project, repositories, azure, github, backlog, pulls, pipelines, team].map((source) => source.onDidChange(() => this.post())),
+      ...[wiki, look, project, repositories, azure, github, backlog, pulls, pipelines, team, claude].map((source) => source.onDidChange(() => this.post())),
     );
   }
 
@@ -220,6 +223,18 @@ export class OverviewPanel {
       case 'team.check':
       case 'team.uncheck':
         void this.sources.team.setChecked(message.payload.report, message.type === 'team.check');
+        break;
+      case 'claude.setUp':
+        void this.sources.claude.setUp();
+        break;
+      case 'claude.try':
+        void this.sources.claude.tryIt();
+        break;
+      case 'claude.get':
+        this.sources.claude.getClaude();
+        break;
+      case 'claude.team':
+        void this.sources.claude.chooseTeam();
         break;
       case 'repositories.show':
         void vscode.commands.executeCommand('workbench.view.scm');

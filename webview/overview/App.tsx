@@ -13,6 +13,7 @@ import { HOSTS, type PullState } from '../../src/studio/pulls.mts';
 import { REPORT_ID, type ReportState } from '../../src/studio/team.mts';
 import { Brand, Time, plural } from '../shared.tsx';
 import { BacklogCard, BacklogItem, BacklogList, type BacklogNav } from './Backlog.tsx';
+import { ClaudeCard } from './Claude.tsx';
 import { HOST } from './Live.tsx';
 import { PipelinesCard, PipelinesList, RunScreen, type PipelinesNav } from './Pipelines.tsx';
 import { PullScreen, PullsCard, PullsList, type PullsNav } from './Pulls.tsx';
@@ -543,6 +544,7 @@ export function App({
           <PipelinesCard state={state.pipelines} nav={pipelinesNav} />
           <WikiCard state={state} act={act} openWiki={openWiki} />
           <RepositoriesCard state={state.repositories} act={act} />
+          <ClaudeCard state={state.claude} act={act} />
           <TeamCard state={state.team} nav={team} />
           {state.sections.map((s) => (
             <PlannedCard key={s.id} section={s} />

@@ -1,6 +1,7 @@
 // What the Overview panel shows, built from facts the extension has observed. Pure, so it is tested without VS Code.
 
 import type { BacklogState } from './backlog.mts';
+import { NO_CLAUDE, type ClaudeState } from './claude.mts';
 import type { CLASSIFICATIONS } from './projectSchema.mts';
 import { READING, type RepositoriesState } from './repositories.mts';
 import type { PipelinesState } from './pipelines.mts';
@@ -66,6 +67,7 @@ export interface OverviewState {
   pulls: PullsState;
   pipelines: PipelinesState;
   team: TeamState;
+  claude: ClaudeState;
   /** The sections with no data source yet. */
   sections: SectionCard[];
   /** The colours in use: one of ours, 'other', or null under a high-contrast theme, when there is nothing to pick. */
@@ -95,6 +97,7 @@ export function overviewState(input: {
   pulls?: PullsState;
   pipelines?: PipelinesState;
   team?: TeamState;
+  claude?: ClaudeState;
   hosts?: Partial<Record<Host, HostView>>;
 }): OverviewState {
   return {
@@ -107,6 +110,7 @@ export function overviewState(input: {
     pulls: input.pulls ?? { status: 'absent', why: 'noProject' },
     pipelines: input.pipelines ?? { status: 'absent', why: 'noProject' },
     team: input.team ?? NO_TEAM,
+    claude: input.claude ?? NO_CLAUDE,
     sections: SECTIONS.filter((s) => s.availability === 'unavailable').map(({ id, label, availability, detail }) => ({
       id,
       label,

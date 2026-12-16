@@ -29,6 +29,7 @@ import {
   type Link,
 } from './demo.mts';
 import type { ItemState } from './backlog.mts';
+import { PARTS, PART_STATES, REACHES, SETUPS, SIGHTS, type ClaudeState } from './claude.mts';
 import { ABSENCES, MAX_UNREAD, type Live } from './feed.mts';
 import type { HomeState } from './home.mts';
 import type { OverviewState, ProjectView, SectionCard, WikiSummary } from './overview.mts';
@@ -71,6 +72,10 @@ const OVERVIEW_ACTIONS = [
   'pulls.refresh',
   'pipelines.refresh',
   'team.assess',
+  'claude.setUp',
+  'claude.try',
+  'claude.get',
+  'claude.team',
 ] as const;
 export type OverviewAction = (typeof OVERVIEW_ACTIONS)[number];
 
@@ -94,7 +99,7 @@ export type ToExtension =
   | (Envelope<'wiki.open'> & { payload: { wikiId: string } });
 
 /** The parts of the Overview the side bar can open it at. */
-export const SCREENS = ['overview', 'repositories', 'backlog', 'pulls', 'pipelines', 'team'] as const;
+export const SCREENS = ['overview', 'repositories', 'backlog', 'pulls', 'pipelines', 'claude', 'team'] as const;
 export type Screen = (typeof SCREENS)[number];
 
 /** From the extension to the Overview. */
@@ -484,6 +489,25 @@ const itemState = (x: unknown): x is ItemState =>
     bool(d.cut, 'cut');
   });
 
+const claude = (x: unknown): x is ClaudeState =>
+  passes(() => {
+    const o = fields(x, 'claude', ['status', 'installed', 'sights', 'steps', 'team']);
+    oneOf(o.status, 'status', SETUPS);
+    for (const k of ['installed', 'team']) bool(o[k], k);
+    list(o.sights, 'sights', SIGHTS.length, (v, at) => {
+      const s = fields(v, at, ['what', 'reach', 'detail']);
+      oneOf(s.what, `${at}.what`, SIGHTS);
+      oneOf(s.reach, `${at}.reach`, REACHES);
+      words(s.detail, `${at}.detail`, 1000);
+    });
+    list(o.steps, 'steps', PARTS.length, (v, at) => {
+      const s = fields(v, at, ['part', 'state', 'detail']);
+      oneOf(s.part, `${at}.part`, PARTS);
+      oneOf(s.state, `${at}.state`, PART_STATES);
+      words(s.detail, `${at}.detail`, 2000);
+    });
+  });
+
 const team = (x: unknown): x is TeamState =>
   passes(() => {
     const o = fields(x, 'team', ['assess', 'classification', 'reports']);
@@ -525,12 +549,13 @@ const hosts = (x: unknown) =>
 function state(x: unknown): x is OverviewState {
   return (
     isObj(x) &&
-    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'pulls', 'pipelines', 'team', 'sections', 'look', 'hosts']) &&
+    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'pulls', 'pipelines', 'team', 'claude', 'sections', 'look', 'hosts']) &&
     backlog(x.backlog) &&
     pulls(x.pulls) &&
     pipelines(x.pipelines) &&
     hosts(x.hosts) &&
     team(x.team) &&
+    claude(x.claude) &&
     project(x.project) &&
     repositories(x.repositories) &&
     (x.look === null || x.look === 'other' || LOOKS.some((l) => l === x.look)) &&

@@ -4,6 +4,7 @@
 import * as vscode from 'vscode';
 import { AzureAccounts } from './azureAccounts.mts';
 import { BacklogSource } from './backlogSource.mts';
+import { ClaudeSource } from './claudeSource.mts';
 import { GitHubAccounts } from './githubAccounts.mts';
 import { DEMO_SCHEME, DemoData, DemoFiles, DemoPanel, openDemoTarget } from './demoPanel.mts';
 import { Home } from './homePanel.mts';
@@ -40,6 +41,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
   const pulls = new PullSource(project, azure, github);
   const pipelines = new PipelineSource(project, azure, repositories);
   const team = new TeamSource(project, repositories);
+  const claude = new ClaudeSource(project, repositories);
   const sources: Sources = {
     wiki,
     look,
@@ -51,6 +53,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     pulls,
     pipelines,
     team,
+    claude,
     checkProject: () => void project.open().then(() => checks.run()),
   };
   context.subscriptions.push(
@@ -64,6 +67,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     pulls,
     pipelines,
     team,
+    claude,
     nav,
     vscode.window.createTreeView('aiTransformation.nav', { treeDataProvider: nav }),
     vscode.commands.registerCommand('aiTransformation.openOverview', () => OverviewPanel.show(context.extensionUri, sources)),
@@ -73,6 +77,8 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     vscode.commands.registerCommand('aiTransformation.openRepositories', () => OverviewPanel.show(context.extensionUri, sources, 'repositories')),
     vscode.commands.registerCommand('aiTransformation.openTeam', () => OverviewPanel.show(context.extensionUri, sources, 'team')),
     vscode.commands.registerCommand('aiTransformation.assessTeam', () => team.assess()),
+    vscode.commands.registerCommand('aiTransformation.openClaude', () => OverviewPanel.show(context.extensionUri, sources, 'claude')),
+    vscode.commands.registerCommand('aiTransformation.setUpClaude', () => claude.setUp()),
     vscode.commands.registerCommand('aiTransformation.checkProjectFile', () => checks.run()),
     vscode.commands.registerCommand('aiTransformation.switchLightDark', () => {
       const light = vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Light;

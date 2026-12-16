@@ -17,6 +17,8 @@ import type { SetupState } from '../src/studio/setup.mts';
 import { CAUTION, type ReportRow, type ReportState, type TeamState } from '../src/studio/team.mts';
 import { countedPipelines, type Pipeline, type PipelinesState, type Run, type RunState } from '../src/studio/pipelines.mts';
 import { countedPulls, type Pull, type PullState, type PullsState } from '../src/studio/pulls.mts';
+import type { ClaudeState } from '../src/studio/claude.mts';
+import { PROTOCOL_VERSION, parseToWebview } from '../src/studio/protocol.mts';
 import { SPRINT } from './fakeProvider.mts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -410,4 +412,24 @@ test('render: the demo’s team report says nobody was assessed', () => {
     const html = render(ui.Demo, { initial: { kind: 'state', state: shipped() }, saved: ui.savedTrail(saved) });
     assert.ok(html.includes('Made up: nobody was assessed.') && html.includes(BANNER) && html.includes('Developer B'));
   }
+});
+
+test('the Overview: Claude’s card says what it can see, what is still to do, and never that it has been approved', () => {
+  const card = (claude: ClaudeState) => {
+    const state = overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', claude });
+    const message = { v: PROTOCOL_VERSION, requestId: 'state-1', type: 'overview.state', payload: state };
+    assert.ok(parseToWebview(message), 'the page takes this state');
+    const html = render(ui.App, { initial: state });
+    return /<section[^>]*aria-labelledby="card-claude">[\s\S]*?<\/section>/.exec(html)![0];
+  };
+  const base: ClaudeState = { status: 'ready', installed: true, team: false, sights: [{ what: 'backlog', reach: 'no', detail: 'No connection <yet>.' }], steps: [{ part: 'connection', state: 'missing', detail: 'Adds it.' }] };
+  const fresh = card(base);
+  for (const text of ['Not set up', 'Set up Claude', 'Cannot see', 'No connection &lt;yet&gt;.', 'cannot be seen from here', 'Use a team folder']) assert.ok(fresh.includes(text), text);
+  assert.ok(!fresh.includes('Check it in Claude Code'));
+  const half = card({ ...base, steps: [{ part: 'map', state: 'old', detail: 'Again.' }, { part: 'ask', state: 'ready', detail: 'Asks.' }] });
+  for (const text of ['Setup not finished', 'Update 1 part', 'Check it in Claude Code']) assert.ok(half.includes(text), text);
+  const done = card({ ...base, installed: false, steps: [{ part: 'ask', state: 'ready', detail: 'Asks.' }] });
+  assert.ok(done.includes('>Set up<') && done.includes('Show Claude Code') && !done.includes('Set up Claude'));
+  assert.ok(card({ ...base, status: 'restricted', sights: [], steps: [] }).includes('marked restricted'));
+  assert.ok(!card({ ...base, status: 'noProject', sights: [], steps: [] }).includes('<button'));
 });

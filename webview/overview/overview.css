@@ -431,7 +431,8 @@ h2:focus-visible {
   gap: 16px;
 }
 
-.detail h3 {
+.detail h3,
+.card-wide > h3 {
   margin: 8px 0 8px;
   font-size: 0.95rem;
   font-weight: 600;

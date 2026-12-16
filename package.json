@@ -119,6 +119,18 @@
         "icon": "$(repo)"
       },
       {
+        "command": "aiTransformation.openClaude",
+        "title": "Open Claude",
+        "category": "AI Transformation",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "aiTransformation.setUpClaude",
+        "title": "Set Up Claude",
+        "category": "AI Transformation",
+        "icon": "$(sparkle)"
+      },
+      {
         "command": "aiTransformation.openTeam",
         "title": "Open Team Skills",
         "category": "AI Transformation",
@@ -268,6 +280,12 @@
             "type": "boolean",
             "default": true,
             "markdownDescription": "Open Home when nothing else is open: when VS Code starts, and after the last file is closed. **AI Transformation: Open Home** opens it at any time."
+          },
+          "aiTransformation.claude.teamFolder": {
+            "type": "string",
+            "default": "",
+            "scope": "machine",
+            "markdownDescription": "A folder on this computer with your team’s own `ORG_BRIEFING.md` and `.claude/skills`, such as a clone of your team’s template. **Set Up Claude** copies them into each project."
           }
         }
       }

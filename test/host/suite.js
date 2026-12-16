@@ -147,7 +147,7 @@ exports.run = async function run() {
 
     await check('the Studio views and commands are registered', async () => {
       const known = new Set(await vscode.commands.getCommands(true));
-      for (const name of ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup', 'switchLightDark', 'checkProjectFile', 'openRepositories', 'openBacklog', 'openTeam', 'assessTeam']) {
+      for (const name of ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup', 'switchLightDark', 'checkProjectFile', 'openRepositories', 'openBacklog', 'openTeam', 'assessTeam', 'openClaude', 'setUpClaude']) {
         assert.ok(known.has(`aiTransformation.${name}`), `${name} is missing`);
       }
       await vscode.commands.executeCommand('aiTransformation.nav.focus');
@@ -216,6 +216,14 @@ exports.run = async function run() {
         for (const open of ['openBacklog', 'openPulls', 'openPipelines']) await vscode.commands.executeCommand(`aiTransformation.${open}`);
         await sleep(500);
         assert.deepEqual(asked, []);
+        // What Claude Code would need is worked out, and nothing is written until the person says so.
+        const { claude } = await wait((x) => x.claude.status === 'ready' && x.claude.sights[0].reach === 'partly');
+        assert.deepEqual(claude.sights.map((x) => [x.what, x.reach]).slice(0, 2), [['repositories', 'partly'], ['wikis', 'no']]);
+        assert.deepEqual(claude.steps.map((x) => [x.part, x.state]), [['map', 'missing'], ['connection', 'missing'], ['ask', 'missing'], ['guide', 'missing']]);
+        for (const f of ['CLAUDE.md', '.mcp.json', '.claude']) assert.ok(!fs.existsSync(path.join(ws, f)), `${f} was written`);
+        fs.writeFileSync(path.join(ws, '.mcp.json'), '{ not json');
+        await wait((x) => x.claude.steps.find((p) => p.part === 'connection').state === 'blocked');
+        fs.rmSync(path.join(ws, '.mcp.json'));
         delete project.backlog;
         fs.writeFileSync(file, JSON.stringify(project));
         await wait((x) => x.backlog.status === 'absent' && x.backlog.why === 'notListed');

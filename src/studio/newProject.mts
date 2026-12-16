@@ -197,7 +197,7 @@ export class NewProject {
 
   async #continue(): Promise<void> {
     await vscode.commands.executeCommand('aiTransformation.openOverview');
-    for (let i = 0; i < 50 && this.#project.found.status !== 'ready'; i++) await sleep(200);
+    await this.#project.reread();
     if (this.#project.found.status !== 'ready') return;
     await this.#clones.run();
     if (this.#project.found.project.classification !== 'restricted') await this.#claude.setUp();

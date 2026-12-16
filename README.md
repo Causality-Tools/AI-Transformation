@@ -7,7 +7,7 @@ decisions and the backlog are in the [wiki](https://github.com/Causality-Tools/A
 
 ## Start
 
-1. Install **AI Transformation** from VS Code's Extensions view, or from a `.vsix` file with **Extensions: Install from VSIX…**
+1. Install **AI Transformation** from VS Code's Extensions view, once it is published there, or from a `.vsix` file with **Extensions: Install from VSIX…**
    in the Command Palette.
 2. On **Home**, press **Complete Setup** for the look, if you want it.
 3. Press **New project** and paste your Azure DevOps and GitHub addresses, or open a folder that has a
@@ -19,7 +19,7 @@ parts that use Claude. No token, no Azure CLI.
 
 **If you had version 0.9.0 or earlier:** it was installed as `causality-tools.wiki-viewer`. From 0.10.0 it is
 `causality-tools.ai-transformation`, which VS Code takes for another extension, so the old one does not update by itself. Install
-the new one and press **Remove the Old One** when it asks. If you may want the settings you had before Complete Setup, run
+the new one and press **Remove It and Reload** when it asks, which reloads the window. If you may want the settings you had before Complete Setup, run
 **AI Transformation: Undo Setup** first: only the old copy remembers them. Every `wikiViewer.*` command and setting keeps its name.
 
 ## Home and setup

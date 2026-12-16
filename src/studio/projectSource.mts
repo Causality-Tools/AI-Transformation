@@ -21,6 +21,7 @@ export class ProjectSource implements vscode.Disposable {
   #watchers: vscode.Disposable[] = [];
   #found: Found = { status: 'reading' };
   #turn = 0;
+  #latest: Promise<void> = Promise.resolve();
   #timer: NodeJS.Timeout | undefined;
 
   constructor() {
@@ -54,7 +55,22 @@ export class ProjectSource implements vscode.Disposable {
     void this.#read();
   }
 
-  async #read(): Promise<void> {
+  /** Reads the file again now, for something about to act on it just after it was written: the watcher comes later. */
+  async reread(): Promise<void> {
+    let mine = this.#read();
+    for (;;) {
+      await mine;
+      // A newer reading that began meanwhile is the one that counts.
+      if (mine === this.#latest) return;
+      mine = this.#latest;
+    }
+  }
+
+  #read(): Promise<void> {
+    return (this.#latest = this.#readOnce());
+  }
+
+  async #readOnce(): Promise<void> {
     const turn = ++this.#turn;
     const found = await this.#find();
     if (turn !== this.#turn) return;

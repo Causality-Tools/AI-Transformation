@@ -197,9 +197,9 @@ const FORMER = 'causality-tools.wiki-viewer';
 
 /** Steps aside for a copy under the former name, and offers to take it away. Two cannot run in one window. */
 async function replaceFormer() {
-  const remove = 'Remove the Old One';
+  const remove = 'Remove It and Reload';
   const choice = await vscode.window.showWarningMessage(
-    'AI Transformation is installed twice. The older copy, causality-tools.wiki-viewer, is the one running. Removing it leaves your settings as they are now: to have back the ones from before Complete Setup, run Undo Setup first.',
+    'AI Transformation is installed twice. The older copy, causality-tools.wiki-viewer, is the one running. Removing it reloads this window and leaves your settings as they are now: to have back the ones from before Complete Setup, run Undo Setup first.',
     remove,
   );
   if (choice !== remove) return;

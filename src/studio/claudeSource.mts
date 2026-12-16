@@ -124,6 +124,7 @@ export class ClaudeSource implements vscode.Disposable {
 
   /** Set Up Claude: says what would change, shows it if asked, and writes it after a yes. Returns whether it wrote. */
   async setUp(): Promise<boolean> {
+    await this.#project.reread();
     const { found } = this.#project;
     if (found.status !== 'ready') {
       const text = found.status === 'invalid' ? 'The project file has problems. Put them right first.' : 'Set up a project first. Claude is set up from its project file.';

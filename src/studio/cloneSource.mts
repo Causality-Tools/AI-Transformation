@@ -75,8 +75,9 @@ export class CloneSource implements vscode.Disposable {
 
   /** Clone What Is Missing: asks which, then clones them one after another. Returns whether the person went ahead. */
   async run(): Promise<boolean> {
-    const { found } = this.#project;
     if (this.#working) return false;
+    await this.#project.reread();
+    const { found } = this.#project;
     if (found.status !== 'ready') {
       void vscode.window.showInformationMessage('This needs a project file without problems at the top of the open folder.');
       return false;

@@ -1,6 +1,6 @@
 // Builds what the Studio needs at run time. Node 22.18 or later runs it: it imports the TypeScript sources directly.
 //
-//   npm run build     themes/, media/mark-*.svg and schemas/ (committed), and dist/ (not committed):
+//   npm run build     themes/, media/mark-*.svg, media/icon.png and schemas/ (committed), and dist/ (not committed):
 //                     dist/studio.js for the extension host, dist/webview/ for Home, the Overview and the demo
 
 import { build } from 'esbuild';
@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { colorTheme } from '../src/design/colorTheme.mts';
 import { tokensCss } from '../src/design/css.mts';
+import { iconPng } from '../src/design/icon.mts';
 import { markSvg } from '../src/design/mark.mts';
 import { PROJECT_SCHEMA } from '../src/studio/projectSchema.mts';
 
@@ -25,6 +26,7 @@ for (const kind of ['dark', 'light']) {
   write(`themes/ai-transformation-${kind}.json`, `${JSON.stringify(colorTheme(kind), null, 2)}\n`);
   write(`media/mark-${kind}.svg`, markSvg(kind));
 }
+write('media/icon.png', iconPng());
 write('schemas/ai-project.schema.json', `${JSON.stringify(PROJECT_SCHEMA, null, 2)}\n`);
 
 rmSync(at('dist'), { recursive: true, force: true });

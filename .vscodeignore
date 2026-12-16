@@ -1,0 +1,12 @@
+# What goes in the packed extension is named here; everything else stays out.
+**
+!package.json
+!README.md
+!LICENSE
+!src/*.js
+!dist/**
+!media/**
+!themes/**
+!schemas/**
+!examples/**
+**/.DS_Store

@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 
 function makeTree(files) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wiki-viewer-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ait-'));
   for (const [rel, text] of Object.entries(files)) {
     const file = path.join(root, ...rel.split('/'));
     fs.mkdirSync(path.dirname(file), { recursive: true });

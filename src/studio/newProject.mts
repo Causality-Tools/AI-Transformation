@@ -168,7 +168,7 @@ export class NewProject {
       {
         modal: true,
         detail: [
-          `Writes ${fileName} in ${basename(folder)}, with ${[count(project.wikis.length, 'wiki', 'wikis'), count(project.repositories.length, 'repository', 'repositories'), ...(project.backlog ? ['a backlog'] : []), ...(project.pipelines ? [count(project.pipelines.length, 'pipeline', 'pipelines')] : [])].join(', ')}. It holds addresses and no password.`,
+          `Writes ${fileName} in ${basename(folder)}, with ${[count(project.wikis.length, 'wiki', 'wikis'), count(project.repositories.length, 'repository', 'repositories'), ...(project.backlog ? ['a backlog'] : []), ...(project.pipelines ? [count(project.pipelines.length, 'pipeline', 'pipelines')] : [])].join(', ').replace(/, ([^,]*)$/, ' and $1')}. It holds addresses and no password.`,
           ...(leftOut.length ? [`Left out, because of characters a project file cannot hold: ${leftOut.join(', ').slice(0, 300)}.`] : []),
           ...(absent.length ? [`Not found in Azure DevOps with this account, so left out: ${absent.join(', ').slice(0, 300)}.`] : []),
           'Next you choose what to clone, and then set Claude up. You are asked before each.',

@@ -1,29 +1,26 @@
 # AI Transformation
 
-A delivery workbench built as an extension of official VS Code. It brings together a project's living wiki,
-backlog, repositories and pipelines, for developers and project managers alike. This is early work. Today the
-extension is the Wiki Viewer described below, an Overview of your project's repositories with its backlog, pull
-requests and pipelines from Azure DevOps and pull requests from GitHub, and a made-up demo project. The plan, the
+One place in VS Code for everything a project is made of: its wikis, backlog, pull requests, pipelines and repositories,
+from Azure DevOps and GitHub, for developers and project managers alike. It sets up
+[Claude Code](https://code.claude.com/docs) too, so that Claude knows where everything is. This is early work. The plan, the
 decisions and the backlog are in the [wiki](https://github.com/Causality-Tools/AI-Transformation/wiki).
 
-**If you had Wiki Viewer:** from version 0.4.1 VS Code lists this extension as **AI Transformation**. It is the same
-extension under a new name. It keeps its identity, `causality-tools.wiki-viewer`, and every `wikiViewer.*` command and
-setting, so an installed copy updates in place and there is nothing to change. The repository was called
-`vsc-wiki-viewer`.
+## Start
 
-## Install
+1. Install **AI Transformation** from VS Code's Extensions view, or from a `.vsix` file with **Extensions: Install from VSIX…**
+   in the Command Palette.
+2. On **Home**, press **Complete Setup** for the look, if you want it.
+3. Press **New project** and paste your Azure DevOps and GitHub addresses, or open a folder that has a
+   [project file](#the-project-file).
+4. Press **Clone what is missing**, then **Set Up Claude**.
 
-1. Clone this repo, then build it: `npm ci && npm run build`.
-2. In VS Code, run **Developer: Install Extension from Location…** from the Command Palette and choose the
-   clone's folder.
-3. Run **Developer: Reload Window**.
+You need Git, and [Node.js](https://nodejs.org) for Claude's connection to Azure DevOps. Claude Code is needed only for the
+parts that use Claude. No token, no Azure CLI.
 
-To try a change without installing it, open the folder in VS Code and press F5. That starts an Extension
-Development Host window with the extension loaded.
-
-Without the build, the Wiki Viewer still works and the Studio side bar says that it could not load.
-
-Then press **Complete Setup**, below.
+**If you had version 0.9.0 or earlier:** it was installed as `causality-tools.wiki-viewer`. From 0.10.0 it is
+`causality-tools.ai-transformation`, which VS Code takes for another extension, so the old one does not update by itself. Install
+the new one and press **Remove the Old One** when it asks. If you may want the settings you had before Complete Setup, run
+**AI Transformation: Undo Setup** first: only the old copy remembers them. Every `wikiViewer.*` command and setting keeps its name.
 
 ## Home and setup
 
@@ -328,12 +325,15 @@ colours. The same tokens produce:
   palette into the native workbench and the editor;
 - `--at-*` CSS custom properties for the Studio's webviews. In VS Code's high-contrast themes these defer to the
   theme's own colours;
-- the mark for tab icons, `media/mark-*.svg`, drawn in `src/design/mark.mts`.
+- the mark for tab icons, `media/mark-*.svg`, drawn in `src/design/mark.mts`, and the extension's own icon, `media/icon.png`.
 
 A unit test measures each foreground and background pairing the tokens are used for against WCAG 2.2 AA: 4.5:1 for
 text, 3:1 for control borders and focus.
 
 ## Develop
+
+To try a change, open this folder in VS Code and press F5. That starts an Extension Development Host window with the extension
+loaded. Without the build, the Wiki Viewer still works and the Studio side bar says that it could not load.
 
 Node 22.18 or later. Install the locked development tools (install scripts are off, see `.npmrc`):
 
@@ -345,6 +345,7 @@ npm test            # node --test: wiki model, link rewriting, table of contents
                     # data and messages, setup and undo, project files, repositories, the backlog and its Azure
                     # DevOps reader, team reports, and the webviews rendered to HTML
 npm run test:host   # builds, then runs the extension in a real VS Code window, on made-up wikis
+npm run package     # checks, tests and builds, then packs ai-transformation-<version>.vsix
 ```
 
 The Wiki Viewer's own files are JavaScript. New code is TypeScript: `.mts` files, which Node runs directly, so
@@ -392,7 +393,10 @@ A script cannot click, so after a change also check by hand:
 7. In the demo, go from each card to its list and details and back, with the mouse and with the keyboard alone;
    open a wiki page and a file from it.
 
+`.vscodeignore` names what goes into the packed extension; everything else stays out. How a version is published is in the
+[wiki](https://github.com/Causality-Tools/AI-Transformation/wiki/Publishing).
+
 ## Licence
 
 The code is Apache-2.0. See [LICENSE](LICENSE). The licence does not cover the Causality Tools name and mark
-(`src/design/mark.mts` and `media/mark-*.svg`): if you publish your own version, use your own name and mark.
+(`src/design/mark.mts`, `media/mark-*.svg` and `media/icon.png`): if you publish your own version, use your own name and mark.

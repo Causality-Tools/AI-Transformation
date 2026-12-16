@@ -222,7 +222,7 @@ function wikiPlugin(md, { rootFor, exists = isFile }) {
         if (wiki && wiki.kind === 'ado') rewriteTokens(tokens, doc.fsPath, wiki.dir, exists);
       }
     } catch (err) {
-      console.error('[wiki-viewer] link rewrite failed', err);
+      console.error('[ai-transformation] link rewrite failed', err);
     }
     return render.call(this, tokens, options, env);
   };

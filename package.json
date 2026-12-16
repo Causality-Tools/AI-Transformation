@@ -1,8 +1,8 @@
 {
-  "name": "wiki-viewer",
+  "name": "ai-transformation",
   "displayName": "AI Transformation",
-  "description": "A delivery workbench in VS Code. Today it reads GitHub and Azure DevOps wikis in their own page order, with a Home page, an Overview of your project's repositories and its Azure DevOps backlog, pull requests and pipelines, and a made-up demo project. Formerly Wiki Viewer.",
-  "version": "0.9.0",
+  "description": "One place for a project's wikis, backlog, pull requests, pipelines and repositories, from Azure DevOps and GitHub, and a Claude Code that knows where everything is.",
+  "version": "0.10.0",
   "publisher": "causality-tools",
   "license": "Apache-2.0",
   "repository": {
@@ -12,14 +12,31 @@
   "engines": {
     "vscode": "^1.90.0"
   },
+  "homepage": "https://github.com/Causality-Tools/AI-Transformation/wiki",
+  "bugs": {
+    "url": "https://github.com/Causality-Tools/AI-Transformation/issues"
+  },
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#10151E",
+    "theme": "dark"
+  },
+  "preview": true,
   "categories": [
+    "AI",
+    "Visualization",
     "Other"
   ],
   "keywords": [
-    "wiki",
-    "markdown",
     "azure devops",
-    "github wiki"
+    "backlog",
+    "claude",
+    "claude code",
+    "github",
+    "markdown",
+    "pipelines",
+    "pull requests",
+    "wiki"
   ],
   "main": "./src/extension.js",
   "activationEvents": [
@@ -32,7 +49,8 @@
     "check": "tsc -p . && tsc -p webview",
     "test": "node --test test/*.test.js test/*.test.mts",
     "test:host": "npm run build && node test/host/run.js",
-    "vscode:prepublish": "npm run build"
+    "vscode:prepublish": "npm run check && npm test && npm run build",
+    "package": "vsce package"
   },
   "contributes": {
     "viewsContainers": {
@@ -308,6 +326,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@types/vscode": "1.90.0",
+    "@vscode/vsce": "4.1.1",
     "esbuild": "0.28.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",

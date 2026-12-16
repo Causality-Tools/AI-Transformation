@@ -141,21 +141,28 @@ export class CloneSource implements vscode.Disposable {
     if (problems.length) {
       void vscode.window.showWarningMessage(`${text} Check that you can open it in a browser, and that Git can sign in.`, 'Show Git’s Log').then((c) => c && vscode.commands.executeCommand('git.showOutput'));
     } else void vscode.window.setStatusBarMessage(text, 10_000);
-    for (const b of branches) await this.#offerBranch(b.part, b.actual);
+    if (branches.length) await this.#offerBranches(branches);
   }
 
-  /** The project file names a branch that is not there: the repository's own main one can go in its place. */
-  async #offerBranch(part: Part, actual: string): Promise<void> {
+  /** The project file names a branch that is not there: the one the clone is on can go in its place. Asked in a dialog,
+   *  since what comes next waits for the answer. */
+  async #offerBranches(wrong: { part: Part; actual: string }[]): Promise<void> {
     const { found } = this.#project;
     const fix = 'Put It Right';
-    const choice = await vscode.window.showWarningMessage(`${part.id} has no branch “${part.branch}”, which the project file names. It is on “${actual}”.`, fix);
+    const choice = await vscode.window.showInformationMessage(
+      wrong.length === 1 ? 'Put one branch right in the project file?' : `Put ${wrong.length} branches right in the project file?`,
+      { modal: true, detail: wrong.map(({ part, actual }) => `${part.id} has no branch “${part.branch}”. It is on “${actual}”.`).join('\n') },
+      fix,
+    );
     if (choice !== fix || found.status !== 'ready') return;
     const file = found.uri.fsPath;
-    const text = await readFile(file, 'utf8');
-    const index = found.project[part.list].findIndex((c) => c.id === part.id);
-    const after = withBranch(text, readSource(text).find([part.list, index, 'branch']).start, actual);
-    if (after) await writeFile(file, after);
-    else void vscode.window.showWarningMessage('The project file is not written as expected. Change the branch in it yourself.');
+    let text = await readFile(file, 'utf8');
+    for (const { part, actual } of wrong) {
+      const after = withBranch(text, readSource(text).find([part.list, found.project[part.list].findIndex((c) => c.id === part.id), 'branch']).start, actual);
+      if (!after) return void vscode.window.showWarningMessage('The project file is not written as expected. Change the branch in it yourself.');
+      text = after;
+    }
+    await writeFile(file, text);
   }
 
   dispose(): void {

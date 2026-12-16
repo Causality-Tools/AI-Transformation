@@ -169,7 +169,7 @@ function loadStudio(context, wiki) {
   try {
     require('../dist/studio.js').activate(context, wiki);
   } catch (err) {
-    console.error('[wiki-viewer] the Studio views did not load; the wiki still works', err);
+    console.error('[ai-transformation] the Studio views did not load; the wiki still works', err);
     const notice = 'The Studio views could not load. The Wiki views still work. Details are in the extension log.';
     try {
       const nav = vscode.window.createTreeView('aiTransformation.nav', {
@@ -180,8 +180,8 @@ function loadStudio(context, wiki) {
     } catch {
       // The Studio got as far as registering its own view.
     }
-    const commands = ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup', 'switchLightDark', 'checkProjectFile', 'openRepositories', 'openBacklog', 'openTeam', 'assessTeam'];
-    for (const id of commands.map((name) => `aiTransformation.${name}`)) {
+    const commands = context.extension.packageJSON.contributes.commands.map((c) => c.command);
+    for (const id of commands.filter((c) => c.startsWith('aiTransformation.'))) {
       try {
         // Not returned: a caller would wait until the person dismisses the warning.
         context.subscriptions.push(vscode.commands.registerCommand(id, () => void vscode.window.showWarningMessage(notice)));
@@ -192,7 +192,31 @@ function loadStudio(context, wiki) {
   }
 }
 
+/** This extension under the name it had before 0.10.0. VS Code takes it for another one, with the same commands. */
+const FORMER = 'causality-tools.wiki-viewer';
+
+/** Steps aside for a copy under the former name, and offers to take it away. Two cannot run in one window. */
+async function replaceFormer() {
+  const remove = 'Remove the Old One';
+  const choice = await vscode.window.showWarningMessage(
+    'AI Transformation is installed twice. The older copy, causality-tools.wiki-viewer, is the one running. Removing it leaves your settings as they are now: to have back the ones from before Complete Setup, run Undo Setup first.',
+    remove,
+  );
+  if (choice !== remove) return;
+  try {
+    await vscode.commands.executeCommand('workbench.extensions.uninstallExtension', FORMER);
+    await vscode.commands.executeCommand('workbench.action.reloadWindow');
+  } catch (err) {
+    console.error('[ai-transformation] the old version could not be removed', err);
+    void vscode.window.showErrorMessage('The old version could not be removed. Uninstall it in the Extensions view, then reload the window.');
+  }
+}
+
 function activate(context) {
+  if (vscode.extensions.getExtension(FORMER)) {
+    void replaceFormer();
+    return { extendMarkdownIt: (md) => md };
+  }
   const tree = new WikiTree();
   // The same pages in two places: the Explorer, and the Studio's own side bar.
   const explorer = vscode.window.createTreeView('wikiViewer.pages', { treeDataProvider: tree, showCollapseAll: true });
@@ -215,7 +239,7 @@ function activate(context) {
     try {
       wikis = await detect();
     } catch (err) {
-      console.error('[wiki-viewer] finding wikis failed', err);
+      console.error('[ai-transformation] finding wikis failed', err);
       wikis = [];
     }
     loaded = true;

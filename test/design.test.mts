@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { inflateSync } from 'node:zlib';
 import { colorTheme } from '../src/design/colorTheme.mts';
 import { audit, contrast } from '../src/design/contrast.mts';
 import { tokensCss } from '../src/design/css.mts';
+import { ICON_SIZE, iconPixels } from '../src/design/icon.mts';
 import { markSvg } from '../src/design/mark.mts';
 import { TOKENS, TOKEN_NAMES, cssVar, type ThemeKind } from '../src/design/tokens.mts';
 
@@ -65,4 +67,13 @@ test('mark: the committed files are up to date, and use the tokens', () => {
   }
   // The circle nearest the background's own colour still stands out from it.
   for (const kind of KINDS) assert.ok(contrast(TOKENS[kind]['mark.top'], TOKENS[kind]['surface.base']) >= 3, kind);
+});
+
+test('icon: media/icon.png is the mark as it is drawn now, at a size the Marketplace takes', () => {
+  const png = readFileSync(new URL('../media/icon.png', import.meta.url));
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20), ICON_SIZE >= 128], [ICON_SIZE, ICON_SIZE, true]);
+  const data = png.subarray(41, 41 + png.readUInt32BE(33));
+  const rows = inflateSync(data);
+  const pixels = Buffer.concat(Array.from({ length: ICON_SIZE }, (_, y) => rows.subarray(y * (ICON_SIZE * 4 + 1) + 1, (y + 1) * (ICON_SIZE * 4 + 1))));
+  assert.ok(pixels.equals(iconPixels()), 'run npm run build to refresh media/icon.png');
 });

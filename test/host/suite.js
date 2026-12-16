@@ -9,7 +9,7 @@ const path = require('path');
 const vscode = require('vscode');
 const { BAD_PROJECTS, GOOD_PROJECT, HOME_LINKS, SETUP_LINKS } = require('./fixture');
 
-const ID = 'causality-tools.wiki-viewer';
+const ID = 'causality-tools.ai-transformation';
 const PREVIEW = 'vscode.markdown.preview.editor';
 const COMMANDS = ['wikiViewer.refresh', 'wikiViewer.revealCurrent', 'wikiViewer.openSource', 'wikiViewer.openPage'];
 

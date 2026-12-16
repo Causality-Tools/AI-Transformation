@@ -91,7 +91,11 @@ class WikiTree {
   link(node, parent, id) {
     node.parent = parent;
     node.id = id;
-    if (node.file && !this.byFile.has(node.file)) this.byFile.set(node.file, node);
+    if (node.file) {
+      // As VS Code writes it, which on Windows differs in the case of the drive letter.
+      const key = vscode.Uri.file(node.file).fsPath;
+      if (!this.byFile.has(key)) this.byFile.set(key, node);
+    }
     const used = new Map();
     for (const child of node.children) {
       const key = child.file || `${child.kind}:${child.name}`;
@@ -181,9 +185,7 @@ async function swapView(uri, viewType) {
 }
 
 /** Opens a page ready to type in: in the rich editor, or as its source text where there is none. */
-async function editPage(target) {
-  const uri = pageUri(target);
-  if (!uri) return;
+async function editPage(uri) {
   if (hasEditor()) {
     try {
       return await swapView(uri, EDITOR);
@@ -195,9 +197,7 @@ async function editPage(target) {
 }
 
 /** Saves the page and goes back to reading it. A page that cannot be saved stays open as it is. */
-async function readPage(target) {
-  const uri = pageUri(target);
-  if (!uri) return;
+async function readPage(uri) {
   const doc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
   if (doc && doc.isDirty && !(await doc.save())) return;
   await swapView(uri, PREVIEW);
@@ -289,6 +289,12 @@ function activate(context) {
     targets.forEach((v, i) => v.reveal(node, { select: true, focus: focus && i === 0, expand: false }).then(undefined, () => {}));
   };
 
+  // Only a wiki's own pages: not the demo's, which are part of the extension, nor any other Markdown file.
+  const onPage = (act) => (target) => {
+    const uri = pageUri(target);
+    return uri && uri.scheme === 'file' && tree.nodeFor(uri.fsPath) ? act(uri) : undefined;
+  };
+
   const load = async () => {
     try {
       wikis = await detect();
@@ -337,8 +343,8 @@ function activate(context) {
         preserveFocus: true,
       }),
     ),
-    vscode.commands.registerCommand('aiTransformation.editPage', editPage),
-    vscode.commands.registerCommand('aiTransformation.readPage', readPage),
+    vscode.commands.registerCommand('aiTransformation.editPage', onPage(editPage)),
+    vscode.commands.registerCommand('aiTransformation.readPage', onPage(readPage)),
     vscode.commands.registerCommand('wikiViewer.openSource', (node) => {
       const target = pageUri(node);
       if (target) vscode.window.showTextDocument(target, { preview: false });

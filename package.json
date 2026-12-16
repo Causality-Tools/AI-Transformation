@@ -285,11 +285,11 @@
         },
         {
           "command": "aiTransformation.editPage",
-          "when": "activeCustomEditorId == 'vscode.markdown.preview.editor'"
+          "when": "activeCustomEditorId == 'vscode.markdown.preview.editor' && resourcePath in aiTransformation.wikiPages"
         },
         {
           "command": "aiTransformation.readPage",
-          "when": "activeCustomEditorId == 'vscode.markdown.editor'"
+          "when": "activeCustomEditorId == 'vscode.markdown.editor' && resourcePath in aiTransformation.wikiPages"
         },
         {
           "command": "aiTransformation.undoSetup",

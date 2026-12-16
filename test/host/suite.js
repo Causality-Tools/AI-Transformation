@@ -127,6 +127,19 @@ exports.run = async function run() {
       fs.writeFileSync(file, before);
     });
 
+    await check('Edit leaves a Markdown file that is in no wiki as it is, the demo’s pages included', async () => {
+      const file = path.join(ws, 'examples', 'demo-atlas', 'wiki', 'Home.md');
+      await vscode.commands.executeCommand('wikiViewer.openPage', { file });
+      const view = () => tabs().filter((t) => t.input instanceof vscode.TabInputCustom && t.input.uri.fsPath === file).map((t) => t.input.viewType);
+      assert.ok(await until(() => view().join() === PREVIEW));
+      await vscode.commands.executeCommand('aiTransformation.editPage');
+      await vscode.commands.executeCommand('aiTransformation.editPage', { file });
+      await sleep(1000);
+      assert.equal(view().join(), PREVIEW);
+      await closeAll();
+      await vscode.commands.executeCommand('wikiViewer.openPage', { file: path.join(github, 'Getting-Started.md') });
+    });
+
     await check('Home makes way for a page, returns when the last tab closes, and stays closed once closed by hand', async () => {
       assert.ok(await until(() => !homeTab()), 'Home did not make way for the page');
       await closeAll();

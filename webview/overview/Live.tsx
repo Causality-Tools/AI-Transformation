@@ -4,9 +4,14 @@
 import type { ReactNode } from 'react';
 import type { Absence, Live, Ready, Unread } from '../../src/studio/feed.mts';
 import type { OverviewAction } from '../../src/studio/protocol.mts';
+import type { Host } from '../../src/studio/pulls.mts';
 import { Time, When } from '../shared.tsx';
 
 export type Act = (type: OverviewAction) => void;
+
+export const HOST: Record<Host, string> = { azure: 'Azure DevOps', github: 'GitHub' };
+/** Cards that read one place need not name it on their button. */
+const AZURE: readonly Host[] = ['azure'];
 
 type Any = Live<object>;
 type AnyReady = Ready<object>;
@@ -63,6 +68,13 @@ export function NotRead({ unread }: { unread: readonly Unread[] }) {
   );
 }
 
+/** Signs in to one place, naming it where there could be doubt. */
+export const Connect = ({ host, named, act }: { host: Host; named: boolean; act: Act }) => (
+  <button type="button" className="button" onClick={() => act(`${host}.connect`)}>
+    Connect{named && ` to ${HOST[host]}`}
+  </button>
+);
+
 /** One card, in whichever state its data is. `children` draws a reading. */
 export function LiveCard<Shown extends object>({
   id,
@@ -72,6 +84,7 @@ export function LiveCard<Shown extends object>({
   signIn,
   reading,
   refresh,
+  hosts = AZURE,
   act,
   children,
 }: {
@@ -83,6 +96,8 @@ export function LiveCard<Shown extends object>({
   signIn: string;
   reading: string;
   refresh: OverviewAction;
+  /** The places this card reads for this project. */
+  hosts?: readonly Host[];
   act: Act;
   children: (state: Ready<Shown>) => ReactNode;
 }) {
@@ -99,9 +114,11 @@ export function LiveCard<Shown extends object>({
                 {state.note}
               </p>
             )}
-            <button type="button" className="button" onClick={() => act('azure.connect')}>
-              Connect
-            </button>
+            <div className="actions">
+              {hosts.map((h) => (
+                <Connect key={h} host={h} named={hosts !== AZURE} act={act} />
+              ))}
+            </div>
           </>
         );
       case 'reading':
@@ -120,11 +137,12 @@ export function LiveCard<Shown extends object>({
               <button type="button" className="button button-quiet" onClick={() => act(refresh)}>
                 Try again
               </button>
-              {state.failure === 'denied' && (
-                <button type="button" className="button button-quiet" onClick={() => act('azure.otherAccount')}>
-                  Use another account
-                </button>
-              )}
+              {state.failure === 'denied' &&
+                hosts.map((h) => (
+                  <button key={h} type="button" className="button button-quiet" onClick={() => act(`${h}.otherAccount`)}>
+                    Use another {hosts !== AZURE && `${HOST[h]} `}account
+                  </button>
+                ))}
             </div>
           </>
         );

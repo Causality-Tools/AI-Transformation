@@ -3,12 +3,13 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, realpathSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { outcomeOf, type Access } from '../src/studio/azureClient.mts';
+import { outcomeOf } from '../src/studio/azureClient.mts';
 import { AzurePipelines, pipelinesOf, stepsOf, type PipelinePlan } from '../src/studio/azurePipelines.mts';
 import { counted } from '../src/studio/backlog.mts';
 import { fileInClone } from '../src/studio/cloneFile.mts';
 import { overviewState } from '../src/studio/overview.mts';
 import { MAX_PIPELINES, MAX_RUNS, PipelinesFeed, countedPipelines, type Pipeline, type PipelinesState, type Run } from '../src/studio/pipelines.mts';
+import type { Access } from '../src/studio/http.mts';
 import type { ProjectFile } from '../src/studio/projectFile.mts';
 import { PROTOCOL_VERSION, parseToExtension, parseToWebview } from '../src/studio/protocol.mts';
 import { MAX_ITEMS, ProviderError } from '../src/studio/provider.mts';
@@ -142,8 +143,8 @@ test('protocol: pipelines cross only in the shape the extension builds, and a fu
   const runs = Array.from({ length: MAX_RUNS }, () => ({ ...run, number: wide(260), branch: wide(300), by: wide(200) }));
   const full = { ...ready, items: Array.from({ length: MAX_PIPELINES }, () => ({ ...pipeline, name: wide(400), runs })) };
   const sprint = counted({ ...SPRINT, items: Array.from({ length: MAX_ITEMS }, (_, i) => ({ ...SPRINT.items[0]!, id: i + 1, title: wide(255), assignedTo: wide(200) })) });
-  const pull: Pull = { key: 'p0-1', number: 1, repository: 'web', title: wide(400), status: 'open', draft: false, conflicts: false, review: 'awaiting', author: wide(200), from: wide(300), into: wide(300), openedAt: live.observedAt, mergedAt: null };
-  const pulls = countedPulls({ items: Array.from({ length: MAX_PULLS }, () => pull), unread: [], more: true }, 0);
+  const pull: Pull = { key: 'p0-1', host: 'azure', number: 1, repository: 'web', title: wide(400), status: 'open', draft: false, conflicts: false, review: 'awaiting', author: wide(200), from: wide(300), into: wide(300), openedAt: live.observedAt, mergedAt: null };
+  const pulls = countedPulls({ items: Array.from({ length: MAX_PULLS }, () => pull), unread: [], more: true });
   assert.ok(parseToWebview(state(full, { backlog: { ...live, ...sprint }, pulls: { ...live, ...pulls } })), 'a full Overview is too big to send');
 
   const answer = (payload: unknown) => parseToWebview({ v, requestId: 's', type: 'run.state', payload });

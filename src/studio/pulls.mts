@@ -11,7 +11,11 @@ export const MAX_PULLS_EACH = 100;
 export const MAX_PULLS = 200;
 export const MAX_REVIEWERS = 50;
 export const MAX_LINKED = 50;
-export const MAX_CHECKS = 10;
+export const MAX_CHECKS = 100;
+
+export const HOSTS = ['azure', 'github'] as const;
+/** Where a repository lives. */
+export type Host = (typeof HOSTS)[number];
 
 export const PULL_STATUSES = ['open', 'merged'] as const;
 export const VOTES = ['approved', 'suggestions', 'none', 'waiting', 'rejected', 'declined'] as const;
@@ -29,6 +33,7 @@ export interface Reviewer {
 export interface Pull {
   /** Opaque: which of the project's repositories, and the number there. */
   key: string;
+  host: Host;
   number: number;
   /** The project file's name for the repository. */
   repository: string;
@@ -52,19 +57,21 @@ export interface LinkedItem {
   state: string;
 }
 
-/** A pipeline run that checked a pull request. */
+/** Something that checked a pull request: a pipeline run on Azure DevOps, a check or status on GitHub. */
 export interface CheckRun {
-  id: number;
+  /** An Azure DevOps run's own, by which the Pipelines card can be found to list it. */
+  id: number | null;
   pipeline: string;
-  number: string;
+  number: string | null;
   outcome: Outcome;
 }
 
 export interface PullDetail {
   reviewers: Reviewer[];
   items: LinkedItem[];
-  /** Newest first. Null when this account may not see the runs. */
+  /** Null when this account may not see them. */
   checks: CheckRun[] | null;
+  moreChecks: boolean;
   /** As it was written: formatting and pictures are left at the provider. */
   description: string;
   cut: boolean;
@@ -80,8 +87,6 @@ export interface PullsShown extends PullsPage {
   open: number;
   awaiting: number;
   merged: number;
-  /** Repositories in the project file that are not on Azure DevOps, so are not read. */
-  elsewhere: number;
 }
 
 export type PullsState = Live<PullsShown>;
@@ -90,7 +95,6 @@ export type PullState = { key: string } & Found<PullDetail>;
 
 export interface PullsProvider {
   readonly source: string;
-  readonly elsewhere: number;
   pulls(signal: AbortSignal): Promise<PullsPage>;
   pull(key: string, signal: AbortSignal): Promise<PullDetail>;
 }
@@ -106,19 +110,18 @@ export function reviewOf(reviewers: readonly Reviewer[]): ReviewState {
 }
 
 /** Every number counted from the list it describes. */
-export function countedPulls(page: PullsPage, elsewhere: number): PullsShown {
+export function countedPulls(page: PullsPage): PullsShown {
   return {
     ...page,
     open: page.items.filter((p) => p.status === 'open').length,
     awaiting: page.items.filter(isAwaiting).length,
     merged: page.items.filter((p) => p.status === 'merged').length,
-    elsewhere,
   };
 }
 
 export class PullsFeed extends Feed<PullsProvider, PullsShown> {
   protected async read(provider: PullsProvider, signal: AbortSignal): Promise<PullsShown> {
-    return countedPulls(await provider.pulls(signal), provider.elsewhere);
+    return countedPulls(await provider.pulls(signal));
   }
 
   /** Only a pull request in the list now can be asked for. */

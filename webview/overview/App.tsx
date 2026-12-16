@@ -9,12 +9,14 @@ import type { RepoRow, RepositoriesState } from '../../src/studio/repositories.m
 import type { Look } from '../../src/studio/setup.mts';
 import type { ItemState } from '../../src/studio/backlog.mts';
 import type { RunState } from '../../src/studio/pipelines.mts';
-import type { PullState } from '../../src/studio/pulls.mts';
+import { HOSTS, type PullState } from '../../src/studio/pulls.mts';
 import { REPORT_ID, type ReportState } from '../../src/studio/team.mts';
 import { Brand, Time, plural } from '../shared.tsx';
 import { BacklogCard, BacklogItem, BacklogList, type BacklogNav } from './Backlog.tsx';
+import { HOST } from './Live.tsx';
 import { PipelinesCard, PipelinesList, RunScreen, type PipelinesNav } from './Pipelines.tsx';
 import { PullScreen, PullsCard, PullsList, type PullsNav } from './Pulls.tsx';
+import { mark } from './mark.mts';
 import { PersonScreen, ReportScreen, TeamCard, type TeamNav } from './Team.tsx';
 
 type Post = (message: ToExtension) => void;
@@ -28,17 +30,16 @@ const LOOKS: readonly { look: Look; label: string }[] = [
   { look: 'auto', label: 'Match computer' },
 ];
 
-/** One sign-in serves every card, so leaving it is in one place. */
-function Account({ connected, act }: { connected: boolean; act: Act }) {
-  if (!connected) return null;
-  return (
-    <p className="account">
-      Connected to Azure DevOps
-      <button type="button" className="link" onClick={() => act('azure.disconnect')}>
-        Disconnect
+/** One sign-in serves every card that reads from a place, so leaving it is in one place too. */
+function Accounts({ hosts, act }: { hosts: OverviewState['hosts']; act: Act }) {
+  return HOSTS.filter((h) => hosts[h].connected).map((h) => (
+    <p key={h} className="account">
+      Connected to {HOST[h]}
+      <button type="button" className="link" onClick={() => act(`${h}.disconnect`)}>
+        Disconnect<span className="visually-hidden"> from {HOST[h]}</span>
       </button>
     </p>
-  );
+  ));
 }
 
 /** Not shown under a high-contrast theme, where `look` is null. */
@@ -281,7 +282,7 @@ export function savedTrail(raw: unknown): View[] | undefined {
   return trail[0]?.kind === 'overview' ? trail : undefined;
 }
 
-function Crumbs({ trail, back }: { trail: View[]; back: (to: number) => void }) {
+function Crumbs({ trail, pull, back }: { trail: View[]; pull: (key: string) => string; back: (to: number) => void }) {
   const title = (v: View) => {
     switch (v.kind) {
       case 'overview':
@@ -293,7 +294,7 @@ function Crumbs({ trail, back }: { trail: View[]; back: (to: number) => void }) 
       case 'pulls':
         return 'Pull requests';
       case 'pull':
-        return `!${v.key.split('-')[1]}`;
+        return pull(v.key);
       case 'pipelines':
         return 'Pipelines';
       case 'run':
@@ -470,6 +471,10 @@ export function App({
     file: (key) => onRow('pipelines.file', key),
     pull: pullsNav.pull,
   };
+  const pullName = (key: string) => {
+    const p = pulls?.status === 'ready' ? pulls.items.find((x) => x.key === key) : undefined;
+    return p ? mark(p) : 'Pull request';
+  };
   const known = backlog?.status === 'ready' ? backlog.items : [];
 
   const team: TeamNav = {
@@ -506,14 +511,14 @@ export function App({
             'Loading…'
           )}
         </p>
-        {state && <Account connected={state.connected} act={act} />}
+        {state && <Accounts hosts={state.hosts} act={act} />}
       </header>
-      {shown.length > 1 && <Crumbs trail={shown} back={(to) => go(shown.slice(0, to + 1))} />}
+      {shown.length > 1 && <Crumbs trail={shown} pull={pullName} back={(to) => go(shown.slice(0, to + 1))} />}
       {backlog?.status === 'ready' && view.kind === 'backlog' && <BacklogList state={backlog} nav={nav} />}
       {backlog?.status === 'ready' && viewed && (
         <BacklogItem state={backlog} item={viewed} found={found?.id === viewed.id ? found : undefined} nav={nav} />
       )}
-      {pulls?.status === 'ready' && view.kind === 'pulls' && <PullsList state={pulls} nav={pullsNav} />}
+      {state && pulls?.status === 'ready' && view.kind === 'pulls' && <PullsList state={pulls} hosts={state.hosts} nav={pullsNav} />}
       {pulls?.status === 'ready' && pull && (
         <PullScreen state={pulls} pull={pull} found={pullFound?.key === pull.key ? pullFound : undefined} known={known} pipelines={pipelines?.status === 'ready' ? pipelines.items : []} nav={pullsNav} />
       )}
@@ -534,7 +539,7 @@ export function App({
       {state && view.kind === 'overview' && (
         <main className="grid">
           <BacklogCard state={state.backlog} nav={nav} />
-          <PullsCard state={state.pulls} nav={pullsNav} />
+          <PullsCard state={state.pulls} hosts={state.hosts} nav={pullsNav} />
           <PipelinesCard state={state.pipelines} nav={pipelinesNav} />
           <WikiCard state={state} act={act} openWiki={openWiki} />
           <RepositoriesCard state={state.repositories} act={act} />

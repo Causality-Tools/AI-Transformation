@@ -568,6 +568,10 @@ h2:focus-visible {
   gap: 8px;
 }
 
+.warning p {
+  margin: 0 0 8px;
+}
+
 /* A provider's own text, with its line breaks. */
 .prose {
   margin: 0;

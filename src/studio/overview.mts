@@ -4,7 +4,7 @@ import type { BacklogState } from './backlog.mts';
 import type { CLASSIFICATIONS } from './projectSchema.mts';
 import { READING, type RepositoriesState } from './repositories.mts';
 import type { PipelinesState } from './pipelines.mts';
-import type { PullsState } from './pulls.mts';
+import type { Host, PullsState } from './pulls.mts';
 import { SECTIONS, type Availability } from './sections.mts';
 import type { Look } from './setup.mts';
 import { NO_TEAM, type TeamState } from './team.mts';
@@ -44,6 +44,16 @@ export type ProjectView =
   | { status: 'invalid'; problems: number }
   | { status: 'ready'; name: string; classification: (typeof CLASSIFICATIONS)[number] };
 
+/** One of the places live data comes from. */
+export interface HostView {
+  /** How many of the project file's repositories are there. */
+  repositories: number;
+  connected: boolean;
+  /** Why signing in did not work, if it was tried. */
+  note: string | null;
+}
+const NO_HOST: HostView = { repositories: 0, connected: false, note: null };
+
 export interface OverviewState {
   /** When the extension last read the wikis, as ISO UTC; null while they are still being read. */
   observedAt: string | null;
@@ -60,8 +70,7 @@ export interface OverviewState {
   sections: SectionCard[];
   /** The colours in use: one of ours, 'other', or null under a high-contrast theme, when there is nothing to pick. */
   look: Look | 'other' | null;
-  /** Whether the person is connected to any of the project's Azure DevOps organisations. */
-  connected: boolean;
+  hosts: Record<Host, HostView>;
 }
 
 export function wikiId(index: number): string {
@@ -86,7 +95,7 @@ export function overviewState(input: {
   pulls?: PullsState;
   pipelines?: PipelinesState;
   team?: TeamState;
-  connected?: boolean;
+  hosts?: Partial<Record<Host, HostView>>;
 }): OverviewState {
   return {
     observedAt: input.wikis && input.observedAt ? input.observedAt.toISOString() : null,
@@ -105,6 +114,6 @@ export function overviewState(input: {
       detail,
     })),
     look: input.look,
-    connected: input.connected ?? false,
+    hosts: { azure: NO_HOST, github: NO_HOST, ...input.hosts },
   };
 }

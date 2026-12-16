@@ -1,6 +1,7 @@
 // Reads a backlog from Azure DevOps. The client it is given can only read.
 
-import { AzureClient, HOST, NoSuchThing, isId, isObj, list, segment, str, type Access } from './azureClient.mts';
+import { AzureClient, HOST, NoSuchThing, segment } from './azureClient.mts';
+import { isId, isObj, list, str, type Access } from './http.mts';
 import {
   MAX_DETAIL_CHARS,
   MAX_ITEMS,

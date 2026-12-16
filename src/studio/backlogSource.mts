@@ -20,10 +20,10 @@ export class BacklogSource extends LiveSource<BacklogProvider, BacklogShown, Bac
   #target: Target | undefined;
 
   constructor(project: ProjectSource, accounts: AzureAccounts) {
-    super(project, accounts, (changed) => new BacklogFeed(changed), (file) => {
+    super(project, [accounts], (changed) => new BacklogFeed(changed), (file) => {
       const target = targetOf(file);
       this.#target = target;
-      return target && { reads: target, source: sourceOf(target), organizations: [target.organization], provider: (access) => new AzureBacklog(target, access(target.organization)!) };
+      return target && { reads: target, source: sourceOf(target), signIns: [{ accounts, place: target.organization }], provider: () => new AzureBacklog(target, accounts.access(target.organization)!) };
     });
   }
 

@@ -4,6 +4,7 @@
 import * as vscode from 'vscode';
 import { AzureAccounts } from './azureAccounts.mts';
 import { BacklogSource } from './backlogSource.mts';
+import { GitHubAccounts } from './githubAccounts.mts';
 import { DEMO_SCHEME, DemoData, DemoFiles, DemoPanel, openDemoTarget } from './demoPanel.mts';
 import { Home } from './homePanel.mts';
 import { NavTree } from './navTree.mts';
@@ -33,17 +34,19 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
   const checks = new ProjectChecks();
   const project = new ProjectSource();
   const repositories = new RepositorySource(project);
-  const accounts = new AzureAccounts(project, context.globalState);
-  const backlog = new BacklogSource(project, accounts);
-  const pulls = new PullSource(project, accounts);
-  const pipelines = new PipelineSource(project, accounts, repositories);
+  const azure = new AzureAccounts(project, context.globalState);
+  const github = new GitHubAccounts(project, context.globalState);
+  const backlog = new BacklogSource(project, azure);
+  const pulls = new PullSource(project, azure, github);
+  const pipelines = new PipelineSource(project, azure, repositories);
   const team = new TeamSource(project, repositories);
   const sources: Sources = {
     wiki,
     look,
     project,
     repositories,
-    accounts,
+    azure,
+    github,
     backlog,
     pulls,
     pipelines,
@@ -55,7 +58,8 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     checks,
     project,
     repositories,
-    accounts,
+    azure,
+    github,
     backlog,
     pulls,
     pipelines,

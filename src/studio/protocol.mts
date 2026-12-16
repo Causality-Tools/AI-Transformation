@@ -34,7 +34,7 @@ import type { HomeState } from './home.mts';
 import type { OverviewState, ProjectView, SectionCard, WikiSummary } from './overview.mts';
 import { CLASSIFICATIONS } from './projectSchema.mts';
 import { CATEGORIES as KINDS, FAILURES, MAX_DETAIL_CHARS, MAX_ITEMS } from './provider.mts';
-import { MAX_CHECKS, MAX_LINKED, MAX_PULLS, MAX_REVIEWERS, PULL_STATUSES, REVIEW_STATES, VOTES, type PullState } from './pulls.mts';
+import { HOSTS, MAX_CHECKS, MAX_LINKED, MAX_PULLS, MAX_REVIEWERS, PULL_STATUSES, REVIEW_STATES, VOTES, type PullState } from './pulls.mts';
 import { MAX_PIPELINES, MAX_RUNS, MAX_STAGES, OUTCOMES, REASONS, type RunState } from './pipelines.mts';
 import { GIT_STATUSES, MAX_REPOSITORIES, REPO_STATUSES, type RepositoriesState } from './repositories.mts';
 import { LOOKS, type Look, type SetupState } from './setup.mts';
@@ -64,6 +64,9 @@ const OVERVIEW_ACTIONS = [
   'azure.connect',
   'azure.otherAccount',
   'azure.disconnect',
+  'github.connect',
+  'github.otherAccount',
+  'github.disconnect',
   'backlog.refresh',
   'pulls.refresh',
   'pipelines.refresh',
@@ -355,13 +358,14 @@ const unread = (x: unknown) =>
     words(u.why, `${at}.why`, 1000);
   });
 
-const PULL = ['key', 'number', 'repository', 'title', 'status', 'draft', 'conflicts', 'review', 'author', 'from', 'into', 'openedAt', 'mergedAt'];
+const PULL = ['key', 'host', 'number', 'repository', 'title', 'status', 'draft', 'conflicts', 'review', 'author', 'from', 'into', 'openedAt', 'mergedAt'];
 const pulls = (x: unknown) =>
-  live(x, 'pulls', ['items', 'unread', 'more', 'open', 'awaiting', 'merged', 'elsewhere'], (o) => {
-    for (const k of ['open', 'awaiting', 'merged', 'elsewhere']) count(o[k], k);
+  live(x, 'pulls', ['items', 'unread', 'more', 'open', 'awaiting', 'merged'], (o) => {
+    for (const k of ['open', 'awaiting', 'merged']) count(o[k], k);
     list(o.items, 'items', MAX_PULLS, (v, at) => {
       const p = fields(v, at, PULL);
       token(p.key, `${at}.key`, ROW_KEY);
+      oneOf(p.host, `${at}.host`, HOSTS);
       count(p.number, `${at}.number`, 2 ** 31);
       for (const k of ['repository', 'title', 'from', 'into']) words(p[k], `${at}.${k}`);
       oneOf(p.status, `${at}.status`, PULL_STATUSES);
@@ -389,7 +393,7 @@ const found = (x: unknown, keys: readonly string[], detail: (d: Obj) => void): b
   });
 
 const pullState = (x: unknown) =>
-  found(x, ['reviewers', 'items', 'checks', 'description', 'cut'], (d) => {
+  found(x, ['reviewers', 'items', 'checks', 'moreChecks', 'description', 'cut'], (d) => {
     list(d.reviewers, 'reviewers', MAX_REVIEWERS, (v, at) => {
       const r = fields(v, at, ['name', 'vote', 'required']);
       words(r.name, `${at}.name`);
@@ -404,11 +408,13 @@ const pullState = (x: unknown) =>
     nullable(d.checks, 'checks', (c, a) =>
       list(c, a, MAX_CHECKS, (v, at) => {
         const r = fields(v, at, ['id', 'pipeline', 'number', 'outcome']);
-        itemId(r.id, `${at}.id`);
-        for (const k of ['pipeline', 'number']) words(r[k], `${at}.${k}`);
+        nullable(r.id, `${at}.id`, itemId);
+        words(r.pipeline, `${at}.pipeline`);
+        nullable(r.number, `${at}.number`, (s, b) => words(s, b));
         oneOf(r.outcome, `${at}.outcome`, OUTCOMES);
       }),
     );
+    bool(d.moreChecks, 'moreChecks');
     words(d.description, 'description', MAX_DETAIL_CHARS);
     bool(d.cut, 'cut');
   });
@@ -505,14 +511,25 @@ const reportState = (x: unknown): x is ReportState =>
     else teamReport(o.report);
   });
 
+const hosts = (x: unknown) =>
+  passes(() => {
+    const o = fields(x, 'hosts', HOSTS);
+    for (const h of HOSTS) {
+      const v = fields(o[h], h, ['repositories', 'connected', 'note']);
+      count(v.repositories, `${h}.repositories`);
+      bool(v.connected, `${h}.connected`);
+      nullable(v.note, `${h}.note`, (n, a) => words(n, a, 1000));
+    }
+  });
+
 function state(x: unknown): x is OverviewState {
   return (
     isObj(x) &&
-    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'pulls', 'pipelines', 'team', 'sections', 'look', 'connected']) &&
+    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'pulls', 'pipelines', 'team', 'sections', 'look', 'hosts']) &&
     backlog(x.backlog) &&
     pulls(x.pulls) &&
     pipelines(x.pipelines) &&
-    typeof x.connected === 'boolean' &&
+    hosts(x.hosts) &&
     team(x.team) &&
     project(x.project) &&
     repositories(x.repositories) &&

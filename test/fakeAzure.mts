@@ -1,7 +1,7 @@
 // Azure DevOps as the tests see it: made-up answers in the documented shapes, and a record of what was asked. Nothing is
 // taken from a real project.
 
-import type { Fetch } from '../src/studio/azureClient.mts';
+import type { Fetch } from '../src/studio/http.mts';
 
 const states = (...names: [string, string][]) => names.map(([name, category]) => ({ name, category, color: 'b2b2b2' }));
 const item = (id: number, type: string, state: string, title: string, more: Record<string, unknown> = {}) => ({

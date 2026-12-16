@@ -162,7 +162,7 @@ test('protocol: the Overview takes each backlog state and item the extension bui
   assert.equal(parseToWebview(message({ id: 11, detail: { ...detail, description: 'x'.repeat(MAX_DETAIL_CHARS + 1) }, problem: null })), undefined);
 
   const ask = (type: string, payload?: unknown) => parseToExtension({ v, requestId: 'r', type, ...(payload ? { payload } : {}) });
-  for (const type of ['azure.connect', 'azure.otherAccount', 'azure.disconnect', 'backlog.refresh', 'pulls.refresh']) {
+  for (const type of ['azure.connect', 'azure.otherAccount', 'azure.disconnect', 'github.connect', 'github.otherAccount', 'github.disconnect', 'backlog.refresh', 'pulls.refresh']) {
     assert.ok(ask(type), type);
     assert.equal(ask(type, { organization: 'other-org' }), undefined, type);
   }

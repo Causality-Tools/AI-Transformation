@@ -271,32 +271,66 @@ test('render: the list and an item are text, reachable by buttons, and give way 
   assert.equal(ui.savedScreens([home, { kind: 'item', id: 'x' }]), undefined);
 });
 
-const PULL: Pull = { key: 'p0-41', number: 41, repository: 'web', title: 'Add <script> bookings', status: 'open', draft: false, conflicts: true, review: 'awaiting', author: 'Developer A', from: 'feature/one', into: 'main', openedAt: '2026-12-14T09:00:00.000Z', mergedAt: null };
+const PULL: Pull = { key: 'p0-41', host: 'azure', number: 41, repository: 'web', title: 'Add <script> bookings', status: 'open', draft: false, conflicts: true, review: 'awaiting', author: 'Developer A', from: 'feature/one', into: 'main', openedAt: '2026-12-14T09:00:00.000Z', mergedAt: null };
 
 test('render: pull requests show counts with their meaning, what was not read, and one in full', () => {
   const merged: Pull = { ...PULL, key: 'p0-40', number: 40, title: 'Draw the form', status: 'merged', conflicts: false, mergedAt: '2026-12-12T10:00:00.000Z' };
-  const shown = countedPulls({ items: [PULL, { ...PULL, key: 'p0-42', number: 42, draft: true }, merged], unread: [{ name: 'api', why: 'No such repository.' }], more: false }, 2);
+  const shown = countedPulls({ items: [PULL, { ...PULL, key: 'p0-42', number: 42, draft: true }, merged], unread: [{ name: 'api', why: 'No such repository.' }], more: false });
   const ready = { status: 'ready', source: 'Azure DevOps, Atlas', observedAt: '2026-12-15T12:00:00.000Z', refreshing: false, outOfDate: null, ...shown } as const;
   const backlog = { ...ready, ...counted(SPRINT) } as unknown as BacklogState;
-  const view = (pulls: PullsState, saved?: unknown[], initialPull?: PullState) =>
-    render(ui.App, { saved: saved && ui.savedScreens(saved), initialPull, initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', backlog, pulls, connected: true }) });
+  const at = (azure: number, github = 0, connected = true, note: string | null = null) => ({ azure: { repositories: azure, connected: true, note: null }, github: { repositories: github, connected, note } });
+  const view = (pulls: PullsState, saved?: unknown[], initialPull?: PullState, hosts = at(2, 0, false)) =>
+    render(ui.App, { saved: saved && ui.savedScreens(saved), initialPull, initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', backlog, pulls, hosts }) });
   const home = { kind: 'overview' };
   const card = view(ready);
-  for (const text of ['<span class="metric-value">2</span><span class="metric-label">open</span>', '1 awaiting review · 1 merged in the last 14 days', 'Not read:', '<strong>api</strong>. No such repository.', '2 repositories on GitHub are not included yet', 'See the 3 pull requests', '>Disconnect</button>']) assert.ok(card.includes(text), text);
-  assert.equal(count(card, '>Disconnect</button>'), 1);
-  assert.ok(view({ status: 'absent', why: 'notListed' }).includes('lists no repository on Azure DevOps'));
+  for (const text of ['<span class="metric-value">2</span><span class="metric-label">open</span>', '1 awaiting review · 1 merged in the last 14 days', 'Not read:', '<strong>api</strong>. No such repository.', 'See the 3 pull requests', 'Connected to Azure DevOps<button type="button" class="link">Disconnect', 'from anyone, and from each required reviewer']) assert.ok(card.includes(text), text);
+  assert.equal(count(card, '>Disconnect<'), 1);
+  assert.ok(!card.includes('GitHub'));
+  assert.ok(view({ status: 'absent', why: 'notListed' }).includes('The project file lists no repository.'));
   assert.ok(view({ status: 'signedOut', source: 'x', note: null }).includes('One sign-in covers every card'));
 
   const list = view(ready, [home, { kind: 'pulls' }]);
   for (const text of ['2 open', '1 merged in the last 14 days', 'Awaiting review, has conflicts', 'Draft, has conflicts', 'Add &lt;script&gt; bookings', 'aria-current="page">Pull requests']) assert.ok(list.includes(text), text);
   const linked = { id: 11, type: 'User Story', title: SPRINT.items[0]!.title, state: 'Active' };
-  const detail = { reviewers: [{ name: 'Developer B', vote: 'none', required: true }] as const, items: [linked, { ...linked, id: 12, title: 'Elsewhere' }, { id: 13, type: '', title: '', state: '' }], checks: [{ id: 202, pipeline: 'Web checks', number: '20261215.2', outcome: 'failed' }] as const, description: 'One\n<b>two</b>', cut: false };
+  const detail = { reviewers: [{ name: 'Developer B', vote: 'none', required: true }] as const, items: [linked, { ...linked, id: 12, title: 'Elsewhere' }, { id: 13, type: '', title: '', state: '' }], checks: [{ id: 202, pipeline: 'Web checks', number: '20261215.2', outcome: 'failed' }] as const, moreChecks: false, description: 'One\n<b>two</b>', cut: false };
   const one = view(ready, [home, { kind: 'pulls' }, { kind: 'pull', key: 'p0-41' }], { key: 'p0-41', detail: { ...detail, reviewers: [...detail.reviewers], checks: [...detail.checks] }, problem: null });
-  for (const text of ['Pull request !41:', '<code>feature/one</code> into <code>main</code>', 'Developer B has not voted', '(required)', 'class="link">User Story 11: Add', 'User Story 12: Elsewhere', 'Item 13', 'Web checks, run 20261215.2', '&lt;b&gt;two', 'Open in Azure DevOps']) assert.ok(one.includes(text), text);
+  for (const text of ['Pull request !41:', '<code>feature/one</code> into <code>main</code>', 'Developer B has not reviewed it yet', '(required)', 'class="link">User Story 11: Add', 'User Story 12: Elsewhere', 'Item 13', 'Web checks, run 20261215.2', '&lt;b&gt;two', 'Open in Azure DevOps']) assert.ok(one.includes(text), text);
   assert.ok(!one.includes('class="link">User Story 12'));
   assert.ok(view(ready, [home, { kind: 'pull', key: 'p0-41' }], { key: 'p0-40', detail: null, problem: 'Offline.' }).includes('Reading the details'), 'another one’s answer was shown');
   assert.ok(!view({ status: 'signedOut', source: 'x', note: null }, [home, { kind: 'pull', key: 'p0-41' }]).includes('feature/one'));
   assert.equal(ui.savedScreens([home, { kind: 'pull', key: '../x' }]), undefined);
+});
+
+test('render: GitHub has its own sign-in, words and numbers, and what is not connected is said', () => {
+  const on: Pull = { ...PULL, key: 'p2-41', host: 'github', conflicts: false, title: 'Sort the index' };
+  const live = { status: 'ready', source: 'Azure DevOps, Atlas; GitHub', observedAt: '2026-12-15T12:00:00.000Z', refreshing: false, outOfDate: null } as const;
+  const hosts = (azure: number, connected: boolean, note: string | null = null) => ({ azure: { repositories: azure, connected: azure > 0 && connected, note: null }, github: { repositories: 2, connected, note } });
+  const view = (pulls: PullsState, h: ReturnType<typeof hosts>, saved?: unknown[], initialPull?: PullState, more: object = {}) =>
+    render(ui.App, { saved: saved && ui.savedScreens(saved), initialPull, initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', pulls, hosts: h, ...more }) });
+  const out = { status: 'signedOut', source: 'x', note: null } as const;
+  const neither = view(out, hosts(1, false));
+  assert.ok(neither.includes('>Connect to Azure DevOps</button>') && neither.includes('>Connect to GitHub</button>') && neither.includes('GitHub has no read-only choice'));
+  const only = view(out, hosts(0, false));
+  assert.ok(!only.includes('Connect to Azure DevOps') && only.includes('Sign in with your GitHub account'));
+  const shown = { ...live, ...countedPulls({ items: [PULL, on], unread: [], more: false }) };
+
+  // Azure DevOps is connected and GitHub is not: the one is shown, and the other offered.
+  const half = view(shown, { ...hosts(1, true), github: { repositories: 2, connected: false, note: 'Signing in was cancelled.' } });
+  for (const text of ['Not read: 2 repositories on GitHub.', 'Signing in was cancelled.', '>Connect to GitHub</button>', '<span class="metric-value">2</span><span class="metric-label">open']) assert.ok(half.includes(text), text);
+  const both = view(shown, hosts(1, true));
+  assert.ok(!both.includes('Not read') && count(both, '>Disconnect<') === 2 && both.includes('On GitHub, the branch’s own rules'));
+  assert.ok(view({ status: 'failed', source: 'x', failure: 'denied', message: 'No.' }, hosts(1, true)).includes('Use another GitHub account'));
+
+  const home = { kind: 'overview' };
+  const list = view(shown, hosts(1, true), [home, { kind: 'pulls' }]);
+  assert.ok(list.includes('>!41</td>') && list.includes('>#41</td>'));
+  // A number and title that an item and a run elsewhere have too.
+  const item = SPRINT.items[0]!;
+  const run = { id: null, pipeline: 'build', number: null, outcome: 'failed' } as const;
+  const detail = { reviewers: [], items: [{ id: item.id, type: 'Issue', title: item.title, state: 'Open' }], checks: [run], moreChecks: true, description: '', cut: false };
+  const one = view(shown, hosts(1, true), [home, { kind: 'pulls' }, { kind: 'pull', key: 'p2-41' }], { key: 'p2-41', detail, problem: null }, { backlog: { ...live, ...counted(SPRINT) } });
+  for (const text of ['Pull request #41: Sort the index', 'aria-current="page">#41', '<dt>Closes</dt>', `Issue ${item.id}: `, '<li>build: ', 'and more on GitHub', 'Open on GitHub', 'themselves are on GitHub']) assert.ok(one.includes(text), text);
+  assert.ok(!one.includes(`class="link">Issue ${item.id}`), 'an issue was taken for a work item');
 });
 
 test('render: pipelines show what failed, with the run apart from the file that describes it', () => {
@@ -306,9 +340,9 @@ test('render: pipelines show what failed, with the run apart from the file that 
   const more = Array.from({ length: 6 }, (_, i): Pipeline => ({ ...one, key: `d0-${i + 20}`, name: `Never ran ${i}`, lastSucceededAt: null, runs: [] }));
   const live = { status: 'ready', source: 'Azure DevOps, Atlas', observedAt: '2026-12-15T12:00:00.000Z', refreshing: false, outOfDate: null } as const;
   const ready = { ...live, ...countedPipelines({ items: [...more, one], unread: [], more: false }, false) };
-  const pulls = { ...live, ...countedPulls({ items: [PULL], unread: [], more: false }, 0) };
+  const pulls = { ...live, ...countedPulls({ items: [PULL], unread: [], more: false }) };
   const view = (pipelines: PipelinesState, saved?: unknown[], more: Record<string, unknown> = {}) =>
-    render(ui.App, { saved: saved && ui.savedScreens(saved), ...more, initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', pulls, pipelines, connected: true }) });
+    render(ui.App, { saved: saved && ui.savedScreens(saved), ...more, initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', pulls, pipelines }) });
   const home = { kind: 'overview' };
   const card = view(ready);
   for (const text of ['<span class="metric-value">1</span><span class="metric-label">of 7 pipelines failed</span>', 'Web &lt;checks&gt;', '20261215.3', 'Running', 'Last finished', '>20261215.2</button>', 'Failed', 'Last succeeded', 'Never ran 3', 'See all 7 pipelines', 'names no pipelines, so these are the ones that build']) assert.ok(card.includes(text), text);
@@ -317,7 +351,7 @@ test('render: pipelines show what failed, with the run apart from the file that 
   assert.ok(none.includes('No pipeline builds this project’s Azure DevOps repositories') && !none.includes('0 pipelines failed'));
 
   const list = view(ready, [home, { kind: 'pipelines' }]);
-  for (const text of ['Web &lt;checks&gt;<span class="muted-inline"> (web)</span>', 'pull request !41', 'Started by hand', 'No runs yet.', 'aria-current="page">Pipelines']) assert.ok(list.includes(text), text);
+  for (const text of ['Web &lt;checks&gt;<span class="muted-inline"> (web)</span>', 'pull request 41', 'Started by hand', 'No runs yet.', 'aria-current="page">Pipelines']) assert.ok(list.includes(text), text);
 
   const detail = { parts: 'stages', steps: [{ name: 'Build', outcome: 'succeeded' }, { name: 'Test', outcome: 'failed' }], definition: { kind: 'file', path: '.azure/ci.yml', repository: 'web', here: true } } as const;
   const at = [home, { kind: 'pipelines' }, { kind: 'run', key: 'b0-202' }];
@@ -328,7 +362,7 @@ test('render: pipelines show what failed, with the run apart from the file that 
   assert.ok(away.includes('not in a clone on this computer') && !away.includes('>Open the file<'));
   assert.ok(shown({ kind: 'website' }).includes('Set up on the Azure DevOps website'));
   // A run that checked a listed pull request is a click away from it, under the same name as on its card.
-  const pullAt = view(ready, [home, { kind: 'pull', key: 'p0-41' }], { initialPull: { key: 'p0-41', detail: { reviewers: [], items: [], checks: [{ id: 202, pipeline: 'Web checks', number: '20261215.2', outcome: 'failed' }, { id: 1, pipeline: 'Older', number: '1', outcome: 'succeeded' }], description: '', cut: false }, problem: null } });
+  const pullAt = view(ready, [home, { kind: 'pull', key: 'p0-41' }], { initialPull: { key: 'p0-41', detail: { reviewers: [], items: [], checks: [{ id: 202, pipeline: 'Web checks', number: '20261215.2', outcome: 'failed' }, { id: 1, pipeline: 'Older', number: '1', outcome: 'succeeded' }], moreChecks: false, description: '', cut: false }, problem: null } });
   assert.ok(pullAt.includes('class="link">Web &lt;checks&gt;, run 20261215.2') && pullAt.includes('<li>Older, run 1: '));
 });
 

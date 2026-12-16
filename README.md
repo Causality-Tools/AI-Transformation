@@ -3,7 +3,8 @@
 A delivery workbench built as an extension of official VS Code. It brings together a project's living wiki,
 backlog, repositories and pipelines, for developers and project managers alike. This is early work. Today the
 extension is the Wiki Viewer described below, an Overview of your project's repositories with its backlog, pull
-requests and pipelines from Azure DevOps, and a made-up demo project. The plan, the decisions and the backlog are in the [wiki](https://github.com/Causality-Tools/AI-Transformation/wiki).
+requests and pipelines from Azure DevOps and pull requests from GitHub, and a made-up demo project. The plan, the
+decisions and the backlog are in the [wiki](https://github.com/Causality-Tools/AI-Transformation/wiki).
 
 **If you had Wiki Viewer:** from version 0.4.1 VS Code lists this extension as **AI Transformation**. It is the same
 extension under a new name. It keeps its identity, `causality-tools.wiki-viewer`, and every `wikiViewer.*` command and
@@ -82,7 +83,7 @@ repository. Without one, it lists the repositories open in the window.
 
 With a [project file](#the-project-file) that names a `backlog`, the Overview's **Backlog** card shows the team's current
 sprint from Azure DevOps: how many items are done, how many are in each kind of state, and a list that opens each item.
-With no sprint now, it shows the project's open items. With no `team` in the file, it uses the project's default team.
+With no sprint now, or when the last one has ended, it shows the project's open items. With no `team` in the file, it uses the project's default team.
 
 Press **Connect** and sign in with your Microsoft work account. Nothing is contacted before that. One sign-in covers every
 card that reads from Azure DevOps.
@@ -104,14 +105,19 @@ formatting, links and pictures are on the item's own page, one click away.
 
 ### Pull requests
 
-The **Pull requests** card covers the repositories in the project file that are on Azure DevOps: how many pull requests are
-open, how many await review, and how many merged in the last 14 days. Each opens to its branches, its reviewers and their
-votes, its linked work items, the pipeline runs that checked it and its description, with a button for its page in Azure DevOps. You cannot approve, merge or
-comment from here.
+The **Pull requests** card covers the repositories in the project file, on Azure DevOps and on GitHub: how many pull requests
+are open, how many await review, and how many merged in the last 14 days. Each opens to its branches, its reviewers and where
+they stand, its linked work items or the issues it closes, what checked it and its description, with a button for its own
+page. You cannot approve, merge or comment from here.
 
-- **"Awaiting review"** means open, not a draft, with nobody asking for changes and an approval still missing. Your branch
-  policies may ask for more than that before Azure DevOps lets it merge.
-- **Not on GitHub yet.** The card says how many of the project's repositories it leaves out.
+- **Each has its own sign-in.** Azure DevOps uses your Microsoft work account. GitHub uses your GitHub account, through VS Code.
+  Connect one or both; the card says which repositories are not read.
+- **GitHub will ask you to allow more than this needs.** It has no read-only choice that covers private repositories, so its
+  page says that repositories can be changed too. This extension sends GitHub two fixed questions and nothing else.
+
+- **"Awaiting review"** means open, not a draft, with nobody asking for changes and an approval still missing. More may be
+  asked for before it can merge.
+- **On GitHub,** an organisation may have to approve VS Code's sign-in, or ask for its own single sign-on first. The card says so.
 - **A repository it cannot read is named** on the card, with the reason, and the rest are still shown.
 
 ### Pipelines

@@ -66,5 +66,18 @@ export class ProviderError extends Error {
 /** Access is gone, so what was read with it must go too. */
 export const endsAccess = (failure: Failure) => failure === 'signedOut' || failure === 'denied';
 
+/** One failure for the whole card, when nothing at all could be read. Being signed out counts for most. */
+export function worst(errors: readonly unknown[]): unknown {
+  const order: Failure[] = ['signedOut', 'denied', 'offline', 'busy'];
+  const rank = (e: unknown) => (e instanceof ProviderError && order.includes(e.failure) ? order.indexOf(e.failure) : order.length);
+  return [...errors].sort((a, b) => rank(a) - rank(b))[0];
+}
+
+/** Why one part could not be read. An error that was not planned for is not excused as one. */
+export function whyNot(err: unknown): string {
+  if (err instanceof ProviderError) return err.message;
+  throw err;
+}
+
 export const MAX_ITEMS = 400;
 export const MAX_DETAIL_CHARS = 20_000;

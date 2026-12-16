@@ -3,7 +3,7 @@
 import * as vscode from 'vscode';
 import type { AzureAccounts } from './azureAccounts.mts';
 import { AzurePipelines, pipelinesOf } from './azurePipelines.mts';
-import { sourceOfProjects } from './azurePulls.mts';
+import { organizationsIn, sourceOfProjects } from './azurePulls.mts';
 import { fileInClone } from './cloneFile.mts';
 import { LiveSource } from './liveSource.mts';
 import { PipelinesFeed, type PipelinesProvider, type PipelinesShown, type RunState } from './pipelines.mts';
@@ -17,14 +17,14 @@ export class PipelineSource extends LiveSource<PipelinesProvider, PipelinesShown
   #file: { run: string; file: string } | undefined;
 
   constructor(project: ProjectSource, accounts: AzureAccounts, repositories: RepositorySource) {
-    super(project, accounts, (changed) => new PipelinesFeed(changed), (file) => {
+    super(project, [accounts], (changed) => new PipelinesFeed(changed), (file) => {
       const plan = pipelinesOf(file);
       if (!plan.places.length) return undefined;
       return {
         reads: plan,
         source: sourceOfProjects(plan.places),
-        organizations: [...new Map(plan.places.map((p) => [p.organization.toLowerCase(), p.organization])).values()],
-        provider: (access) => (this.#provider = new AzurePipelines(plan, access)),
+        signIns: organizationsIn(plan.places).map((place) => ({ accounts, place })),
+        provider: () => (this.#provider = new AzurePipelines(plan, (organization) => accounts.access(organization))),
       };
     });
     this.#repositories = repositories;

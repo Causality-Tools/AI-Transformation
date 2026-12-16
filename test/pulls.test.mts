@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Access } from '../src/studio/azureClient.mts';
-import { AzurePulls, reposOf } from '../src/studio/azurePulls.mts';
+import { AzurePulls, azureTargets, sourceOfProjects } from '../src/studio/azurePulls.mts';
 import { counted } from '../src/studio/backlog.mts';
+import type { Access } from '../src/studio/http.mts';
 import { overviewState } from '../src/studio/overview.mts';
 import type { ProjectFile } from '../src/studio/projectFile.mts';
+import { ProjectPulls } from '../src/studio/projectPulls.mts';
 import { PROTOCOL_VERSION, parseToExtension, parseToWebview } from '../src/studio/protocol.mts';
 import { MAX_ITEMS, ProviderError } from '../src/studio/provider.mts';
 import { MAX_PULLS, MAX_PULLS_EACH, PullsFeed, countedPulls, reviewOf, type PullsState, type Vote } from '../src/studio/pulls.mts';
@@ -14,22 +15,23 @@ import { SPRINT } from './fakeProvider.mts';
 const NOW = new Date('2026-12-16T12:00:00Z');
 const TOKEN = 'made-up-token-0000';
 const target = (label: string, repository: string, organization = 'example-org') => ({ label, organization, project: 'Two Words', repository });
-const PLAN = { targets: [target('web', 'frontend'), target('api', 'Back End')], elsewhere: 1 };
+const PLAN = [target('web', 'frontend'), target('api', 'Back End')];
 
 function reader(answer?: Parameters<typeof fakeAzure>[0], plan = PLAN, connected: (org: string) => boolean = () => true) {
   const { fetch, calls } = fakeAzure(answer);
   const refused: string[] = [];
   const access = (org: string): Access | undefined => (connected(org) ? { token: async () => TOKEN, fetch, refused: (m) => refused.push(m), sleep: async () => {} } : undefined);
-  return { provider: new AzurePulls(plan, access, () => NOW), calls, refused };
+  const repositories = plan.map((t) => new AzurePulls(t, access(t.organization)));
+  return { provider: new ProjectPulls(sourceOfProjects(plan), repositories, () => NOW), calls, refused };
 }
 const signal = () => new AbortController().signal;
 
-test('pulls: a project’s repositories come from their addresses, and those on GitHub are counted as elsewhere', () => {
+test('pulls: a project’s repositories on Azure DevOps come from their addresses', () => {
   const checkout = (id: string, remote: string) => ({ id, remote, provider: 'ado', path: id, branch: 'main' });
-  const plan = reposOf({
+  const plan = azureTargets({
     repositories: [checkout('web', 'https://dev.azure.com/example-org/Two%20Words/_git/Front%20End'), checkout('tools', 'https://github.com/example-org/tools.git')],
   } as ProjectFile);
-  assert.deepEqual(plan, { targets: [target('web', 'Front End')], elsewhere: 1 });
+  assert.deepEqual(plan, [target('web', 'Front End')]);
 });
 
 test('pulls: open and recently merged ones, from every repository, newest first within each', async () => {
@@ -45,9 +47,9 @@ test('pulls: open and recently merged ones, from every repository, newest first 
       ['p0-40', 'web', 'merged', false, false, 'approved'],
     ],
   );
-  const c = countedPulls(page, provider.elsewhere);
+  const c = countedPulls(page);
   // A draft is not awaiting review, and one merged in October is not recent.
-  assert.deepEqual([c.open, c.awaiting, c.merged, c.elsewhere, c.more, c.unread], [4, 1, 1, 1, false, []]);
+  assert.deepEqual([c.open, c.awaiting, c.merged, c.more, c.unread], [4, 1, 1, false, []]);
   const [first] = page.items;
   assert.deepEqual([first!.author, first!.from, first!.into, first!.openedAt, first!.mergedAt], ['Developer A', 'feature/one', 'main', '2026-12-14T09:00:00.123Z', null]);
   assert.equal(provider.source, 'Azure DevOps, Two Words');
@@ -97,7 +99,7 @@ test('pulls: a repository that cannot be read is named and the rest shown; when 
   assert.deepEqual([page.items.map((p) => p.key), page.unread.map((u) => u.name)], [['p1-51'], ['web']]);
   assert.match(page.unread[0]!.why, /no such repository/);
 
-  const half = reader(undefined, { ...PLAN, targets: [...PLAN.targets, target('other', 'frontend', 'organisation')] }, (org) => org === 'example-org');
+  const half = reader(undefined, [...PLAN, target('other', 'frontend', 'organisation')], (org) => org === 'example-org');
   assert.deepEqual((await half.provider.pulls(signal())).unread, [{ name: 'other', why: 'Its organisation is not connected.' }]);
 
   const fails = async (answer: Parameters<typeof fakeAzure>[0]) => {
@@ -138,12 +140,12 @@ test('protocol: pull requests cross only in the shape the extension builds, and 
   const v = PROTOCOL_VERSION;
   const { provider } = reader();
   const ready = { status: 'ready', source: 'made up', observedAt: NOW.toISOString(), refreshing: false, outOfDate: null } as const;
-  const shown = countedPulls(await provider.pulls(signal()), 1);
+  const shown = countedPulls(await provider.pulls(signal()));
   const base = { wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark' } as const;
   const state = (pulls: unknown, more: Partial<Parameters<typeof overviewState>[0]> = {}) => ({ v, requestId: 's', type: 'overview.state', payload: { ...overviewState({ ...base, ...more }), pulls } });
   assert.ok(parseToWebview(state({ ...ready, ...shown })));
   const pull = shown.items[0]!;
-  for (const bad of [{ ...pull, url: 'https://example.com' }, { ...pull, key: '../x' }, { ...pull, review: 'fine' }, { ...pull, openedAt: 'today' }]) {
+  for (const bad of [{ ...pull, url: 'https://example.com' }, { ...pull, key: '../x' }, { ...pull, review: 'fine' }, { ...pull, host: 'elsewhere' }, { ...pull, openedAt: 'today' }]) {
     assert.equal(parseToWebview(state({ ...ready, ...shown, items: [bad] })), undefined);
   }
   const wide = 'é'.repeat(400);
@@ -154,6 +156,8 @@ test('protocol: pull requests cross only in the shape the extension builds, and 
   const answer = (payload: unknown) => parseToWebview({ v, requestId: 's', type: 'pull.state', payload });
   const detail = await provider.pull('p0-41', signal());
   assert.ok(answer({ key: 'p0-41', detail, problem: null }) && answer({ key: 'p0-41', detail: null, problem: 'made up' }));
+  const checks = [{ id: null, pipeline: 'build', number: null, outcome: 'failed' }];
+  assert.ok(answer({ key: 'p0-7', detail: { ...detail, checks, moreChecks: true }, problem: null }));
   assert.equal(answer({ key: 'p0-41', detail: { ...detail, html: '' }, problem: null }), undefined);
   const ask = (type: string, payload: unknown) => parseToExtension({ v, requestId: 'r', type, payload });
   for (const type of ['pulls.pull', 'pulls.browse']) {

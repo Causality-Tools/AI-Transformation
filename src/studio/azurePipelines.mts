@@ -2,9 +2,10 @@
 // hide the rest. A pipeline's definition and its runs are kept apart: one is a file that changes, the other a record of
 // what happened once. The client it is given can only read.
 
-import { AzureClient, HOST, NoSuchThing, eachOf, isId, isObj, list, momentOf, nameOf, outcomeOf, segment, str, type Access } from './azureClient.mts';
-import { NOT_CONNECTED, branchName, reposOf, sourceOfProjects, whyNot, worst } from './azurePulls.mts';
+import { AzureClient, HOST, NoSuchThing, nameOf, outcomeOf, segment } from './azureClient.mts';
+import { NOT_CONNECTED, azureTargets, branchName, sourceOfProjects } from './azurePulls.mts';
 import type { Unread } from './feed.mts';
+import { eachOf, isId, isObj, list, momentOf, str, type Access, type Obj } from './http.mts';
 import {
   MAX_PIPELINES,
   MAX_RUNS,
@@ -20,10 +21,8 @@ import {
 } from './pipelines.mts';
 import type { ProjectFile } from './projectFile.mts';
 import { AZURE_DEVOPS } from './projectSchema.mts';
-import { ProviderError } from './provider.mts';
+import { ProviderError, whyNot, worst } from './provider.mts';
 import { canonicalRemote } from './repositories.mts';
-
-type Obj = Record<string, unknown>;
 
 /** One Azure DevOps project to look in. */
 export interface PipelinePlace {
@@ -50,7 +49,7 @@ export function pipelinesOf(project: ProjectFile): PipelinePlan {
     places.set(key, found);
     return found;
   };
-  for (const t of reposOf(project).targets) place(t.organization, t.project).repos.push({ label: t.label, repository: t.repository });
+  for (const t of azureTargets(project)) place(t.organization, t.project).repos.push({ label: t.label, repository: t.repository });
   for (const p of project.pipelines ?? []) {
     const provider = project.providers[p.provider];
     if (provider?.type === AZURE_DEVOPS) place(provider.organization, provider.project).wanted.push({ id: p.definitionId, label: p.label });

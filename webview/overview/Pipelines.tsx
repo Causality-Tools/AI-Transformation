@@ -4,6 +4,7 @@
 import { lastFinished, type Definition, type Outcome, type Pipeline, type PipelinesReady as Ready, type PipelinesState, type Reason, type Run, type RunState } from '../../src/studio/pipelines.mts';
 import type { Pull } from '../../src/studio/pulls.mts';
 import { When, plural } from '../shared.tsx';
+import { mark } from './mark.mts';
 import { Arriving, LiveCard, LiveScreen, NotRead, Refresh, type Act } from './Live.tsx';
 
 export interface PipelinesNav {
@@ -47,7 +48,7 @@ export function Result({ outcome }: { outcome: Outcome }) {
   );
 }
 
-const Branch = ({ run }: { run: Run }) => (run.pull === null ? <code>{run.branch}</code> : <>pull request !{run.pull}</>);
+const Branch = ({ run }: { run: Run }) => (run.pull === null ? <code>{run.branch}</code> : <>pull request {run.pull}</>);
 
 function Definitions({ state }: { state: Ready }) {
   return (
@@ -251,7 +252,7 @@ export function RunScreen({ state, pipeline, run, found, pulls, nav }: { state: 
         <dd>
           {pull ? (
             <button type="button" className="link" onClick={() => nav.pull(pull.key)}>
-              Pull request !{pull.number}: {pull.title}
+              Pull request {mark(pull)}: {pull.title}
             </button>
           ) : (
             <Branch run={run} />

@@ -2,8 +2,7 @@
 // anything read is dropped when the project, the account or its access changes.
 
 import * as vscode from 'vscode';
-import type { Access } from './azureClient.mts';
-import type { AzureAccounts } from './azureAccounts.mts';
+import type { Accounts } from './accounts.mts';
 import type { Feed, Live } from './feed.mts';
 import type { ProjectFile } from './projectFile.mts';
 import type { ProjectSource } from './projectSource.mts';
@@ -14,9 +13,9 @@ export interface Plan<Provider> {
   /** What will be read. When it changes, reading starts again from nothing. */
   reads: unknown;
   source: string;
-  organizations: string[];
-  /** `access` gives undefined for an organisation the person has not connected. */
-  provider: (access: (organization: string) => Access | undefined) => Provider;
+  /** The sign-ins it uses. One of them is enough to start. */
+  signIns: { accounts: Accounts; place: string }[];
+  provider: () => Provider;
 }
 
 export class LiveSource<Provider extends { readonly source: string }, Shown extends object, Card extends Feed<Provider, Shown>> implements vscode.Disposable {
@@ -24,7 +23,6 @@ export class LiveSource<Provider extends { readonly source: string }, Shown exte
   readonly onDidChange = this.#changed.event;
   protected readonly feed: Card;
   readonly #project: ProjectSource;
-  readonly #accounts: AzureAccounts;
   readonly #plan: (project: ProjectFile) => Plan<Provider> | undefined;
   readonly #subscriptions: vscode.Disposable[];
   #started = false;
@@ -32,17 +30,16 @@ export class LiveSource<Provider extends { readonly source: string }, Shown exte
 
   constructor(
     project: ProjectSource,
-    accounts: AzureAccounts,
+    accounts: readonly Accounts[],
     feed: (changed: () => void) => Card,
     /** What the project file says to read; undefined when it names none of it. */
     plan: (project: ProjectFile) => Plan<Provider> | undefined,
   ) {
     this.#project = project;
-    this.#accounts = accounts;
     this.feed = feed(() => this.#changed.fire());
     this.#plan = plan;
     const follow = () => this.#started && this.#follow();
-    this.#subscriptions = [this.#changed, project.onDidChange(follow), accounts.onDidChange(follow)];
+    this.#subscriptions = [this.#changed, project.onDidChange(follow), ...accounts.map((a) => a.onDidChange(follow))];
   }
 
   /** The last reading. The first call starts it, so a window that never opens the Overview asks for nothing. */
@@ -58,14 +55,16 @@ export class LiveSource<Provider extends { readonly source: string }, Shown exte
     const { found } = this.#project;
     if (found.status === 'reading') return;
     const plan = found.status === 'ready' ? this.#plan(found.project) : undefined;
-    const accounts = plan?.organizations.map((o) => this.#accounts.state(o)) ?? [];
-    const following = JSON.stringify([found.status === 'ready', plan?.reads, plan?.source, accounts]);
+    const accounts = plan?.signIns.map((s) => s.accounts.state(s.place)) ?? [];
+    const out = accounts.every((a) => a.status === 'out');
+    // A sign-in that did not work changes nothing for what another one is reading.
+    const following = JSON.stringify([found.status === 'ready', plan?.reads, plan?.source, accounts.map((a) => [a.status, a.turn, out && a.note])]);
     if (following === this.#following) return;
     this.#following = following;
     if (!plan) this.feed.absent(found.status === 'ready' ? 'notListed' : 'noProject');
     else if (accounts.some((a) => a.status === 'checking')) this.feed.starting(plan.source);
-    else if (accounts.every((a) => a.status === 'out')) this.feed.signedOut(plan.source, accounts.find((a) => a.note)?.note ?? null);
-    else void this.feed.connect(plan.provider((o) => (this.#accounts.state(o).status === 'in' ? this.#accounts.access(o) : undefined)));
+    else if (out) this.feed.signedOut(plan.source, accounts.find((a) => a.note)?.note ?? null);
+    else void this.feed.connect(plan.provider());
   }
 
   refresh(): void {

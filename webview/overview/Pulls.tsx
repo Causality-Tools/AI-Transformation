@@ -1,10 +1,12 @@
 // Pull requests on the Overview: the card, the list behind its numbers, and one pull request.
 
+import type { OverviewState } from '../../src/studio/overview.mts';
 import type { Pipeline, Run } from '../../src/studio/pipelines.mts';
 import type { WorkItem } from '../../src/studio/provider.mts';
-import { MERGED_DAYS, type CheckRun, type LinkedItem, type Pull, type PullState, type PullsReady as Ready, type PullsState, type ReviewState, type Vote } from '../../src/studio/pulls.mts';
+import { HOSTS, MERGED_DAYS, type CheckRun, type Host, type LinkedItem, type Pull, type PullState, type PullsReady as Ready, type PullsState, type ReviewState, type Vote } from '../../src/studio/pulls.mts';
 import { When, plural } from '../shared.tsx';
-import { Arriving, LiveCard, LiveScreen, NotRead, Prose, Refresh, type Act } from './Live.tsx';
+import { Arriving, Connect, HOST, LiveCard, LiveScreen, NotRead, Prose, Refresh, type Act } from './Live.tsx';
+import { mark } from './mark.mts';
 import { Result } from './Pipelines.tsx';
 
 export interface PullsNav {
@@ -23,11 +25,14 @@ const REVIEW: Record<ReviewState, string> = {
   rejected: 'Rejected',
 };
 
+type Hosts = OverviewState['hosts'];
+const usedBy = (hosts: Hosts) => HOSTS.filter((h) => hosts[h].repositories > 0);
+
 const VOTE: Record<Vote, string> = {
   approved: 'approved',
   suggestions: 'approved with suggestions',
-  none: 'has not voted',
-  waiting: 'is waiting for the author',
+  none: 'has not reviewed it yet',
+  waiting: 'asked for changes',
   rejected: 'rejected it',
   declined: 'declined to review',
 };
@@ -35,20 +40,52 @@ const VOTE: Record<Vote, string> = {
 /** An open pull request in one or two words; a merged one needs none. */
 const standing = (p: Pull) => (p.status === 'merged' ? 'Merged' : [p.draft ? 'Draft' : REVIEW[p.review], p.conflicts && 'has conflicts'].filter(Boolean).join(', '));
 
-const elsewhere = (n: number) => (n ? ` ${plural(n, 'repository', 'repositories')} on GitHub ${n === 1 ? 'is' : 'are'} not included yet.` : '');
+/** When an approval is still missing, as each host has it. */
+const MISSING: Record<Host, string> = {
+  azure: 'On Azure DevOps, one is needed from anyone, and from each required reviewer or group.',
+  github: 'On GitHub, the branch’s own rules say what is needed; without any, one from anyone.',
+};
 
-function Definition({ state }: { state: Ready }) {
+function Definition({ state, hosts }: { state: Ready; hosts: Hosts }) {
   return (
     <p className="definition">
-      “Awaiting review” is open, not a draft, with nobody asking for changes and an approval still missing: from anyone, and from each
-      required reviewer or group. Azure DevOps may ask for more before it can merge. Abandoned ones are left out.
+      “Awaiting review” is open, not a draft, with nobody asking for changes and an approval still missing.{' '}
+      {usedBy(hosts)
+        .filter((h) => hosts[h].connected)
+        .map((h) => MISSING[h])
+        .join(' ')}{' '}
+      More may be asked for before it can merge. Ones closed without merging are left out.
       {state.more && ` There are more than the ${state.items.length} read here.`}
-      {elsewhere(state.elsewhere)}
     </p>
   );
 }
 
-export function PullsCard({ state, nav }: { state: PullsState; nav: PullsNav }) {
+/** GitHub asks for more than this needs, so that is said before its own page says it. */
+const WIDE = 'GitHub has no read-only choice, so its page will ask for more than this needs. Nothing there is ever changed from here.';
+
+/** The repositories on a host nobody has signed in to, so that nobody takes the rest for everything. */
+function NotConnected({ hosts, act }: { hosts: Hosts; act: Act }) {
+  return usedBy(hosts)
+    .filter((h) => !hosts[h].connected)
+    .map((h) => (
+      <div key={h} className="warning" role="status">
+        <p>
+          Not read: {plural(hosts[h].repositories, 'repository', 'repositories')} on {HOST[h]}. {h === 'github' && WIDE}
+        </p>
+        {hosts[h].note && <p>{hosts[h].note}</p>}
+        <Connect host={h} named act={act} />
+      </div>
+    ));
+}
+
+function signInTo(hosts: readonly Host[]): string {
+  if (!hosts.includes('github')) return 'Sign in with your Microsoft work account to see what is open and waiting for review. One sign-in covers every card from Azure DevOps. It is only read, never changed.';
+  const which = hosts.includes('azure') ? 'This project has repositories on Azure DevOps and GitHub, and each has its own sign-in.' : 'Sign in with your GitHub account.';
+  return `See what is open and waiting for review. ${which} ${WIDE}`;
+}
+
+export function PullsCard({ state, hosts, nav }: { state: PullsState; hosts: Hosts; nav: PullsNav }) {
+  const used = usedBy(hosts);
   return (
     <LiveCard
       id="pulls"
@@ -56,12 +93,13 @@ export function PullsCard({ state, nav }: { state: PullsState; nav: PullsNav }) 
       state={state}
       absent={{
         noProject: 'A project file at the top of this folder says which repositories to look in.',
-        notListed: 'The project file lists no repository on Azure DevOps. Pull requests on GitHub are not read yet.',
+        notListed: 'The project file lists no repository.',
         foot: 'No repository to read.',
       }}
-      signIn="Sign in with your Microsoft work account to see what is open and waiting for review. One sign-in covers every card from Azure DevOps. It is only read, never changed."
+      signIn={signInTo(used)}
       reading="Reading the pull requests…"
       refresh="pulls.refresh"
+      {...(used.includes('github') ? { hosts: used } : {})}
       act={nav.act}
     >
       {(ready) => (
@@ -74,7 +112,8 @@ export function PullsCard({ state, nav }: { state: PullsState; nav: PullsNav }) 
             {ready.awaiting} awaiting review · {ready.merged} merged in the last {MERGED_DAYS} days
           </p>
           <NotRead unread={ready.unread} />
-          <Definition state={ready} />
+          <NotConnected hosts={hosts} act={nav.act} />
+          <Definition state={ready} hosts={hosts} />
           <div className="actions">
             {ready.items.length > 0 && (
               <button type="button" className="button button-quiet" onClick={nav.list}>
@@ -105,7 +144,7 @@ function Rows({ items, merged, nav }: { items: Pull[]; merged: boolean; nav: Pul
       <tbody>
         {items.map((p) => (
           <tr key={p.key}>
-            <td className="num">!{p.number}</td>
+            <td className="num">{mark(p)}</td>
             <td>{p.repository}</td>
             <td>
               <button type="button" className="link" onClick={() => nav.pull(p.key)}>
@@ -124,13 +163,14 @@ function Rows({ items, merged, nav }: { items: Pull[]; merged: boolean; nav: Pul
   );
 }
 
-export function PullsList({ state, nav }: { state: Ready; nav: PullsNav }) {
+export function PullsList({ state, hosts, nav }: { state: Ready; hosts: Hosts; nav: PullsNav }) {
   const open = state.items.filter((p) => p.status === 'open');
   const merged = state.items.filter((p) => p.status === 'merged');
   return (
     <LiveScreen title="Pull requests" state={state}>
       <NotRead unread={state.unread} />
-      <Definition state={state} />
+      <NotConnected hosts={hosts} act={nav.act} />
+      <Definition state={state} hosts={hosts} />
       <Refresh state={state} type="pulls.refresh" act={nav.act} />
       {state.items.length === 0 && <p className="muted">None open, and none merged in the last {MERGED_DAYS} days.</p>}
       {open.length > 0 && (
@@ -166,12 +206,13 @@ function Linked({ item, known, nav }: { item: LinkedItem; known: readonly WorkIt
   );
 }
 
+/** Only a run on Azure DevOps has an id, and can be one the Pipelines card lists. */
 function Check({ check, pipelines, nav }: { check: CheckRun; pipelines: readonly Pipeline[]; nav: PullsNav }) {
-  const isIt = (r: Run) => r.id === check.id && r.number === check.number;
+  const isIt = (r: Run) => check.id !== null && r.id === check.id && r.number === check.number;
   const pipeline = pipelines.find((p) => p.runs.some(isIt));
   const run = pipeline?.runs.find(isIt);
   // The project file may have its own name for the pipeline, which the Pipelines card uses.
-  const name = `${pipeline?.name ?? check.pipeline}, run ${check.number}`;
+  const name = `${pipeline?.name ?? check.pipeline}${check.number === null ? '' : `, run ${check.number}`}`;
   return (
     <>
       {run ? (
@@ -204,7 +245,7 @@ export function PullScreen({
 }) {
   const detail = found?.detail;
   return (
-    <LiveScreen title={`Pull request !${pull.number}: ${pull.title}`} state={state}>
+    <LiveScreen title={`Pull request ${mark(pull)}: ${pull.title}`} state={state}>
       <dl className="facts">
         <dt>Repository</dt>
         <dd>{pull.repository}</dd>
@@ -245,15 +286,15 @@ export function PullScreen({
                 </ul>
               )}
             </dd>
-            <dt>Work items</dt>
+            <dt>{pull.host === 'github' ? 'Closes' : 'Work items'}</dt>
             <dd>
               {detail.items.length === 0 ? (
-                'None linked'
+                pull.host === 'github' ? 'No issue' : 'None linked'
               ) : (
                 <ul className="plain">
-                  {detail.items.map((w) => (
-                    <li key={w.id}>
-                      <Linked item={w} known={known} nav={nav} />
+                  {detail.items.map((w, i) => (
+                    <li key={i}>
+                      <Linked item={w} known={pull.host === 'azure' ? known : []} nav={nav} />
                     </li>
                   ))}
                 </ul>
@@ -264,14 +305,15 @@ export function PullScreen({
               {detail.checks === null ? (
                 'This account may not see the runs, or they could not be read'
               ) : detail.checks.length === 0 ? (
-                'No run found'
+                pull.host === 'github' ? 'Nothing' : 'No run found'
               ) : (
                 <ul className="plain">
-                  {detail.checks.map((c) => (
-                    <li key={c.id}>
+                  {detail.checks.map((c, i) => (
+                    <li key={i}>
                       <Check check={c} pipelines={pipelines} nav={nav} />
                     </li>
                   ))}
+                  {detail.moreChecks && <li className="muted">and more on {HOST[pull.host]}</li>}
                 </ul>
               )}
             </dd>
@@ -282,11 +324,11 @@ export function PullScreen({
       {detail && (
         <>
           <Prose title="Description" text={detail.description} />
-          <p className="definition">Text only: formatting, pictures, comments and the changes themselves are in Azure DevOps.{detail.cut && ' Long text is cut short here.'}</p>
+          <p className="definition">Text only: formatting, pictures, comments and the changes themselves are on {HOST[pull.host]}.{detail.cut && ' Long text is cut short here.'}</p>
         </>
       )}
       <button type="button" className="button button-quiet" onClick={() => nav.browse(pull.key)}>
-        Open in Azure DevOps
+        Open {pull.host === 'github' ? 'on' : 'in'} {HOST[pull.host]}
       </button>
     </LiveScreen>
   );

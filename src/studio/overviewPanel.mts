@@ -4,6 +4,9 @@
 import * as vscode from 'vscode';
 import { overviewState, wikiId, type OverviewState, type WikiInfo } from './overview.mts';
 import type { AzureAccounts } from './azureAccounts.mts';
+import { azureTargets } from './azurePulls.mts';
+import type { GitHubAccounts } from './githubAccounts.mts';
+import { githubTargets } from './githubPulls.mts';
 import type { BacklogSource } from './backlogSource.mts';
 import type { ProjectSource } from './projectSource.mts';
 import { PROTOCOL_VERSION, parseToExtension, type Screen, type ToWebview } from './protocol.mts';
@@ -41,7 +44,8 @@ export interface Sources {
   look: LookApi;
   project: ProjectSource;
   repositories: RepositorySource;
-  accounts: AzureAccounts;
+  azure: AzureAccounts;
+  github: GitHubAccounts;
   backlog: BacklogSource;
   pulls: PullSource;
   pipelines: PipelineSource;
@@ -59,7 +63,8 @@ export function openWiki(wiki: WikiApi, id: string): void {
 }
 
 /** What the Overview shows now. */
-export function currentState({ wiki, look, project, repositories, accounts, backlog, pulls, pipelines, team }: Sources): OverviewState {
+export function currentState({ wiki, look, project, repositories, azure, github, backlog, pulls, pipelines, team }: Sources): OverviewState {
+  const file = project.found.status === 'ready' ? project.found.project : undefined;
   return overviewState({
     wikis: wiki.list(),
     workspace: vscode.workspace.name ?? vscode.workspace.workspaceFolders?.[0]?.name,
@@ -70,7 +75,10 @@ export function currentState({ wiki, look, project, repositories, accounts, back
     backlog: backlog.state(),
     pulls: pulls.state(),
     pipelines: pipelines.state(),
-    connected: accounts.connected,
+    hosts: {
+      azure: { repositories: file ? azureTargets(file).length : 0, connected: azure.connected, note: azure.note },
+      github: { repositories: file ? githubTargets(file).length : 0, connected: github.connected, note: github.note },
+    },
     team: team.state(),
   });
 }
@@ -104,7 +112,7 @@ export class OverviewPanel {
   private constructor(panel: vscode.WebviewPanel, root: vscode.Uri, sources: Sources) {
     this.panel = panel;
     this.sources = sources;
-    const { wiki, look, project, repositories, accounts, backlog, pulls, pipelines, team } = sources;
+    const { wiki, look, project, repositories, azure, github, backlog, pulls, pipelines, team } = sources;
     panel.webview.html = webviewHtml(panel.webview, root, { title: 'Overview', bundle: 'overview' });
     this.disposables.push(
       panel.onDidDispose(() => this.dispose()),
@@ -114,7 +122,7 @@ export class OverviewPanel {
         if (!panel.visible) this.ready = false;
         else for (const source of [backlog, pulls, pipelines]) source.shown();
       }),
-      ...[wiki, look, project, repositories, accounts, backlog, pulls, pipelines, team].map((source) => source.onDidChange(() => this.post())),
+      ...[wiki, look, project, repositories, azure, github, backlog, pulls, pipelines, team].map((source) => source.onDidChange(() => this.post())),
     );
   }
 
@@ -144,10 +152,17 @@ export class OverviewPanel {
         break;
       case 'azure.connect':
       case 'azure.otherAccount':
-        void this.sources.accounts.connect(message.type === 'azure.otherAccount');
+        void this.sources.azure.connect(message.type === 'azure.otherAccount');
         break;
       case 'azure.disconnect':
-        void this.sources.accounts.disconnect();
+        void this.sources.azure.disconnect();
+        break;
+      case 'github.connect':
+      case 'github.otherAccount':
+        void this.sources.github.connect(message.type === 'github.otherAccount');
+        break;
+      case 'github.disconnect':
+        void this.sources.github.disconnect();
         break;
       case 'backlog.refresh':
         this.sources.backlog.refresh();

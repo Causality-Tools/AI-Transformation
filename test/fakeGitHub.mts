@@ -1,0 +1,98 @@
+// Made-up answers from GitHub, in the form its GraphQL API gives them. Nothing here comes from a real repository.
+
+import { GITHUB_API, QUESTIONS } from '../src/studio/githubClient.mts';
+import type { Fetch } from '../src/studio/http.mts';
+
+const by = (login: string) => ({ login });
+const open = (number: number, title: string, more: object = {}) => ({
+  number,
+  title,
+  isDraft: false,
+  mergeable: 'MERGEABLE',
+  createdAt: `2026-12-1${number % 5}T08:00:00Z`,
+  headRefName: `feature/${number}`,
+  baseRefName: 'main',
+  reviewDecision: null,
+  author: by('developer-a'),
+  latestOpinionatedReviews: { nodes: [] },
+  ...more,
+});
+const merged = (number: number, title: string, mergedAt: string, updatedAt = mergedAt) => {
+  const { number: n, title: t, createdAt, headRefName, baseRefName, author } = open(number, title);
+  return { number: n, title: t, createdAt, headRefName, baseRefName, author, updatedAt, mergedAt };
+};
+const reviews = (...states: string[]) => ({ latestOpinionatedReviews: { nodes: states.map((state) => ({ state })) } });
+
+export const GITHUB_PULLS = {
+  open: [
+    open(7, 'Add <script> tools', { mergeable: 'UNKNOWN' }),
+    open(8, 'Sort the index', { isDraft: true }),
+    open(9, 'Read the config', { ...reviews('APPROVED'), mergeable: 'CONFLICTING' }),
+    // The branch asks for two approvals, and has one.
+    open(10, 'Write the log', { ...reviews('APPROVED'), reviewDecision: 'REVIEW_REQUIRED' }),
+    open(11, 'Drop the cache', { ...reviews('CHANGES_REQUESTED'), author: null }),
+  ],
+  merged: [
+    merged(6, 'Start the tools', '2026-12-11T10:00:00Z'),
+    // Merged long ago and commented on since.
+    merged(2, 'An old one', '2026-10-01T10:00:00Z', '2026-12-10T10:00:00Z'),
+  ],
+};
+
+const DETAIL = {
+  body: 'What it does\r\nwith <b>marks</b>',
+  latestOpinionatedReviews: { nodes: [{ state: 'APPROVED', author: by('developer-b') }, { state: 'CHANGES_REQUESTED', author: by('developer-c') }, { state: 'APPROVED', author: by('developer-d') }] },
+  reviewRequests: { nodes: [{ requestedReviewer: { __typename: 'User', login: 'developer-d' } }, { requestedReviewer: { __typename: 'Team' } }] },
+  closingIssuesReferences: {
+    nodes: [
+      { number: 101, title: 'Book a visit', state: 'OPEN', repository: { nameWithOwner: 'example-org/tools' } },
+      { number: 3, title: 'Tidy up', state: 'CLOSED', repository: { nameWithOwner: 'example-org/other' } },
+    ],
+  },
+  statusCheckRollup: {
+    contexts: {
+      pageInfo: { hasNextPage: false },
+      nodes: [
+        { __typename: 'CheckRun', name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS' },
+        { __typename: 'CheckRun', name: 'lint', status: 'IN_PROGRESS', conclusion: null },
+        { __typename: 'StatusContext', context: 'made-up/deploy', state: 'ERROR' },
+        { __typename: 'CheckRun', name: 'test', status: 'COMPLETED', conclusion: 'TIMED_OUT' },
+        { __typename: 'CheckRun', name: 'docs', status: 'COMPLETED', conclusion: 'SOMETHING_NEW' },
+      ],
+    },
+  },
+};
+
+export interface Asked {
+  question: string | undefined;
+  about: Record<string, unknown>;
+  headers: Record<string, string>;
+  init: RequestInit;
+}
+type Answer = { status?: number; headers?: Record<string, string>; body?: unknown } | Error;
+
+/** It has one repository, `only`. `answer` may take over any question. Anything but one of the fixed questions, to the one address, is an error. */
+export function fakeGitHub(answer: (asked: Asked) => Answer | undefined = () => undefined, only = 'tools'): { fetch: Fetch; asked: Asked[] } {
+  const asked: Asked[] = [];
+  const page = (nodes: object[], hasNextPage = false) => ({ pageInfo: { hasNextPage }, nodes });
+  const usual = ({ question, about }: Asked): Answer => {
+    const repository =
+      about.name !== only
+        ? null
+        : question === 'pulls'
+          ? { open: page(GITHUB_PULLS.open), merged: page(GITHUB_PULLS.merged) }
+          : { nameWithOwner: 'example-org/tools', pullRequest: GITHUB_PULLS.open.some((p) => p.number === about.number) ? DETAIL : null };
+    return { body: repository ? { data: { repository } } : { data: { repository: null }, errors: [{ type: 'NOT_FOUND', path: ['repository'], message: 'Could not resolve' }] } };
+  };
+  const fetch: Fetch = async (url, init) => {
+    const { query, variables, ...more } = JSON.parse(String(init.body));
+    const question = Object.entries(QUESTIONS).find(([, text]) => text === query)?.[0];
+    if (url !== GITHUB_API || init.redirect !== 'manual' || !question || Object.keys(more).length) throw new Error(`not allowed: ${url}`);
+    const one: Asked = { question, about: variables, headers: init.headers as Record<string, string>, init };
+    asked.push(one);
+    const given = answer(one) ?? usual(one);
+    if (given instanceof Error) throw given;
+    return new Response(typeof given.body === 'string' ? given.body : JSON.stringify(given.body ?? {}), { status: given.status ?? 200, headers: given.headers });
+  };
+  return { fetch, asked };
+}

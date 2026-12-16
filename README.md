@@ -43,7 +43,7 @@ since then included. A setting you changed after setup stays as
 you left it. Setup leaves the colours alone if you use a high-contrast theme. Run it before you uninstall the
 extension: what setup wrote is in your own settings, so it outlives the extension.
 
-**Home** shows the Causality Tools mark and the ways in: the Overview, the demo project and your wikis. It opens by
+**Home** shows the Causality Tools mark and the ways in: the Overview, New project, the demo project and your wikis. It opens by
 itself when nothing else is open, and makes way when you open something. If you close it, it stays closed until you
 next open a file or restart. **AI Transformation: Open Home** opens it at any time, and that one stays until you close
 it. To stop it opening by itself, turn off `aiTransformation.home.openAutomatically`.
@@ -101,7 +101,7 @@ With a [project file](#the-project-file) that names a `backlog`, the Overview's 
 sprint from Azure DevOps: how many items are done, how many are in each kind of state, and a list that opens each item.
 With no sprint now, or when the last one has ended, it shows the project's open items. With no `team` in the file, it uses the project's default team.
 
-Press **Connect** and sign in with your Microsoft work account. Nothing is contacted before that. One sign-in covers every
+Press **Connect** and sign in with your Microsoft work account. Nothing is contacted before that, unless you signed in while making the project. One sign-in covers every
 card that reads from Azure DevOps.
 
 - **It only reads.** Nothing in Azure DevOps can be changed from here. You see what your own account may see.
@@ -243,8 +243,8 @@ A project file cannot hold a command, a password or a token, and any field it do
   the same.
 
 The check reads the file and nothing else. It does not look at the folders or contact the addresses, so a good file
-can still name a repository that does not exist. The confidentiality label does one thing so far: `restricted` turns
-[Team Skills](#team-skills) off. It protects nothing else.
+can still name a repository that does not exist. The confidentiality label does two things: `restricted` turns
+[Team Skills](#team-skills) and [Set Up Claude](#claude) off, and Claude is told which label it is. It protects nothing else.
 
 **Real project files stay out of this repository**, because they name an organisation and its projects. Git ignores
 every `*.ai-project.json` here except the made-up one.
@@ -343,7 +343,8 @@ npm run build       # themes/ from the tokens; schemas/ for project files; dist/
 npm run check       # type-check the TypeScript
 npm test            # node --test: wiki model, link rewriting, table of contents, design tokens, the demo
                     # data and messages, setup and undo, project files, repositories, the backlog and its Azure
-                    # DevOps reader, team reports, and the webviews rendered to HTML
+                    # DevOps reader, team reports, making a project, cloning, Claude's files, and the
+                    # webviews rendered to HTML
 npm run test:host   # builds, then runs the extension in a real VS Code window, on made-up wikis
 npm run package     # checks, tests and builds, then packs ai-transformation-<version>.vsix
 ```
@@ -386,11 +387,13 @@ A script cannot click, so after a change also check by hand:
 3. Edit an `.order` file or `_Sidebar.md`: the tree should refresh.
 4. In the Overview, press **Open** on a wiki and **Show all pages**; switch between a dark, a light and a
    high-contrast theme.
-5. Press **Assess team**, choose a small repository, and send the request in Claude Code. The report should appear on the
+5. Press **New project** on Home with real addresses, clone one repository that needs a sign-in, then **Set Up Claude** and ask
+   Claude something about the backlog.
+6. Press **Assess team**, choose a small repository, and send the request in Claude Code. The report should appear on the
    card by itself.
-6. With a real project file, press **Connect** on the Backlog card, sign in, open the list and an item, then
+7. With a real project file, press **Connect** on the Backlog card, sign in, open the list and an item, then
    **Disconnect**.
-7. In the demo, go from each card to its list and details and back, with the mouse and with the keyboard alone;
+8. In the demo, go from each card to its list and details and back, with the mouse and with the keyboard alone;
    open a wiki page and a file from it.
 
 `.vscodeignore` names what goes into the packed extension; everything else stays out. How a version is published is in the

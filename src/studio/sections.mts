@@ -45,7 +45,7 @@ export const SECTIONS: readonly Section[] = [
     label: 'Pull Requests',
     icon: 'git-pull-request',
     availability: 'live',
-    detail: 'Open, awaiting review and recently merged, for the project’s Azure DevOps repositories.',
+    detail: 'Open, awaiting review and recently merged, for the project’s repositories on Azure DevOps and GitHub.',
     command: 'aiTransformation.openPulls',
   },
   {

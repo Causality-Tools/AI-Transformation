@@ -112,6 +112,8 @@ export class CloneSource implements vscode.Disposable {
       await this.#clone(git, found.folder, picked.map((p) => p.part));
     } finally {
       this.#working = false;
+      // VS Code does not say which files came with a folder that was moved into place, so a new wiki is looked for here.
+      await vscode.commands.executeCommand('wikiViewer.refresh');
       await this.#read();
     }
     return true;

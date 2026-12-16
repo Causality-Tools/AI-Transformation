@@ -68,6 +68,8 @@ export interface OverviewState {
   pipelines: PipelinesState;
   team: TeamState;
   claude: ClaudeState;
+  /** How many of the project's wikis and repositories are not on this computer. */
+  missing: number;
   /** The sections with no data source yet. */
   sections: SectionCard[];
   /** The colours in use: one of ours, 'other', or null under a high-contrast theme, when there is nothing to pick. */
@@ -98,6 +100,7 @@ export function overviewState(input: {
   pipelines?: PipelinesState;
   team?: TeamState;
   claude?: ClaudeState;
+  missing?: number;
   hosts?: Partial<Record<Host, HostView>>;
 }): OverviewState {
   return {
@@ -111,6 +114,7 @@ export function overviewState(input: {
     pipelines: input.pipelines ?? { status: 'absent', why: 'noProject' },
     team: input.team ?? NO_TEAM,
     claude: input.claude ?? NO_CLAUDE,
+    missing: input.missing ?? 0,
     sections: SECTIONS.filter((s) => s.availability === 'unavailable').map(({ id, label, availability, detail }) => ({
       id,
       label,

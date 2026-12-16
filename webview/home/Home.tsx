@@ -125,6 +125,7 @@ export function Home({ post, initial }: { post: (message: FromHome) => void; ini
             ) : (
               <Way title="Overview" detail="This workspace at a glance." onClick={() => send('overview.show')} />
             )}
+            <Way title="New project" detail="Paste your Azure DevOps and GitHub addresses. Claude is set up from them." onClick={() => send('project.new')} />
             <Way title="Demo project" detail="A made-up project, to see how this will look." onClick={() => send('demo.show')} />
             {wikis.slice(0, WIKIS_SHOWN).map((w) => (
               <Way

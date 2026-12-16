@@ -147,7 +147,7 @@ exports.run = async function run() {
 
     await check('the Studio views and commands are registered', async () => {
       const known = new Set(await vscode.commands.getCommands(true));
-      for (const name of ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup', 'switchLightDark', 'checkProjectFile', 'openRepositories', 'openBacklog', 'openTeam', 'assessTeam', 'openClaude', 'setUpClaude']) {
+      for (const name of ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup', 'switchLightDark', 'checkProjectFile', 'openRepositories', 'openBacklog', 'openTeam', 'assessTeam', 'openClaude', 'setUpClaude', 'newProject', 'cloneMissing']) {
         assert.ok(known.has(`aiTransformation.${name}`), `${name} is missing`);
       }
       await vscode.commands.executeCommand('aiTransformation.nav.focus');
@@ -211,6 +211,7 @@ exports.run = async function run() {
         // Listed, and nothing asked of Azure DevOps before the person connects.
         assert.deepEqual(s.backlog, { status: 'signedOut', source: `Azure DevOps, ${project.providers.ado.project}, ${project.backlog.team}`, note: null });
         assert.deepEqual(s.pulls, { status: 'signedOut', source: `Azure DevOps, ${project.repositories[0].remote.split('/')[4]}; GitHub`, note: null });
+        assert.equal(s.missing, project.wikis.length + 1, 'what is not on this computer');
         assert.deepEqual([s.hosts.azure.repositories, s.hosts.github.repositories > 0], [2, true]);
         assert.deepEqual([s.pipelines.status, s.hosts.azure.connected, s.hosts.github.connected], ['signedOut', false, false]);
         for (const open of ['openBacklog', 'openPulls', 'openPipelines']) await vscode.commands.executeCommand(`aiTransformation.${open}`);

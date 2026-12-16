@@ -69,10 +69,29 @@ The **AI Transformation** icon in the activity bar opens the Studio side bar, wh
 wikis in this workspace, their page counts and when they were read, with a button to open each one, and the project's
 backlog, pull requests, pipelines and repositories. A section with no data source says so; nothing on it is made up.
 
+### New project
+
+**New Project**, on Home and in the Command Palette, makes a project from the addresses you already have:
+
+1. Choose the folder to hold the whole project. Clones already at its top are found, and stay where they are.
+2. Paste your Azure DevOps and GitHub addresses, as your browser shows them: a project, repository, wiki, board or pipeline.
+3. Sign in with your Microsoft work account to tick what belongs to the project from a list, or go on with only what you pasted.
+4. Choose whose backlog to show, the project's name and how confidential it is.
+
+It shows what it will write, then makes the [project file](#the-project-file). Then it offers **Clone What Is Missing** and
+[Set Up Claude](#claude), so that you and Claude both have everything in one folder. Share the project file with your team, and
+each person needs only those last two.
+
+**Clone What Is Missing** also works on its own: the Overview says when a wiki or repository is not on this computer. You tick
+the ones you want, and VS Code's own Git support clones them, with the sign-in Git already has. It never touches a folder that is
+already there. If the project file names a branch that does not exist, it offers to put that right.
+
+GitHub repositories are taken at their address: the branch is taken to be `main` until the clone says otherwise.
+
 ### Repositories
 
 The Overview's **Repositories** card shows each repository's branch, uncommitted files, and commits to push and pull. It
-reads them through VS Code's own Git support and never runs Git, fetches, or changes anything, so "to push" and "to
+reads them through VS Code's own Git support and never fetches or changes anything by itself, so "to push" and "to
 pull" are as of your last fetch.
 
 With a [project file](#the-project-file) at the top of the open folder, the Overview takes the project's name and lists
@@ -211,10 +230,9 @@ whole if anything is wrong, such as a path that leads out of the folder; the pan
 A project file says what a project is made of: its name, how confidential it is, its wikis and repositories and the
 folder each goes in, and its Azure DevOps backlog and pipelines. Its name ends in `.ai-project.json`, in
 lower case. Today the
-extension checks it and, at the top of the open folder, shows its project, repositories and backlog on the Overview. Setting up a workspace from one
-comes later.
+extension checks it and, at the top of the open folder, shows its project, repositories and backlog on the Overview.
 
-To write one, make a file such as `my-project.ai-project.json`, press Ctrl+Space and choose **New project**. VS Code
+[New Project](#new-project) writes one for you. To write one by hand, make a file such as `my-project.ai-project.json`, press Ctrl+Space and choose **New project**. VS Code
 then suggests each field, says what it is for, and underlines mistakes as you type. **AI Transformation: Check Project
 File** counts what is wrong and opens the list in the Problems panel. `examples/demo-atlas/atlas.ai-project.json` is a
 made-up one to copy from. (`project.json` beside it is something else: the demo's data.)

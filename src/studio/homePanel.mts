@@ -120,6 +120,8 @@ export class Home implements vscode.Disposable {
         return run('aiTransformation.wiki.focus');
       case 'wiki.open':
         return openWiki(this.wiki, message.payload.wikiId);
+      case 'project.new':
+        return run('aiTransformation.newProject');
       case 'folder.open':
         return run('vscode.openFolder');
       case 'setup.complete':

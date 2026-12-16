@@ -141,7 +141,7 @@ export function fakeAzure(answer: (call: Call) => Answer | undefined = () => und
     if (route.endsWith('/git/repositories')) return { body: { value: REPOS.map((r) => ({ id: repoId(r), name: r })) } };
     if (route.endsWith('/build/definitions')) {
       const ids = asked.get('definitionIds')?.split(',').map(Number);
-      const value = DEFINITIONS.filter((d) => (ids ? ids.includes(d.id) : repoId(d.builds) === asked.get('repositoryId')));
+      const value = DEFINITIONS.filter((d) => (ids ? ids.includes(d.id) : !asked.has('repositoryId') || repoId(d.builds) === asked.get('repositoryId')));
       return { body: { value: value.map(({ id, name }) => ({ id, name, quality: 'definition' })) } };
     }
     if (route.endsWith('/build/builds')) {
@@ -164,6 +164,16 @@ export function fakeAzure(answer: (call: Call) => Answer | undefined = () => und
       return { body: { records: [step('Stage', 'Test', 2, 'failed'), step('Job', 'Unit tests', 1, 'failed'), step('Stage', 'Build', 1, 'succeededWithIssues'), step('Stage', 'Deploy', 3, 'skipped')] } };
     }
     if (route.endsWith('/timeline')) return { status: 204 };
+    if (route.endsWith('/_apis/projects')) return { body: { value: [{ name: 'Other' }, { name: 'Atlas' }] } };
+    if (route.endsWith('/projects/Atlas')) return { body: { name: 'Atlas', defaultTeam: { name: 'Atlas Team' } } };
+    if (route.endsWith('/projects/Atlas/teams')) return { body: { value: [{ name: 'A Team' }, { name: 'Atlas Team' }] } };
+    if (route.endsWith('/wiki/wikis')) {
+      const value = [
+        { name: 'Atlas.wiki', type: 'projectWiki', versions: [{ version: 'wikiMaster' }] },
+        { name: 'Docs', type: 'codeWiki', versions: [{ version: 'main' }], mappedPath: '/docs' },
+      ];
+      return { body: { value } };
+    }
     return { status: 404, body: { typeKey: 'Made.Up' } };
   };
   const fetch: Fetch = async (url, init) => {

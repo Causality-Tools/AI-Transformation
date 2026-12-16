@@ -126,6 +126,17 @@ export abstract class Accounts implements vscode.Disposable {
     }
   }
 
+  /** Signs in to one place that no project file names yet. Returns whether it worked. */
+  async connectTo(place: string): Promise<boolean> {
+    if (this.#signingIn) return false;
+    this.#signingIn = true;
+    try {
+      return await this.#signIn(place, !!this.state(place).note);
+    } finally {
+      this.#signingIn = false;
+    }
+  }
+
   async #signIn(place: string, otherAccount: boolean): Promise<boolean> {
     const key = place.toLowerCase();
     try {

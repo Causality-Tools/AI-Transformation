@@ -214,8 +214,17 @@ function RepositoriesCard({ state, act }: { state: RepositoriesState; act: Act }
   );
 }
 
-function ProjectNotice({ project, act }: { project: ProjectView; act: Act }) {
-  if (project.status === 'ready') return null;
+function ProjectNotice({ project, missing, act }: { project: ProjectView; missing: number; act: Act }) {
+  if (project.status === 'ready') {
+    return missing ? (
+      <div className="notice" role="note">
+        <p>{plural(missing, 'of this project’s wikis and repositories is', 'of this project’s wikis and repositories are')} not on this computer yet.</p>
+        <button type="button" className="button" onClick={() => act('project.clone')}>
+          Clone what is missing
+        </button>
+      </div>
+    ) : null;
+  }
   return (
     <div className="notice" role="note">
       {project.status === 'invalid' ? (
@@ -230,9 +239,11 @@ function ProjectNotice({ project, act }: { project: ProjectView; act: Act }) {
       ) : (
         <>
           <p>
-            No project file here, so this shows what is open in this window. To show your own project, add a file ending in{' '}
-            <code>.ai-project.json</code> at the top of this folder.
+            No project file here, so this shows what is open in this window. Paste your Azure DevOps and GitHub addresses to make one.
           </p>
+          <button type="button" className="button" onClick={() => act('project.new')}>
+            New project
+          </button>
           <button type="button" className="button button-quiet" onClick={() => act('demo.show')}>
             Open the demo project
           </button>
@@ -536,7 +547,7 @@ export function App({
       )}
       {row && view.kind === 'report' && <ReportScreen row={row} found={read} nav={team} />}
       {row && view.kind === 'person' && <PersonScreen row={row} index={view.person} found={read} />}
-      {state && view.kind === 'overview' && <ProjectNotice project={state.project} act={act} />}
+      {state && view.kind === 'overview' && <ProjectNotice project={state.project} missing={state.missing} act={act} />}
       {state && view.kind === 'overview' && (
         <main className="grid">
           <BacklogCard state={state.backlog} nav={nav} />

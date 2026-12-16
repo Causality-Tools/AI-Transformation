@@ -61,6 +61,8 @@ const OVERVIEW_ACTIONS = [
   'wiki.show',
   'demo.show',
   'project.check',
+  'project.new',
+  'project.clone',
   'repositories.show',
   'azure.connect',
   'azure.otherAccount',
@@ -128,6 +130,7 @@ const HOME_ACTIONS = [
   'demo.show',
   'wiki.show',
   'folder.open',
+  'project.new',
   'setup.complete',
   'setup.undo',
 ] as const;
@@ -549,13 +552,14 @@ const hosts = (x: unknown) =>
 function state(x: unknown): x is OverviewState {
   return (
     isObj(x) &&
-    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'pulls', 'pipelines', 'team', 'claude', 'sections', 'look', 'hosts']) &&
+    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'pulls', 'pipelines', 'team', 'claude', 'missing', 'sections', 'look', 'hosts']) &&
     backlog(x.backlog) &&
     pulls(x.pulls) &&
     pipelines(x.pipelines) &&
     hosts(x.hosts) &&
     team(x.team) &&
     claude(x.claude) &&
+    isCount(x.missing) &&
     project(x.project) &&
     repositories(x.repositories) &&
     (x.look === null || x.look === 'other' || LOOKS.some((l) => l === x.look)) &&

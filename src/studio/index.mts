@@ -5,10 +5,12 @@ import * as vscode from 'vscode';
 import { AzureAccounts } from './azureAccounts.mts';
 import { BacklogSource } from './backlogSource.mts';
 import { ClaudeSource } from './claudeSource.mts';
+import { CloneSource } from './cloneSource.mts';
 import { GitHubAccounts } from './githubAccounts.mts';
 import { DEMO_SCHEME, DemoData, DemoFiles, DemoPanel, openDemoTarget } from './demoPanel.mts';
 import { Home } from './homePanel.mts';
 import { NavTree } from './navTree.mts';
+import { NewProject } from './newProject.mts';
 import { OverviewPanel, currentState, type Sources, type WikiApi } from './overviewPanel.mts';
 import { ProjectChecks } from './projectChecks.mts';
 import { ProjectSource } from './projectSource.mts';
@@ -42,6 +44,8 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
   const pipelines = new PipelineSource(project, azure, repositories);
   const team = new TeamSource(project, repositories);
   const claude = new ClaudeSource(project, repositories);
+  const clones = new CloneSource(project, repositories);
+  const newProject = new NewProject(context.globalState, project, azure, clones, claude);
   const sources: Sources = {
     wiki,
     look,
@@ -54,6 +58,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     pipelines,
     team,
     claude,
+    clones,
     checkProject: () => void project.open().then(() => checks.run()),
   };
   context.subscriptions.push(
@@ -68,6 +73,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     pipelines,
     team,
     claude,
+    clones,
     nav,
     vscode.window.createTreeView('aiTransformation.nav', { treeDataProvider: nav }),
     vscode.commands.registerCommand('aiTransformation.openOverview', () => OverviewPanel.show(context.extensionUri, sources)),
@@ -79,6 +85,8 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     vscode.commands.registerCommand('aiTransformation.assessTeam', () => team.assess()),
     vscode.commands.registerCommand('aiTransformation.openClaude', () => OverviewPanel.show(context.extensionUri, sources, 'claude')),
     vscode.commands.registerCommand('aiTransformation.setUpClaude', () => claude.setUp()),
+    vscode.commands.registerCommand('aiTransformation.newProject', () => newProject.run()),
+    vscode.commands.registerCommand('aiTransformation.cloneMissing', () => clones.run()),
     vscode.commands.registerCommand('aiTransformation.checkProjectFile', () => checks.run()),
     vscode.commands.registerCommand('aiTransformation.switchLightDark', () => {
       const light = vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Light;
@@ -102,6 +110,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     vscode.commands.registerCommand('aiTransformation.undoSetup', () => undoSetup(setup, home)),
   );
   context.subscriptions.push(offerSetup(setup, home, complete));
+  void newProject.resume();
 }
 
 /** Finishes setup and shows the Studio side bar. Home reports the outcome itself; without it, a message does.

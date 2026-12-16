@@ -287,7 +287,8 @@ test('render: pull requests show counts with their meaning, what was not read, a
   const card = view(ready);
   for (const text of ['<span class="metric-value">2</span><span class="metric-label">open</span>', '1 awaiting review · 1 merged in the last 14 days', 'Not read:', '<strong>api</strong>. No such repository.', 'See the 3 pull requests', 'Connected to Azure DevOps<button type="button" class="link">Disconnect', 'from anyone, and from each required reviewer']) assert.ok(card.includes(text), text);
   assert.equal(count(card, '>Disconnect<'), 1);
-  assert.ok(!card.includes('GitHub'));
+  // The notice about there being no project file names GitHub; no sign-in to it is shown.
+  assert.ok(!card.replace(/<div class="notice".*?<\/div>/, '').includes('GitHub'));
   assert.ok(view({ status: 'absent', why: 'notListed' }).includes('The project file lists no repository.'));
   assert.ok(view({ status: 'signedOut', source: 'x', note: null }).includes('One sign-in covers every card'));
 

@@ -119,6 +119,18 @@
         "icon": "$(repo)"
       },
       {
+        "command": "aiTransformation.newProject",
+        "title": "New Project",
+        "category": "AI Transformation",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "aiTransformation.cloneMissing",
+        "title": "Clone What Is Missing",
+        "category": "AI Transformation",
+        "icon": "$(repo-clone)"
+      },
+      {
         "command": "aiTransformation.openClaude",
         "title": "Open Claude",
         "category": "AI Transformation",

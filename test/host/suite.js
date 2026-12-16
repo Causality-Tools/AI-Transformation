@@ -210,7 +210,10 @@ exports.run = async function run() {
         assert.ok(!JSON.stringify(s).includes(ws) && !JSON.stringify(s).includes('dev.azure.com'), 'a folder or an address reached the page');
         // Listed, and nothing asked of Azure DevOps before the person connects.
         assert.deepEqual(s.backlog, { status: 'signedOut', source: `Azure DevOps, ${project.providers.ado.project}, ${project.backlog.team}`, note: null });
-        await vscode.commands.executeCommand('aiTransformation.openBacklog');
+        // The second repository is on GitHub, whose pull requests are not read yet.
+        assert.deepEqual(s.pulls, { status: 'signedOut', source: `Azure DevOps, ${project.repositories[0].remote.split('/')[4]}`, note: null });
+        assert.equal(s.connected, false);
+        for (const open of ['openBacklog', 'openPulls']) await vscode.commands.executeCommand(`aiTransformation.${open}`);
         await sleep(500);
         assert.deepEqual(asked, []);
         delete project.backlog;
@@ -221,7 +224,7 @@ exports.run = async function run() {
         await vscode.extensions.getExtension('vscode.git').exports.getAPI(1).getRepository(vscode.Uri.file(path.join(ws, 'clones', 'frontend'))).status();
         await wait((x) => x.repositories.items[0].changes === 0);
         fs.writeFileSync(file, '{}');
-        await wait((x) => x.project.status === 'invalid' && x.repositories.from === 'window' && x.backlog.why === 'noProject');
+        await wait((x) => x.project.status === 'invalid' && x.repositories.from === 'window' && x.backlog.why === 'noProject' && x.pulls.why === 'noProject');
       } finally {
         globalThis.fetch = realFetch;
         fs.rmSync(file, { force: true });

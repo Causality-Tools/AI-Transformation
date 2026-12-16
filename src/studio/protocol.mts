@@ -28,21 +28,25 @@ import {
   type DemoState,
   type Link,
 } from './demo.mts';
-import { ABSENCES, type BacklogState, type ItemState } from './backlog.mts';
+import type { ItemState } from './backlog.mts';
+import { ABSENCES, type Live } from './feed.mts';
 import type { HomeState } from './home.mts';
 import type { OverviewState, ProjectView, SectionCard, WikiSummary } from './overview.mts';
 import { CLASSIFICATIONS } from './projectSchema.mts';
 import { CATEGORIES as KINDS, FAILURES, MAX_DETAIL_CHARS, MAX_ITEMS } from './provider.mts';
+import { MAX_LINKED, MAX_PULLS, MAX_REPOSITORY_NOTES, MAX_REVIEWERS, PULL_STATUSES, REVIEW_STATES, VOTES, type PullState } from './pulls.mts';
 import { GIT_STATUSES, MAX_REPOSITORIES, REPO_STATUSES, type RepositoriesState } from './repositories.mts';
 import { LOOKS, type Look, type SetupState } from './setup.mts';
 import { ASSESS, MAX, MAX_REPORTS, MOST, REPORT_ID, REPORT_STATUSES, reportId, teamReport, type ReportState, type TeamState } from './team.mts';
 
 export const PROTOCOL_VERSION = 1;
 const MAX_MESSAGE_CHARS = 64 * 1024;
-/** The Overview's state can hold a whole sprint. */
-const MAX_STATE_CHARS = 1024 * 1024;
+/** The Overview's state can hold a whole sprint and every list beside it. */
+const MAX_STATE_CHARS = 2 * 1024 * 1024;
 const REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const WIKI_ID = /^w\d{1,4}$/;
+/** A row in a list of live data, by the place the extension gave it. */
+export const ROW_KEY = /^[a-z]\d{1,3}-\d{1,10}$/;
 
 interface Envelope<T extends string> {
   v: typeof PROTOCOL_VERSION;
@@ -56,10 +60,11 @@ const OVERVIEW_ACTIONS = [
   'demo.show',
   'project.check',
   'repositories.show',
-  'backlog.connect',
-  'backlog.otherAccount',
-  'backlog.disconnect',
+  'azure.connect',
+  'azure.otherAccount',
+  'azure.disconnect',
   'backlog.refresh',
+  'pulls.refresh',
   'team.assess',
 ] as const;
 export type OverviewAction = (typeof OVERVIEW_ACTIONS)[number];
@@ -68,23 +73,29 @@ export type OverviewAction = (typeof OVERVIEW_ACTIONS)[number];
 const REPORT_ACTIONS = ['team.report', 'team.page', 'team.folder', 'team.again', 'team.check', 'team.uncheck'] as const;
 export type ReportAction = (typeof REPORT_ACTIONS)[number];
 
+/** What can be done with one row of a list: read what is behind it, or open its own page in the browser. */
+const ROW_ACTIONS = ['pulls.pull', 'pulls.browse'] as const;
+export type RowAction = (typeof ROW_ACTIONS)[number];
+
 /** From the Overview to the extension. `repositories.show` opens VS Code's Source Control view. */
 export type ToExtension =
   | Envelope<OverviewAction>
   /** An item in the list now: its details, or its page at the provider in the browser. */
   | (Envelope<'backlog.item' | 'backlog.browse'> & { payload: { id: number } })
+  | (Envelope<RowAction> & { payload: { key: string } })
   | (Envelope<ReportAction> & { payload: { report: string } })
   | (Envelope<'look.pick'> & { payload: { look: Look } })
   | (Envelope<'wiki.open'> & { payload: { wikiId: string } });
 
 /** The parts of the Overview the side bar can open it at. */
-export const SCREENS = ['overview', 'repositories', 'backlog', 'team'] as const;
+export const SCREENS = ['overview', 'repositories', 'backlog', 'pulls', 'team'] as const;
 export type Screen = (typeof SCREENS)[number];
 
 /** From the extension to the Overview. */
 export type ToWebview =
   | (Envelope<'overview.state'> & { payload: OverviewState })
   | (Envelope<'item.state'> & { payload: ItemState })
+  | (Envelope<'pull.state'> & { payload: PullState })
   | (Envelope<'report.state'> & { payload: ReportState })
   | (Envelope<'screen.show'> & { payload: { screen: Screen } });
 
@@ -152,6 +163,13 @@ export function parseToExtension(raw: unknown): ToExtension | undefined {
     const p = raw.payload;
     if (!isObj(p) || !hasOnly(p, ['report']) || typeof p.report !== 'string' || !REPORT_ID.test(p.report)) return undefined;
     return { v: PROTOCOL_VERSION, requestId: raw.requestId, type: onReport, payload: { report: p.report } };
+  }
+  const onRow = ROW_ACTIONS.find((a) => a === raw.type);
+  if (onRow) {
+    if (!envelope(raw, true)) return undefined;
+    const p = raw.payload;
+    if (!isObj(p) || !hasOnly(p, ['key']) || typeof p.key !== 'string' || !ROW_KEY.test(p.key)) return undefined;
+    return { v: PROTOCOL_VERSION, requestId: raw.requestId, type: onRow, payload: { key: p.key } };
   }
   switch (raw.type) {
     case 'wiki.open':
@@ -279,23 +297,24 @@ function workItem(w: Obj, at: string): void {
   nullable(w.assignedTo, `${at}.assignedTo`, (s, a) => words(s, a));
 }
 
-const BACKLOG_FIELDS: Record<BacklogState['status'], readonly string[]> = {
+const LIVE_FIELDS = {
   absent: ['status', 'why'],
   signedOut: ['status', 'source', 'note'],
   reading: ['status', 'source'],
   failed: ['status', 'source', 'failure', 'message'],
-  ready: ['status', 'source', 'observedAt', 'refreshing', 'outOfDate', 'sprint', 'inScope', 'done', 'byCategory', 'items', 'more'],
-};
+  ready: ['status', 'source', 'observedAt', 'refreshing', 'outOfDate'],
+} as const;
 
-const backlog = (x: unknown): x is BacklogState =>
+/** One card's live data: the same five states for every card, and what a reading holds checked by `shown`. */
+const live = (x: unknown, name: string, keys: readonly string[], shown: (o: Obj) => void): boolean =>
   passes(() => {
-    const status = oneOf(isObj(x) ? x.status : undefined, 'status', Object.keys(BACKLOG_FIELDS) as BacklogState['status'][]);
-    const o = fields(x, 'backlog', BACKLOG_FIELDS[status]);
+    const status = oneOf(isObj(x) ? x.status : undefined, `${name}.status`, Object.keys(LIVE_FIELDS) as Live<object>['status'][]);
+    const o = fields(x, name, status === 'ready' ? [...LIVE_FIELDS.ready, ...keys] : LIVE_FIELDS[status]);
     if (status === 'absent') {
       oneOf(o.why, 'why', ABSENCES);
       return;
     }
-    words(o.source, 'source');
+    words(o.source, 'source', 1000);
     if (status === 'signedOut') nullable(o.note, 'note', (n, a) => words(n, a, 1000));
     if (status === 'failed') {
       oneOf(o.failure, 'failure', FAILURES);
@@ -305,6 +324,11 @@ const backlog = (x: unknown): x is BacklogState =>
     instant(o.observedAt, 'observedAt');
     bool(o.refreshing, 'refreshing');
     nullable(o.outOfDate, 'outOfDate', (n, a) => words(n, a, 1000));
+    shown(o);
+  });
+
+const backlog = (x: unknown) =>
+  live(x, 'backlog', ['sprint', 'inScope', 'done', 'byCategory', 'items', 'more'], (o) => {
     nullable(o.sprint, 'sprint', (s, a) => {
       const sprint = fields(s, a, ['name', 'start', 'end']);
       words(sprint.name, `${a}.name`);
@@ -318,6 +342,63 @@ const backlog = (x: unknown): x is BacklogState =>
     });
     list(o.items, 'items', MAX_ITEMS, (w, a) => workItem(fields(w, a, ITEM), a));
     bool(o.more, 'more');
+  });
+
+const unread = (x: unknown) =>
+  list(x, 'unread', MAX_REPOSITORY_NOTES, (v, at) => {
+    const u = fields(v, at, ['name', 'why']);
+    words(u.name, `${at}.name`);
+    words(u.why, `${at}.why`, 1000);
+  });
+
+const PULL = ['key', 'number', 'repository', 'title', 'status', 'draft', 'conflicts', 'review', 'author', 'from', 'into', 'openedAt', 'mergedAt'];
+const pulls = (x: unknown) =>
+  live(x, 'pulls', ['items', 'unread', 'more', 'open', 'awaiting', 'merged', 'elsewhere'], (o) => {
+    for (const k of ['open', 'awaiting', 'merged', 'elsewhere']) count(o[k], k);
+    list(o.items, 'items', MAX_PULLS, (v, at) => {
+      const p = fields(v, at, PULL);
+      token(p.key, `${at}.key`, ROW_KEY);
+      count(p.number, `${at}.number`, 2 ** 31);
+      for (const k of ['repository', 'title', 'from', 'into']) words(p[k], `${at}.${k}`);
+      oneOf(p.status, `${at}.status`, PULL_STATUSES);
+      oneOf(p.review, `${at}.review`, REVIEW_STATES);
+      for (const k of ['draft', 'conflicts']) bool(p[k], `${at}.${k}`);
+      nullable(p.author, `${at}.author`, (s, a) => words(s, a));
+      instant(p.openedAt, `${at}.openedAt`);
+      nullable(p.mergedAt, `${at}.mergedAt`, instant);
+    });
+    unread(o.unread);
+    bool(o.more, 'more');
+  });
+
+/** What is behind one row: its details, or why there are none. */
+const found = (x: unknown, keys: readonly string[], detail: (d: Obj) => void): boolean =>
+  passes(() => {
+    const o = fields(x, 'found', ['key', 'detail', 'problem']);
+    token(o.key, 'key', ROW_KEY);
+    if (o.detail === null) {
+      words(o.problem, 'problem', 1000);
+      return;
+    }
+    if (o.problem !== null) fail('problem', 'expected null beside details');
+    detail(fields(o.detail, 'detail', keys));
+  });
+
+const pullState = (x: unknown) =>
+  found(x, ['reviewers', 'items', 'description', 'cut'], (d) => {
+    list(d.reviewers, 'reviewers', MAX_REVIEWERS, (v, at) => {
+      const r = fields(v, at, ['name', 'vote', 'required']);
+      words(r.name, `${at}.name`);
+      oneOf(r.vote, `${at}.vote`, VOTES);
+      bool(r.required, `${at}.required`);
+    });
+    list(d.items, 'items', MAX_LINKED, (v, at) => {
+      const w = fields(v, at, ['id', 'type', 'title', 'state']);
+      itemId(w.id, `${at}.id`);
+      for (const k of ['type', 'title', 'state']) words(w[k], `${at}.${k}`);
+    });
+    words(d.description, 'description', MAX_DETAIL_CHARS);
+    bool(d.cut, 'cut');
   });
 
 const itemState = (x: unknown): x is ItemState =>
@@ -369,8 +450,10 @@ const reportState = (x: unknown): x is ReportState =>
 function state(x: unknown): x is OverviewState {
   return (
     isObj(x) &&
-    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'team', 'sections', 'look']) &&
+    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'pulls', 'team', 'sections', 'look', 'connected']) &&
     backlog(x.backlog) &&
+    pulls(x.pulls) &&
+    typeof x.connected === 'boolean' &&
     team(x.team) &&
     project(x.project) &&
     repositories(x.repositories) &&
@@ -393,6 +476,8 @@ export function parseToWebview(raw: unknown): ToWebview | undefined {
         return state(p);
       case 'item.state':
         return itemState(p);
+      case 'pull.state':
+        return pullState(p);
       case 'report.state':
         return reportState(p);
       case 'screen.show':

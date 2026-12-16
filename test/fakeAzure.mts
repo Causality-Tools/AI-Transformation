@@ -1,7 +1,7 @@
 // Azure DevOps as the tests see it: made-up answers in the documented shapes, and a record of what was asked. Nothing is
 // taken from a real project.
 
-import type { Fetch } from '../src/studio/azureDevOps.mts';
+import type { Fetch } from '../src/studio/azureClient.mts';
 
 const states = (...names: [string, string][]) => names.map(([name, category]) => ({ name, category, color: 'b2b2b2' }));
 const item = (id: number, type: string, state: string, title: string, more: Record<string, unknown> = {}) => ({
@@ -28,6 +28,37 @@ export const ITEMS = [
   item(104, 'Task', 'Waiting', 'Ask for the logo'),
   item(105, 'User Story', 'Removed', 'Fax bookings'),
 ];
+
+const reviewer = (displayName: string, vote: number, more: Record<string, unknown> = {}) => ({ ...person(displayName), vote, reviewerUrl: 'https://example.com/not-used', ...more });
+const pull = (pullRequestId: number, title: string, more: Record<string, unknown> = {}) => ({
+  pullRequestId,
+  title,
+  status: 'active',
+  isDraft: false,
+  mergeStatus: 'succeeded',
+  createdBy: person('Developer A'),
+  creationDate: '2026-12-14T09:00:00.1234567Z',
+  description: 'Cut short in a list',
+  sourceRefName: 'refs/heads/feature/one',
+  targetRefName: 'refs/heads/main',
+  reviewers: [],
+  ...more,
+});
+
+/** Pull requests by the repository's name. */
+export const PULLS: Record<string, ReturnType<typeof pull>[]> = {
+  frontend: [
+    pull(41, 'Add <script> bookings', { reviewers: [reviewer('Developer B', 0, { isRequired: true })] }),
+    pull(42, 'Try a calendar', { isDraft: true }),
+    pull(43, 'Fix the time zone', { mergeStatus: 'conflicts', reviewers: [reviewer('Developer B', 10), reviewer('Tester', -5)] }),
+    pull(40, 'Draw the form', { status: 'completed', closedDate: '2026-12-12T10:00:00Z', reviewers: [reviewer('Developer B', 10)] }),
+    pull(12, 'Start', { status: 'completed', creationDate: '2026-10-01T09:00:00Z', closedDate: '2026-10-02T10:00:00Z' }),
+  ],
+  'Back End': [pull(51, 'Store bookings', { reviewers: [reviewer('Developer A', 5), reviewer('Reviewers', 10, { isContainer: true, isRequired: true })] })],
+};
+/** A repository's id, made from its place in the list. */
+const REPOS = Object.keys(PULLS);
+export const repoId = (name: string) => `00000000-0000-4000-8000-00000000000${REPOS.indexOf(name)}`;
 
 export interface Call {
   method: string;
@@ -64,6 +95,17 @@ export function fakeAzure(answer: (call: Call) => Answer | undefined = () => und
     if (route.endsWith('/wit/workitemsbatch')) return { body: { value: ITEMS.filter((w) => body.ids.includes(w.id)) } };
     const one = /\/wit\/workitems\/(\d+)$/.exec(route);
     if (one) return { body: ITEMS.find((w) => w.id === Number(one[1])) };
+    const git = /\/git\/repositories\/([^/]+)(?:\/pullrequests(?:\/(\d+))?)?$/.exec(route);
+    const name = git && REPOS.find((r) => [r, repoId(r)].includes(decodeURIComponent(git[1]!)));
+    if (name && !route.includes('/pullrequests')) return { body: { id: repoId(name), name } };
+    if (name && git[2]) {
+      const one = PULLS[name]!.find((p) => p.pullRequestId === Number(git[2]));
+      return { body: one && { ...one, description: 'The whole text\r\nwith <b>marks</b>', workItemRefs: [{ id: '101', url: 'not-used' }, { id: '999', url: 'not-used' }] } };
+    }
+    if (name) {
+      const status = new URLSearchParams(path.split('?')[1]).get('searchCriteria.status');
+      return { body: { value: PULLS[name]!.filter((p) => p.status === status) } };
+    }
     return { status: 404, body: { typeKey: 'Made.Up' } };
   };
   const fetch: Fetch = async (url, init) => {

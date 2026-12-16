@@ -15,6 +15,7 @@ import { homeState } from '../src/studio/home.mts';
 import { overviewState } from '../src/studio/overview.mts';
 import type { SetupState } from '../src/studio/setup.mts';
 import { CAUTION, type ReportRow, type ReportState, type TeamState } from '../src/studio/team.mts';
+import { countedPulls, type Pull, type PullState, type PullsState } from '../src/studio/pulls.mts';
 import { SPRINT } from './fakeProvider.mts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -267,6 +268,34 @@ test('render: the list and an item are text, reachable by buttons, and give way 
   assert.ok(gone.includes('>Connect</button>') && !gone.includes('bookings'));
   assert.equal(ui.savedScreens([{ kind: 'item', id: 1 }]), undefined);
   assert.equal(ui.savedScreens([home, { kind: 'item', id: 'x' }]), undefined);
+});
+
+const PULL: Pull = { key: 'p0-41', number: 41, repository: 'web', title: 'Add <script> bookings', status: 'open', draft: false, conflicts: true, review: 'awaiting', author: 'Developer A', from: 'feature/one', into: 'main', openedAt: '2026-12-14T09:00:00.000Z', mergedAt: null };
+
+test('render: pull requests show counts with their meaning, what was not read, and one in full', () => {
+  const merged: Pull = { ...PULL, key: 'p0-40', number: 40, title: 'Draw the form', status: 'merged', conflicts: false, mergedAt: '2026-12-12T10:00:00.000Z' };
+  const shown = countedPulls({ items: [PULL, { ...PULL, key: 'p0-42', number: 42, draft: true }, merged], unread: [{ name: 'api', why: 'No such repository.' }], more: false }, 2);
+  const ready = { status: 'ready', source: 'Azure DevOps, Atlas', observedAt: '2026-12-15T12:00:00.000Z', refreshing: false, outOfDate: null, ...shown } as const;
+  const backlog = { ...ready, ...counted(SPRINT) } as unknown as BacklogState;
+  const view = (pulls: PullsState, saved?: unknown[], initialPull?: PullState) =>
+    render(ui.App, { saved: saved && ui.savedScreens(saved), initialPull, initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', backlog, pulls, connected: true }) });
+  const home = { kind: 'overview' };
+  const card = view(ready);
+  for (const text of ['<span class="metric-value">2</span><span class="metric-label">open</span>', '1 awaiting review · 1 merged in the last 14 days', 'Not read:', '<strong>api</strong>. No such repository.', '2 repositories on GitHub are not included yet', 'See the 3 pull requests', '>Disconnect</button>']) assert.ok(card.includes(text), text);
+  assert.equal(count(card, '>Disconnect</button>'), 1);
+  assert.ok(view({ status: 'absent', why: 'notListed' }).includes('lists no repository on Azure DevOps'));
+  assert.ok(view({ status: 'signedOut', source: 'x', note: null }).includes('One sign-in covers every card'));
+
+  const list = view(ready, [home, { kind: 'pulls' }]);
+  for (const text of ['2 open', '1 merged in the last 14 days', 'Awaiting review, has conflicts', 'Draft, has conflicts', 'Add &lt;script&gt; bookings', 'aria-current="page">Pull requests']) assert.ok(list.includes(text), text);
+  const linked = { id: 11, type: 'User Story', title: SPRINT.items[0]!.title, state: 'Active' };
+  const detail = { reviewers: [{ name: 'Developer B', vote: 'none', required: true }] as const, items: [linked, { ...linked, id: 12, title: 'Elsewhere' }, { id: 13, type: '', title: '', state: '' }], description: 'One\n<b>two</b>', cut: false };
+  const one = view(ready, [home, { kind: 'pulls' }, { kind: 'pull', key: 'p0-41' }], { key: 'p0-41', detail: { ...detail, reviewers: [...detail.reviewers] }, problem: null });
+  for (const text of ['Pull request !41:', '<code>feature/one</code> into <code>main</code>', 'Developer B has not voted', '(required)', 'class="link">User Story 11: Add', 'User Story 12: Elsewhere', 'Item 13', '&lt;b&gt;two', 'Open in Azure DevOps']) assert.ok(one.includes(text), text);
+  assert.ok(!one.includes('class="link">User Story 12'));
+  assert.ok(view(ready, [home, { kind: 'pull', key: 'p0-41' }], { key: 'p0-40', detail: null, problem: 'Offline.' }).includes('Reading the details'), 'another one’s answer was shown');
+  assert.ok(!view({ status: 'signedOut', source: 'x', note: null }, [home, { kind: 'pull', key: 'p0-41' }]).includes('feature/one'));
+  assert.equal(ui.savedScreens([home, { kind: 'pull', key: '../x' }]), undefined);
 });
 
 test('render: Team Skills keeps names off the Overview, and says what a report is worth on every screen', () => {

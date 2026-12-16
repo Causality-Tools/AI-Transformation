@@ -41,6 +41,14 @@ export const SECTIONS: readonly Section[] = [
     command: 'aiTransformation.openBacklog',
   },
   {
+    id: 'pulls',
+    label: 'Pull Requests',
+    icon: 'git-pull-request',
+    availability: 'live',
+    detail: 'Open, awaiting review and recently merged, for the project’s Azure DevOps repositories.',
+    command: 'aiTransformation.openPulls',
+  },
+  {
     id: 'repositories',
     label: 'Repositories',
     icon: 'repo',

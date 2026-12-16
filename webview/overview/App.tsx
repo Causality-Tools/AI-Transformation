@@ -4,13 +4,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { OverviewState, ProjectView, SectionCard, WikiSummary } from '../../src/studio/overview.mts';
-import { PROTOCOL_VERSION, parseToWebview, type OverviewAction, type Screen, type ToExtension } from '../../src/studio/protocol.mts';
+import { PROTOCOL_VERSION, ROW_KEY, parseToWebview, type OverviewAction, type RowAction, type Screen, type ToExtension } from '../../src/studio/protocol.mts';
 import type { RepoRow, RepositoriesState } from '../../src/studio/repositories.mts';
 import type { Look } from '../../src/studio/setup.mts';
 import type { ItemState } from '../../src/studio/backlog.mts';
+import type { PullState } from '../../src/studio/pulls.mts';
 import { REPORT_ID, type ReportState } from '../../src/studio/team.mts';
 import { Brand, Time, plural } from '../shared.tsx';
 import { BacklogCard, BacklogItem, BacklogList, type BacklogNav } from './Backlog.tsx';
+import { PullScreen, PullsCard, PullsList, type PullsNav } from './Pulls.tsx';
 import { PersonScreen, ReportScreen, TeamCard, type TeamNav } from './Team.tsx';
 
 type Post = (message: ToExtension) => void;
@@ -23,6 +25,19 @@ const LOOKS: readonly { look: Look; label: string }[] = [
   { look: 'dark', label: 'Dark' },
   { look: 'auto', label: 'Match computer' },
 ];
+
+/** One sign-in serves every card, so leaving it is in one place. */
+function Account({ connected, act }: { connected: boolean; act: Act }) {
+  if (!connected) return null;
+  return (
+    <p className="account">
+      Connected to Azure DevOps
+      <button type="button" className="link" onClick={() => act('azure.disconnect')}>
+        Disconnect
+      </button>
+    </p>
+  );
+}
 
 /** Not shown under a high-contrast theme, where `look` is null. */
 function LookSwitch({ look, onPick }: { look: OverviewState['look']; onPick: (look: Look) => void }) {
@@ -240,6 +255,8 @@ export type View =
   | { kind: 'overview' }
   | { kind: 'backlog' }
   | { kind: 'item'; id: number }
+  | { kind: 'pulls' }
+  | { kind: 'pull'; key: string }
   | { kind: 'report'; report: string }
   | { kind: 'person'; report: string; person: number };
 
@@ -249,9 +266,10 @@ export function savedTrail(raw: unknown): View[] | undefined {
   const trail: View[] = [];
   for (const v of raw) {
     if (typeof v !== 'object' || v === null) return undefined;
-    const { kind, id, report, person } = v as Record<string, unknown>;
-    if (kind === 'overview' || kind === 'backlog') trail.push({ kind });
+    const { kind, id, key, report, person } = v as Record<string, unknown>;
+    if (kind === 'overview' || kind === 'backlog' || kind === 'pulls') trail.push({ kind });
     else if (kind === 'item' && Number.isInteger(id)) trail.push({ kind, id: id as number });
+    else if (kind === 'pull' && typeof key === 'string' && ROW_KEY.test(key)) trail.push({ kind, key });
     else if (kind === 'report' && typeof report === 'string' && REPORT_ID.test(report)) trail.push({ kind, report });
     else if (kind === 'person' && typeof report === 'string' && REPORT_ID.test(report) && Number.isInteger(person)) trail.push({ kind, report, person: person as number });
     else return undefined;
@@ -268,6 +286,10 @@ function Crumbs({ trail, back }: { trail: View[]; back: (to: number) => void }) 
         return 'Backlog';
       case 'item':
         return `Item ${v.id}`;
+      case 'pulls':
+        return 'Pull requests';
+      case 'pull':
+        return `!${v.key.split('-')[1]}`;
       case 'report':
         return 'Team Skills';
       case 'person':
@@ -293,12 +315,13 @@ function Crumbs({ trail, back }: { trail: View[]; back: (to: number) => void }) 
   );
 }
 
-/** `saved` and `remember` keep the screen while VS Code hides the tab. `initial`, `initialItem` and `initialReport` are for tests, which
+/** `saved` and `remember` keep the screen while VS Code hides the tab. The `initial…` ones are for tests, which
  *  render the panel without a running extension. */
 export function App({
   post,
   initial,
   initialItem,
+  initialPull,
   initialReport,
   saved,
   remember,
@@ -306,12 +329,14 @@ export function App({
   post: Post;
   initial?: OverviewState;
   initialItem?: ItemState;
+  initialPull?: PullState;
   initialReport?: ReportState;
   saved?: View[];
   remember?: (trail: View[]) => void;
 }) {
   const [state, setState] = useState<OverviewState | undefined>(initial);
   const [found, setFound] = useState<ItemState | undefined>(initialItem);
+  const [pullFound, setPull] = useState<PullState | undefined>(initialPull);
   const [report, setReport] = useState<ReportState | undefined>(initialReport);
   const [trail, setTrail] = useState<View[]>(saved ?? [{ kind: 'overview' }]);
   /** The part to move to, once there is something to show. */
@@ -322,6 +347,7 @@ export function App({
   const act: Act = (type) => post({ ...stamp(), type });
   const openWiki = (wikiId: string) => post({ ...stamp(), type: 'wiki.open', payload: { wikiId } });
   const onReport: TeamNav['on'] = (type, id) => post({ ...stamp(), type, payload: { report: id } });
+  const onRow = (type: RowAction, key: string) => post({ ...stamp(), type, payload: { key } });
   const pick = (look: Look) => post({ ...stamp(), type: 'look.pick', payload: { look } });
 
   useEffect(() => {
@@ -329,6 +355,7 @@ export function App({
       const message = parseToWebview(event.data);
       if (message?.type === 'overview.state') setState(message.payload);
       else if (message?.type === 'item.state') setFound(message.payload);
+      else if (message?.type === 'pull.state') setPull(message.payload);
       else if (message?.type === 'report.state') setReport(message.payload);
       else if (message?.type === 'screen.show') {
         setTrail([{ kind: 'overview' }]);
@@ -359,10 +386,12 @@ export function App({
 
   // A screen whose data has gone, after signing out or a refresh without that item, gives way to the last that stands.
   const backlog = state?.backlog;
+  const pulls = state?.pulls;
   const reportRow = (id: string) => state?.team.reports.find((r) => r.id === id && r.status === 'ready');
   const stands = (v: View) => {
     if (v.kind === 'overview') return true;
     if (v.kind === 'report' || v.kind === 'person') return !!reportRow(v.report);
+    if (v.kind === 'pulls' || v.kind === 'pull') return pulls?.status === 'ready' && (v.kind === 'pulls' || pulls.items.some((p) => p.key === v.key));
     return backlog?.status === 'ready' && (v.kind === 'backlog' || backlog.items.some((w) => w.id === v.id));
   };
   const shown = trail.filter(stands);
@@ -375,6 +404,13 @@ export function App({
   useEffect(() => {
     if (itemId !== undefined) post({ ...stamp(), type: 'backlog.item', payload: { id: itemId } });
   }, [itemId, readAt]);
+
+  const pull = view.kind === 'pull' && pulls?.status === 'ready' ? pulls.items.find((p) => p.key === view.key) : undefined;
+  const pullKey = pull?.key;
+  const pullsAt = pulls?.status === 'ready' ? pulls.observedAt : undefined;
+  useEffect(() => {
+    if (pullKey) onRow('pulls.pull', pullKey);
+  }, [pullKey, pullsAt]);
 
   // Likewise a report: when it is opened, and whenever anything about it changes.
   const row = view.kind === 'report' || view.kind === 'person' ? reportRow(view.report) : undefined;
@@ -393,6 +429,15 @@ export function App({
     item: (id) => go([...shown, { kind: 'item', id }]),
     browse: (id) => post({ ...stamp(), type: 'backlog.browse', payload: { id } }),
   };
+
+  const pullsNav: PullsNav = {
+    act,
+    list: () => go([{ kind: 'overview' }, { kind: 'pulls' }]),
+    pull: (key) => go([...shown, { kind: 'pull', key }]),
+    browse: (key) => onRow('pulls.browse', key),
+    item: nav.item,
+  };
+  const known = backlog?.status === 'ready' ? backlog.items : [];
 
   const team: TeamNav = {
     act,
@@ -428,11 +473,16 @@ export function App({
             'Loading…'
           )}
         </p>
+        {state && <Account connected={state.connected} act={act} />}
       </header>
       {shown.length > 1 && <Crumbs trail={shown} back={(to) => go(shown.slice(0, to + 1))} />}
       {backlog?.status === 'ready' && view.kind === 'backlog' && <BacklogList state={backlog} nav={nav} />}
       {backlog?.status === 'ready' && viewed && (
         <BacklogItem state={backlog} item={viewed} found={found?.id === viewed.id ? found : undefined} nav={nav} />
+      )}
+      {pulls?.status === 'ready' && view.kind === 'pulls' && <PullsList state={pulls} nav={pullsNav} />}
+      {pulls?.status === 'ready' && pull && (
+        <PullScreen state={pulls} pull={pull} found={pullFound?.key === pull.key ? pullFound : undefined} known={known} nav={pullsNav} />
       )}
       {row && view.kind === 'report' && <ReportScreen row={row} found={read} nav={team} />}
       {row && view.kind === 'person' && <PersonScreen row={row} index={view.person} found={read} />}
@@ -440,6 +490,7 @@ export function App({
       {state && view.kind === 'overview' && (
         <main className="grid">
           <BacklogCard state={state.backlog} nav={nav} />
+          <PullsCard state={state.pulls} nav={pullsNav} />
           <WikiCard state={state} act={act} openWiki={openWiki} />
           <RepositoriesCard state={state.repositories} act={act} />
           <TeamCard state={state.team} nav={team} />

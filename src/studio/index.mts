@@ -2,6 +2,7 @@
 // (dist/studio.js) inside a guard, so the wiki keeps working if it is missing or fails.
 
 import * as vscode from 'vscode';
+import { AzureAccounts } from './azureAccounts.mts';
 import { BacklogSource } from './backlogSource.mts';
 import { DEMO_SCHEME, DemoData, DemoFiles, DemoPanel, openDemoTarget } from './demoPanel.mts';
 import { Home } from './homePanel.mts';
@@ -9,6 +10,7 @@ import { NavTree } from './navTree.mts';
 import { OverviewPanel, currentState, type Sources, type WikiApi } from './overviewPanel.mts';
 import { ProjectChecks } from './projectChecks.mts';
 import { ProjectSource } from './projectSource.mts';
+import { PullSource } from './pullSource.mts';
 import { RepositorySource } from './repositorySource.mts';
 import { TeamSource } from './teamSource.mts';
 import type { Look } from './setup.mts';
@@ -30,14 +32,18 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
   const checks = new ProjectChecks();
   const project = new ProjectSource();
   const repositories = new RepositorySource(project);
-  const backlog = new BacklogSource(project, context.globalState);
+  const accounts = new AzureAccounts(project, context.globalState);
+  const backlog = new BacklogSource(project, accounts);
+  const pulls = new PullSource(project, accounts);
   const team = new TeamSource(project, repositories);
   const sources: Sources = {
     wiki,
     look,
     project,
     repositories,
+    accounts,
     backlog,
+    pulls,
     team,
     checkProject: () => void project.open().then(() => checks.run()),
   };
@@ -46,12 +52,15 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     checks,
     project,
     repositories,
+    accounts,
     backlog,
+    pulls,
     team,
     nav,
     vscode.window.createTreeView('aiTransformation.nav', { treeDataProvider: nav }),
     vscode.commands.registerCommand('aiTransformation.openOverview', () => OverviewPanel.show(context.extensionUri, sources)),
     vscode.commands.registerCommand('aiTransformation.openBacklog', () => OverviewPanel.show(context.extensionUri, sources, 'backlog')),
+    vscode.commands.registerCommand('aiTransformation.openPulls', () => OverviewPanel.show(context.extensionUri, sources, 'pulls')),
     vscode.commands.registerCommand('aiTransformation.openRepositories', () => OverviewPanel.show(context.extensionUri, sources, 'repositories')),
     vscode.commands.registerCommand('aiTransformation.openTeam', () => OverviewPanel.show(context.extensionUri, sources, 'team')),
     vscode.commands.registerCommand('aiTransformation.assessTeam', () => team.assess()),

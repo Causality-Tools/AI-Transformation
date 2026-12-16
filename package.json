@@ -101,6 +101,12 @@
         "icon": "$(checklist)"
       },
       {
+        "command": "aiTransformation.openPulls",
+        "title": "Open Pull Requests",
+        "category": "AI Transformation",
+        "icon": "$(git-pull-request)"
+      },
+      {
         "command": "aiTransformation.openRepositories",
         "title": "Open Repositories",
         "category": "AI Transformation",

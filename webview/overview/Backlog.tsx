@@ -1,16 +1,12 @@
-// The Backlog on the Overview: its card, the list behind the number, and one item. Everything shown is text; what the
-// provider sends is never drawn as HTML.
+// The Backlog on the Overview: its card, the list behind the number, and one item.
 
-import type { ReactNode } from 'react';
-import type { BacklogState, ItemState } from '../../src/studio/backlog.mts';
-import type { OverviewAction } from '../../src/studio/protocol.mts';
+import type { BacklogReady as Ready, BacklogState, ItemState } from '../../src/studio/backlog.mts';
 import type { Category, Sprint, WorkItem } from '../../src/studio/provider.mts';
-import { Day, Time, When, plural } from '../shared.tsx';
-
-type Ready = Extract<BacklogState, { status: 'ready' }>;
+import { Day, When, plural } from '../shared.tsx';
+import { Arriving, LiveCard, LiveScreen, Prose, Refresh, type Act } from './Live.tsx';
 
 export interface BacklogNav {
-  act: (type: OverviewAction) => void;
+  act: Act;
   list: () => void;
   item: (id: number) => void;
   browse: (id: number) => void;
@@ -46,125 +42,38 @@ function Definition({ state }: { state: Ready }) {
   );
 }
 
-function Frame({ state, children }: { state: BacklogState; children: ReactNode }) {
-  const title = state.status === 'ready' ? (state.sprint?.name ?? 'Open items') : 'Backlog';
-  return (
-    <section className="card" aria-labelledby="card-backlog">
-      <header className="card-head">
-        <h2 id="card-backlog" tabIndex={-1}>
-          {title}
-        </h2>
-        {state.status === 'ready' && (state.outOfDate ? <span className="pill pill-old">Out of date</span> : <span className="pill pill-live">Live</span>)}
-        {state.status === 'signedOut' && <span className="pill pill-planned">Not connected</span>}
-      </header>
-      {children}
-      <Foot state={state} />
-    </section>
-  );
-}
-
-function Foot({ state }: { state: BacklogState }) {
-  return (
-    <footer className="card-foot">
-      {state.status === 'absent' ? 'No backlog connected.' : `Source: ${state.source}`}
-      {state.status === 'ready' && (
-        <>
-          {' '}
-          · read at <Time iso={state.observedAt} />
-        </>
-      )}
-    </footer>
-  );
-}
-
-function Refresh({ state, act }: { state: Ready; act: BacklogNav['act'] }) {
-  return (
-    <button type="button" className="button button-quiet" disabled={state.refreshing} onClick={() => act('backlog.refresh')}>
-      {state.refreshing ? 'Reading…' : 'Refresh'}
-    </button>
-  );
-}
-
-const Old = ({ state }: { state: Ready }) =>
-  state.outOfDate ? (
-    <p className="warning" role="status">
-      The last refresh failed, so this is from <When iso={state.observedAt} />. {state.outOfDate}
-    </p>
-  ) : null;
-
 export function BacklogCard({ state, nav }: { state: BacklogState; nav: BacklogNav }) {
   const { act } = nav;
-  switch (state.status) {
-    case 'absent':
-      return (
-        <Frame state={state}>
-          <p className="muted">
-            {state.why === 'noProject'
-              ? 'A project file at the top of this folder says where the backlog is.'
-              : 'The project file names no backlog. Add “backlog” to it to see one here.'}
-          </p>
-        </Frame>
-      );
-    case 'signedOut':
-      return (
-        <Frame state={state}>
-          <p className="muted">Sign in with your Microsoft work account to see the current sprint. It is only read, never changed.</p>
-          {state.note && (
-            <p className="warning" role="status">
-              {state.note}
-            </p>
-          )}
-          <button type="button" className="button" onClick={() => act('backlog.connect')}>
-            Connect
-          </button>
-        </Frame>
-      );
-    case 'reading':
-      return (
-        <Frame state={state}>
-          <p className="muted" aria-busy="true">
-            Reading the backlog…
-          </p>
-        </Frame>
-      );
-    case 'failed':
-      return (
-        <Frame state={state}>
-          <p className="warning" role="status">
-            {state.message}
-          </p>
-          <div className="actions">
-            <button type="button" className="button button-quiet" onClick={() => act('backlog.refresh')}>
-              Try again
-            </button>
-            {state.failure === 'denied' && (
-              <button type="button" className="button button-quiet" onClick={() => act('backlog.otherAccount')}>
-                Use another account
-              </button>
-            )}
-            <button type="button" className="button button-quiet" onClick={() => act('backlog.disconnect')}>
-              Disconnect
-            </button>
-          </div>
-        </Frame>
-      );
-    case 'ready':
-      return (
-        <Frame state={state}>
-          {state.sprint && <Dates sprint={state.sprint} />}
-          <Old state={state} />
-          {state.inScope === 0 ? (
-            <p className="muted">{state.sprint ? 'No items in this sprint.' : 'No open items.'}</p>
+  return (
+    <LiveCard
+      id="backlog"
+      title={state.status === 'ready' ? (state.sprint?.name ?? 'Open items') : 'Backlog'}
+      state={state}
+      absent={{
+        noProject: 'A project file at the top of this folder says where the backlog is.',
+        notListed: 'The project file names no backlog. Add “backlog” to it to see one here.',
+        foot: 'No backlog connected.',
+      }}
+      signIn="Sign in with your Microsoft work account to see the current sprint. It is only read, never changed."
+      reading="Reading the backlog…"
+      refresh="backlog.refresh"
+      act={act}
+    >
+      {(ready) => (
+        <>
+          {ready.sprint && <Dates sprint={ready.sprint} />}
+          {ready.inScope === 0 ? (
+            <p className="muted">{ready.sprint ? 'No items in this sprint.' : 'No open items.'}</p>
           ) : (
             <>
               <p className="metric">
-                <span className="metric-value">{state.sprint ? state.done : state.inScope}</span>
+                <span className="metric-value">{ready.sprint ? ready.done : ready.inScope}</span>
                 <span className="metric-label">
-                  {state.sprint ? `of ${plural(state.inScope, 'item', 'items')} done` : state.inScope === 1 ? 'open item' : 'open items'}
+                  {ready.sprint ? `of ${plural(ready.inScope, 'item', 'items')} done` : ready.inScope === 1 ? 'open item' : 'open items'}
                 </span>
               </p>
               <ul className="breakdown">
-                {state.byCategory.map((c) => (
+                {ready.byCategory.map((c) => (
                   <li key={c.category}>
                     <span className="breakdown-count">{c.count}</span> {CATEGORY[c.category]}
                   </li>
@@ -172,46 +81,28 @@ export function BacklogCard({ state, nav }: { state: BacklogState; nav: BacklogN
               </ul>
             </>
           )}
-          <Definition state={state} />
+          <Definition state={ready} />
           <div className="actions">
-            {state.inScope > 0 && (
+            {ready.inScope > 0 && (
               <button type="button" className="button button-quiet" onClick={nav.list}>
-                See the {plural(state.inScope, 'item', 'items')}
+                See the {plural(ready.inScope, 'item', 'items')}
               </button>
             )}
-            <Refresh state={state} act={act} />
-            <button type="button" className="button button-quiet" onClick={() => act('backlog.disconnect')}>
-              Disconnect
-            </button>
+            <Refresh state={ready} type="backlog.refresh" act={act} />
           </div>
-        </Frame>
-      );
-  }
-}
-
-function Panel({ title, state, children }: { title: string; state: Ready; children: ReactNode }) {
-  return (
-    <section className="card detail" aria-labelledby="screen-title">
-      <header className="card-head">
-        <h2 id="screen-title" tabIndex={-1}>
-          {title}
-        </h2>
-        {state.outOfDate ? <span className="pill pill-old">Out of date</span> : <span className="pill pill-live">Live</span>}
-      </header>
-      <Old state={state} />
-      {children}
-      <Foot state={state} />
-    </section>
+        </>
+      )}
+    </LiveCard>
   );
 }
 
 /** The items, grouped by where they stand, in the provider's own order within each group. */
 export function BacklogList({ state, nav }: { state: Ready; nav: BacklogNav }) {
   return (
-    <Panel title={state.sprint?.name ?? 'Open items'} state={state}>
+    <LiveScreen title={state.sprint?.name ?? 'Open items'} state={state}>
       {state.sprint && <Dates sprint={state.sprint} />}
       <Definition state={state} />
-      <Refresh state={state} act={nav.act} />
+      <Refresh state={state} type="backlog.refresh" act={nav.act} />
       {state.byCategory.map(({ category, count }) => (
         <div key={category}>
           <h3>
@@ -247,16 +138,9 @@ export function BacklogList({ state, nav }: { state: Ready; nav: BacklogNav }) {
           </table>
         </div>
       ))}
-    </Panel>
+    </LiveScreen>
   );
 }
-
-const Prose = ({ title, text }: { title: string; text: string }) => (
-  <div>
-    <h3>{title}</h3>
-    {text ? <p className="prose">{text}</p> : <p className="muted">None written.</p>}
-  </div>
-);
 
 /** One item: what the list knew at once, and the rest when it arrives. */
 export function BacklogItem({ state, item, found, nav }: { state: Ready; item: WorkItem; found: ItemState | undefined; nav: BacklogNav }) {
@@ -264,7 +148,7 @@ export function BacklogItem({ state, item, found, nav }: { state: Ready; item: W
   const shown = detail ?? item;
   const parent = detail?.parent ?? null;
   return (
-    <Panel title={`${shown.type} ${shown.id}: ${shown.title}`} state={state}>
+    <LiveScreen title={`${shown.type} ${shown.id}: ${shown.title}`} state={state}>
       <dl className="facts">
         <dt>State</dt>
         <dd>{shown.state}</dd>
@@ -307,16 +191,7 @@ export function BacklogItem({ state, item, found, nav }: { state: Ready; item: W
           </>
         )}
       </dl>
-      {!found && (
-        <p className="muted" aria-busy="true">
-          Reading the details…
-        </p>
-      )}
-      {found?.problem && (
-        <p className="warning" role="status">
-          The details could not be read. {found.problem}
-        </p>
-      )}
+      <Arriving found={found} />
       {detail && (
         <>
           <Prose title="Description" text={detail.description} />
@@ -327,6 +202,6 @@ export function BacklogItem({ state, item, found, nav }: { state: Ready; item: W
       <button type="button" className="button button-quiet" onClick={() => nav.browse(item.id)}>
         Open in Azure DevOps
       </button>
-    </Panel>
+    </LiveScreen>
   );
 }

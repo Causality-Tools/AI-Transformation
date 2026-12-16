@@ -3,9 +3,11 @@
 
 import * as vscode from 'vscode';
 import { overviewState, wikiId, type OverviewState, type WikiInfo } from './overview.mts';
+import type { AzureAccounts } from './azureAccounts.mts';
 import type { BacklogSource } from './backlogSource.mts';
 import type { ProjectSource } from './projectSource.mts';
 import { PROTOCOL_VERSION, parseToExtension, type Screen, type ToWebview } from './protocol.mts';
+import type { PullSource } from './pullSource.mts';
 import type { RepositorySource } from './repositorySource.mts';
 import type { TeamSource } from './teamSource.mts';
 import type { Look } from './setup.mts';
@@ -38,7 +40,9 @@ export interface Sources {
   look: LookApi;
   project: ProjectSource;
   repositories: RepositorySource;
+  accounts: AzureAccounts;
   backlog: BacklogSource;
+  pulls: PullSource;
   team: TeamSource;
   /** Check Project File, on the project's own file. */
   checkProject(): void;
@@ -53,7 +57,7 @@ export function openWiki(wiki: WikiApi, id: string): void {
 }
 
 /** What the Overview shows now. */
-export function currentState({ wiki, look, project, repositories, backlog, team }: Sources): OverviewState {
+export function currentState({ wiki, look, project, repositories, accounts, backlog, pulls, team }: Sources): OverviewState {
   return overviewState({
     wikis: wiki.list(),
     workspace: vscode.workspace.name ?? vscode.workspace.workspaceFolders?.[0]?.name,
@@ -62,6 +66,8 @@ export function currentState({ wiki, look, project, repositories, backlog, team 
     project: project.view(),
     repositories: repositories.state(),
     backlog: backlog.state(),
+    pulls: pulls.state(),
+    connected: accounts.connected,
     team: team.state(),
   });
 }
@@ -95,7 +101,7 @@ export class OverviewPanel {
   private constructor(panel: vscode.WebviewPanel, root: vscode.Uri, sources: Sources) {
     this.panel = panel;
     this.sources = sources;
-    const { wiki, look, project, repositories, backlog, team } = sources;
+    const { wiki, look, project, repositories, accounts, backlog, pulls, team } = sources;
     panel.webview.html = webviewHtml(panel.webview, root, { title: 'Overview', bundle: 'overview' });
     this.disposables.push(
       panel.onDidDispose(() => this.dispose()),
@@ -103,9 +109,9 @@ export class OverviewPanel {
       // VS Code throws a hidden tab's page away, and the page says it is ready again when it is back.
       panel.onDidChangeViewState(() => {
         if (!panel.visible) this.ready = false;
-        else backlog.shown();
+        else for (const source of [backlog, pulls]) source.shown();
       }),
-      ...[wiki, look, project, repositories, backlog, team].map((source) => source.onDidChange(() => this.post())),
+      ...[wiki, look, project, repositories, accounts, backlog, pulls, team].map((source) => source.onDidChange(() => this.post())),
     );
   }
 
@@ -133,12 +139,12 @@ export class OverviewPanel {
       case 'project.check':
         this.sources.checkProject();
         break;
-      case 'backlog.connect':
-      case 'backlog.otherAccount':
-        void this.sources.backlog.connect(message.type === 'backlog.otherAccount');
+      case 'azure.connect':
+      case 'azure.otherAccount':
+        void this.sources.accounts.connect(message.type === 'azure.otherAccount');
         break;
-      case 'backlog.disconnect':
-        void this.sources.backlog.disconnect();
+      case 'azure.disconnect':
+        void this.sources.accounts.disconnect();
         break;
       case 'backlog.refresh':
         this.sources.backlog.refresh();
@@ -150,6 +156,17 @@ export class OverviewPanel {
         break;
       case 'backlog.browse':
         this.sources.backlog.browse(message.payload.id);
+        break;
+      case 'pulls.refresh':
+        this.sources.pulls.refresh();
+        break;
+      case 'pulls.pull':
+        void this.sources.pulls.pull(message.payload.key).then((pull) => {
+          if (pull) this.send({ type: 'pull.state', payload: pull });
+        });
+        break;
+      case 'pulls.browse':
+        this.sources.pulls.browse(message.payload.key);
         break;
       case 'team.assess':
         void this.sources.team.assess();

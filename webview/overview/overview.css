@@ -113,6 +113,14 @@ h1 {
   color: var(--at-text-secondary);
 }
 
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0 0;
+  color: var(--at-text-secondary);
+}
+
 .notice {
   display: flex;
   flex-direction: column;
@@ -470,8 +478,25 @@ h2:focus-visible {
   width: 20%;
 }
 
-.table-items td {
+.table-items td,
+.table-pulls td {
   overflow-wrap: anywhere;
+}
+
+.table-pulls {
+  table-layout: fixed;
+}
+
+.table-pulls th {
+  width: 15%;
+}
+
+.table-pulls th:nth-child(1) {
+  width: 9%;
+}
+
+.table-pulls th:nth-child(3) {
+  width: auto;
 }
 
 .table th {

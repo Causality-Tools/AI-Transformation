@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AzureBacklog, itemUrl, plainText, tenantOf, type Target } from '../src/studio/azureDevOps.mts';
+import { tenantOf } from '../src/studio/azureClient.mts';
+import { AzureBacklog, itemUrl, plainText, type Target } from '../src/studio/azureDevOps.mts';
 import { ProviderError, type Failure } from '../src/studio/provider.mts';
 import { ITEMS, fakeAzure, type Call } from './fakeAzure.mts';
 

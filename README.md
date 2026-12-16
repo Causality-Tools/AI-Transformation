@@ -2,9 +2,8 @@
 
 A delivery workbench built as an extension of official VS Code. It brings together a project's living wiki,
 backlog, repositories and pipelines, for developers and project managers alike. This is early work. Today the
-extension is the Wiki Viewer described below, an Overview of your project's repositories and Azure DevOps backlog, and a
-made-up demo project. The
-plan, the decisions and the backlog are in the [wiki](https://github.com/Causality-Tools/AI-Transformation/wiki).
+extension is the Wiki Viewer described below, an Overview of your project's repositories with its backlog and pull
+requests from Azure DevOps, and a made-up demo project. The plan, the decisions and the backlog are in the [wiki](https://github.com/Causality-Tools/AI-Transformation/wiki).
 
 **If you had Wiki Viewer:** from version 0.4.1 VS Code lists this extension as **AI Transformation**. It is the same
 extension under a new name. It keeps its identity, `causality-tools.wiki-viewer`, and every `wikiViewer.*` command and
@@ -61,13 +60,13 @@ chosen.
 
 The **AI Transformation** icon in the activity bar opens the Studio side bar, which has two views:
 
-- **Studio** lists the sections. Overview, Living Wiki, Backlog, Repositories and Team Skills work today. The rest are listed as "Not
-  available yet" until they have a data source.
+- **Studio** lists the sections. Overview, Living Wiki, Backlog, Pull Requests, Repositories and Team Skills work today.
+  The rest are listed as "Not available yet" until they have a data source.
 - **Living Wiki** shows the same page tree as the Explorer's Wiki view.
 
 **AI Transformation: Open Overview** opens a dashboard in the editor area. It shows only what it has read: the
 wikis in this workspace, their page counts and when they were read, with a button to open each one, and the project's
-backlog and repositories. A section with no data source says so; nothing on it is made up.
+backlog, pull requests and repositories. A section with no data source says so; nothing on it is made up.
 
 ### Repositories
 
@@ -85,7 +84,8 @@ With a [project file](#the-project-file) that names a `backlog`, the Overview's 
 sprint from Azure DevOps: how many items are done, how many are in each kind of state, and a list that opens each item.
 With no sprint now, it shows the project's open items. With no `team` in the file, it uses the project's default team.
 
-Press **Connect** and sign in with your Microsoft work account. Nothing is contacted before that.
+Press **Connect** and sign in with your Microsoft work account. Nothing is contacted before that. One sign-in covers every
+card that reads from Azure DevOps.
 
 - **It only reads.** Nothing in Azure DevOps can be changed from here. You see what your own account may see.
 - **VS Code does the sign-in** and keeps it, under its Accounts menu. The extension asks VS Code for access each time,
@@ -95,11 +95,24 @@ Press **Connect** and sign in with your Microsoft work account. Nothing is conta
   account can do there. That this extension only reads is a rule in its own code, not a limit Microsoft enforces.
 - **What is shown says how fresh it is.** If a refresh fails, the last reading stays, marked **Out of date**. If you sign
   out or lose access, it is dropped at once. Nothing read is written to disk.
-- **Disconnect** forgets the connection. Your account stays signed in to VS Code until you sign out there.
+- **Disconnect**, under the project's name, forgets the connection for every card. Your account stays signed in to VS Code
+  until you sign out there.
 
 Your organisation may have to approve VS Code's sign-in first. If so, the card shows Microsoft's reason. Personal
 Microsoft accounts are not supported. It reads up to 400 items, and says so when there are more. Item text is plain:
 formatting, links and pictures are on the item's own page, one click away.
+
+### Pull requests
+
+The **Pull requests** card covers the repositories in the project file that are on Azure DevOps: how many pull requests are
+open, how many await review, and how many merged in the last 14 days. Each opens to its branches, its reviewers and their
+votes, its linked work items and its description, with a button for its page in Azure DevOps. You cannot approve, merge or
+comment from here.
+
+- **"Awaiting review"** means open, not a draft, with nobody asking for changes and an approval still missing. Your branch
+  policies may ask for more than that before Azure DevOps lets it merge.
+- **Not on GitHub yet.** The card says how many of the project's repositories it leaves out.
+- **A repository it cannot read is named** on the card, with the reason, and the rest are still shown.
 
 ### Team Skills
 

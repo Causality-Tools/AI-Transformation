@@ -10,7 +10,6 @@ import {
   type DemoState,
   type ItemView,
   type Link,
-  type PlannedCard,
   type PullView,
   type Review,
   type RunResult,
@@ -20,7 +19,7 @@ import {
 import { PROTOCOL_VERSION, parseToDemo, type FromDemo } from '../../src/studio/protocol.mts';
 import { CAUTION } from '../../src/studio/team.mts';
 import { Findings, Limits, PeopleTable, Profile } from '../people.tsx';
-import { Brand, Day, When, plural } from '../shared.tsx';
+import { Brand, Columns, Day, ToCome, When, plural, type Places } from '../shared.tsx';
 
 export type Model = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'state'; state: DemoState };
 
@@ -93,9 +92,9 @@ function DemoFoot({ state }: { state: DemoState }) {
   );
 }
 
-function Card({ id, title, state, wide, children }: { id: string; title: string; state: DemoState; wide?: boolean; children: ReactNode }) {
+function Card({ id, title, state, children }: { id: string; title: string; state: DemoState; children: ReactNode }) {
   return (
-    <section className={wide ? 'card card-wide' : 'card'} aria-labelledby={`card-${id}`}>
+    <section className="card" aria-labelledby={`card-${id}`}>
       <header className="card-head">
         <h2 id={`card-${id}`}>{title}</h2>
         <DemoPill />
@@ -281,31 +280,33 @@ function TeamCard({ state, nav }: { state: DemoState; nav: Nav }) {
   );
 }
 
-function Planned({ card }: { card: PlannedCard }) {
-  return (
-    <section className="card card-planned" aria-labelledby={`card-${card.id}`}>
-      <header className="card-head">
-        <h2 id={`card-${card.id}`}>{card.label}</h2>
-        <span className="pill pill-planned">Not available yet</span>
-      </header>
-      <p className="muted">{card.detail}</p>
-      <footer className="card-foot">Not part of the demo yet.</footer>
-    </section>
-  );
-}
+type CardId = 'backlog' | 'pulls' | 'pipelines' | 'wiki' | 'team' | 'planned';
+
+export const PLACES: Places<CardId> = {
+  two: [
+    ['backlog', 'pulls', 'team'],
+    ['pipelines', 'wiki', 'planned'],
+  ],
+  three: [
+    ['backlog', 'pulls'],
+    ['pipelines', 'team'],
+    ['wiki', 'planned'],
+  ],
+};
 
 function Home({ state, nav }: { state: DemoState; nav: Nav }) {
   return (
-    <div className="grid">
-      <BacklogCard state={state} nav={nav} />
-      <PullsCard state={state} nav={nav} />
-      <PipelinesCard state={state} nav={nav} />
-      <WikiCard state={state} nav={nav} />
-      <TeamCard state={state} nav={nav} />
-      {state.planned.map((card) => (
-        <Planned key={card.id} card={card} />
-      ))}
-    </div>
+    <Columns
+      places={PLACES}
+      cards={{
+        backlog: <BacklogCard state={state} nav={nav} />,
+        pulls: <PullsCard state={state} nav={nav} />,
+        pipelines: <PipelinesCard state={state} nav={nav} />,
+        wiki: <WikiCard state={state} nav={nav} />,
+        team: <TeamCard state={state} nav={nav} />,
+        planned: <ToCome sections={state.planned} foot="Not part of the demo yet." />,
+      }}
+    />
   );
 }
 

@@ -67,7 +67,7 @@ export function TeamCard({ state, nav }: { state: TeamState; nav: TeamNav }) {
   const { assess, reports } = state;
   const latest = reports.find((r) => r.status === 'ready');
   return (
-    <section className="card card-wide" aria-labelledby="card-team">
+    <section className="card" aria-labelledby="card-team">
       <header className="card-head">
         <h2 id="card-team" tabIndex={-1}>
           Team Skills

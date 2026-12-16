@@ -28,8 +28,8 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 const bundled = await build({
   stdin: {
     contents: [
-      "export { App, savedTrail as savedScreens } from './webview/overview/App.tsx';",
-      "export { Demo, savedTrail } from './webview/demo/Demo.tsx';",
+      "export { App, PLACES as overviewPlaces, savedTrail as savedScreens } from './webview/overview/App.tsx';",
+      "export { Demo, PLACES as demoPlaces, savedTrail } from './webview/demo/Demo.tsx';",
       "export { Home } from './webview/home/Home.tsx';",
       "export { createElement } from 'react';",
       "export { renderToStaticMarkup } from 'react-dom/server';",
@@ -70,11 +70,12 @@ test('render: the demo says it is a demo in its title, its banner and on every c
   assert.ok(html.includes('<h1 tabindex="-1">Project Atlas</h1>'), 'no project title');
   assert.ok(html.includes(`<strong>Demo project.</strong> ${BANNER} and dated`), 'no banner');
   const live = count(html, '<section class="card');
-  const planned = count(html, 'card-planned');
+  const planned = count(html, '<section class="card card-planned"');
   assert.equal(live - planned, 5, 'expected five cards with data');
   assert.equal(count(html, 'Demo data, made up · dated'), 5, 'a card with data is not labelled as demo data');
   assert.equal(count(html, 'class="pill pill-demo"'), 5);
-  assert.equal(planned, 3);
+  assert.equal(planned, 1, 'what is planned is on one card');
+  for (const label of ['Risks', 'Quality', 'Project Graph']) assert.ok(html.includes(`<span class="row-title">${label}`), label);
   assert.ok(html.includes('<span class="metric-value">9</span><span class="metric-label">of 14 items done</span>'));
   assert.ok(html.includes('<span class="metric-value">2</span><span class="metric-label">open</span>'));
   assert.ok(html.includes('1 awaiting review · 6 merged this sprint'));
@@ -128,6 +129,18 @@ test('render: the demo shows it is reading, then empty lists plainly', () => {
     assert.ok(html.includes(text), text);
   }
   assert.ok(!html.includes('metric-value'));
+});
+
+test('render: cards stand in fixed columns, and each is shown once however many there is room for', () => {
+  for (const places of [ui.overviewPlaces, ui.demoPlaces]) {
+    assert.deepEqual([places.two.length, places.three.length], [2, 3]);
+    assert.deepEqual([...places.two.flat()].sort(), [...places.three.flat()].sort());
+  }
+  const html = render(ui.App, { initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark' }) });
+  assert.equal(count(html, 'class="column"'), 3);
+  // The order on the page, which is the keyboard's too: down one column, then the next.
+  const shown = [...html.matchAll(/<section class="card[^"]*" aria-labelledby="card-(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(shown, ui.overviewPlaces.three.flat());
 });
 
 test('render: the workspace Overview shows no demo data, only the way to it', () => {

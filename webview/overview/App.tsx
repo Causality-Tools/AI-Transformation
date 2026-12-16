@@ -3,7 +3,7 @@
 // styles.
 
 import { useEffect, useRef, useState } from 'react';
-import type { OverviewState, ProjectView, SectionCard, WikiSummary } from '../../src/studio/overview.mts';
+import type { OverviewState, ProjectView, WikiSummary } from '../../src/studio/overview.mts';
 import { PROTOCOL_VERSION, ROW_KEY, parseToWebview, type OverviewAction, type RowAction, type Screen, type ToExtension } from '../../src/studio/protocol.mts';
 import type { RepoRow, RepositoriesState } from '../../src/studio/repositories.mts';
 import type { Look } from '../../src/studio/setup.mts';
@@ -11,7 +11,7 @@ import type { ItemState } from '../../src/studio/backlog.mts';
 import type { RunState } from '../../src/studio/pipelines.mts';
 import { HOSTS, type PullState } from '../../src/studio/pulls.mts';
 import { REPORT_ID, type ReportState } from '../../src/studio/team.mts';
-import { Brand, Time, plural } from '../shared.tsx';
+import { Brand, Columns, Time, ToCome, plural, type Places } from '../shared.tsx';
 import { BacklogCard, BacklogItem, BacklogList, type BacklogNav } from './Backlog.tsx';
 import { ClaudeCard } from './Claude.tsx';
 import { HOST } from './Live.tsx';
@@ -33,14 +33,20 @@ const LOOKS: readonly { look: Look; label: string }[] = [
 
 /** One sign-in serves every card that reads from a place, so leaving it is in one place too. */
 function Accounts({ hosts, act }: { hosts: OverviewState['hosts']; act: Act }) {
-  return HOSTS.filter((h) => hosts[h].connected).map((h) => (
-    <p key={h} className="account">
-      Connected to {HOST[h]}
-      <button type="button" className="link" onClick={() => act(`${h}.disconnect`)}>
-        Disconnect<span className="visually-hidden"> from {HOST[h]}</span>
-      </button>
-    </p>
-  ));
+  const connected = HOSTS.filter((h) => hosts[h].connected);
+  if (!connected.length) return null;
+  return (
+    <div className="accounts">
+      {connected.map((h) => (
+        <p key={h} className="account">
+          Connected to {HOST[h]}
+          <button type="button" className="link" onClick={() => act(`${h}.disconnect`)}>
+            Disconnect<span className="visually-hidden"> from {HOST[h]}</span>
+          </button>
+        </p>
+      ))}
+    </div>
+  );
 }
 
 /** Not shown under a high-contrast theme, where `look` is null. */
@@ -61,7 +67,7 @@ function WikiCard({ state, act, openWiki }: { state: OverviewState; act: Act; op
   const { wikis } = state;
   const pages = wikis ? wikis.reduce((sum, w) => sum + w.pages, 0) : 0;
   return (
-    <section className="card card-wide" aria-labelledby="card-wiki">
+    <section className="card" aria-labelledby="card-wiki">
       <header className="card-head">
         <h2 id="card-wiki">Living Wiki</h2>
         <span className="pill pill-live">Live</span>
@@ -87,10 +93,11 @@ function WikiCard({ state, act, openWiki }: { state: OverviewState; act: Act; op
               <li key={w.id} className="wiki-row">
                 <span className="wiki-name">
                   <span className="wiki-label">{w.label}</span>
-                  <span className="wiki-kind">{KIND[w.kind]}</span>
+                  <span className="wiki-kind">
+                    {KIND[w.kind]} · {plural(w.pages, 'page', 'pages')}
+                  </span>
                 </span>
-                <span className="wiki-pages">{plural(w.pages, 'page', 'pages')}</span>
-                <button type="button" className="button" disabled={!w.hasHome} onClick={() => openWiki(w.id)}>
+                <button type="button" className="button button-quiet button-small" disabled={!w.hasHome} onClick={() => openWiki(w.id)}>
                   Open<span className="visually-hidden"> {w.label}</span>
                 </button>
               </li>
@@ -162,7 +169,7 @@ function RepositoriesCard({ state, act }: { state: RepositoriesState; act: Act }
   const ready = items.filter((r) => r.status === 'ready');
   const changed = ready.filter((r) => r.changes > 0).length;
   return (
-    <section className="card card-wide" aria-labelledby="card-repositories">
+    <section className="card" aria-labelledby="card-repositories">
       <header className="card-head">
         <h2 id="card-repositories" tabIndex={-1}>
           Repositories
@@ -253,18 +260,20 @@ function ProjectNotice({ project, missing, act }: { project: ProjectView; missin
   );
 }
 
-function PlannedCard({ section }: { section: SectionCard }) {
-  return (
-    <section className="card card-planned" aria-labelledby={`card-${section.id}`}>
-      <header className="card-head">
-        <h2 id={`card-${section.id}`}>{section.label}</h2>
-        <span className="pill pill-planned">Not available yet</span>
-      </header>
-      <p className="muted">{section.detail}</p>
-      <footer className="card-foot">No data source connected.</footer>
-    </section>
-  );
-}
+type CardId = 'backlog' | 'pulls' | 'pipelines' | 'wiki' | 'repositories' | 'claude' | 'team' | 'planned';
+
+/** Shared out so that the columns end near each other, signed in or not. The work under way comes first. */
+export const PLACES: Places<CardId> = {
+  two: [
+    ['backlog', 'pulls', 'pipelines', 'team', 'planned'],
+    ['wiki', 'repositories', 'claude'],
+  ],
+  three: [
+    ['backlog', 'pulls', 'pipelines'],
+    ['wiki', 'repositories', 'team'],
+    ['claude', 'planned'],
+  ],
+};
 
 export type View =
   | { kind: 'overview' }
@@ -549,17 +558,20 @@ export function App({
       {row && view.kind === 'person' && <PersonScreen row={row} index={view.person} found={read} />}
       {state && view.kind === 'overview' && <ProjectNotice project={state.project} missing={state.missing} act={act} />}
       {state && view.kind === 'overview' && (
-        <main className="grid">
-          <BacklogCard state={state.backlog} nav={nav} />
-          <PullsCard state={state.pulls} hosts={state.hosts} nav={pullsNav} />
-          <PipelinesCard state={state.pipelines} nav={pipelinesNav} />
-          <WikiCard state={state} act={act} openWiki={openWiki} />
-          <RepositoriesCard state={state.repositories} act={act} />
-          <ClaudeCard state={state.claude} act={act} />
-          <TeamCard state={state.team} nav={team} />
-          {state.sections.map((s) => (
-            <PlannedCard key={s.id} section={s} />
-          ))}
+        <main>
+          <Columns
+            places={PLACES}
+            cards={{
+              backlog: <BacklogCard state={state.backlog} nav={nav} />,
+              pulls: <PullsCard state={state.pulls} hosts={state.hosts} nav={pullsNav} />,
+              pipelines: <PipelinesCard state={state.pipelines} nav={pipelinesNav} />,
+              wiki: <WikiCard state={state} act={act} openWiki={openWiki} />,
+              repositories: <RepositoriesCard state={state.repositories} act={act} />,
+              claude: <ClaudeCard state={state.claude} act={act} />,
+              team: <TeamCard state={state.team} nav={team} />,
+              planned: <ToCome sections={state.sections} foot="No data source connected." />,
+            }}
+          />
         </main>
       )}
     </div>

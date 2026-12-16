@@ -54,7 +54,7 @@ export function ClaudeCard({ state, act }: { state: ClaudeState; act: (type: Ove
   const fresh = steps.length > 0 && steps.every((s) => s.state !== 'ready');
   const done = status === 'ready' && todo.length === 0 && steps.every((s) => s.state === 'ready');
   return (
-    <section className="card card-wide" aria-labelledby="card-claude">
+    <section className="card" aria-labelledby="card-claude">
       <header className="card-head">
         <h2 id="card-claude" tabIndex={-1}>
           Claude
@@ -80,12 +80,18 @@ export function ClaudeCard({ state, act }: { state: ClaudeState; act: (type: Ove
               <Row key={s.what} name={SEES[s.what]} says={REACH[s.reach]} detail={s.detail} />
             ))}
           </ul>
-          <h3>How it is set up</h3>
-          <ul className="rows">
-            {steps.map((s) => (
-              <Row key={s.part} name={PART[s.part]} says={STATE[s.state]} detail={s.detail} />
-            ))}
-          </ul>
+          {steps.length > 0 && (
+            <details className="more">
+              <summary>
+                How it is set up: {steps.filter((s) => s.state === 'ready').length} of {plural(steps.length, 'part', 'parts')} ready
+              </summary>
+              <ul className="rows">
+                {steps.map((s) => (
+                  <Row key={s.part} name={PART[s.part]} says={STATE[s.state]} detail={s.detail} />
+                ))}
+              </ul>
+            </details>
+          )}
           <p className="definition">
             You see each change before it is written. Claude Code asks you once to approve the connection. It sends what it reads to Anthropic, through your
             own Claude account.

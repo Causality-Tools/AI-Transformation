@@ -27,6 +27,9 @@ export interface Target {
 
 const dayOf = (x: unknown) => (typeof x === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(x) ? x.slice(0, 10) : null);
 
+/** The day it is where the person is, written as a sprint's days are. */
+const dayNow = (now: Date) => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+
 /** An item's page, for the person's own browser. */
 export const itemUrl = (target: Target, id: number) => `${HOST}/${segment(target.organization)}/${segment(target.project)}/_workitems/edit/${id}`;
 
@@ -49,10 +52,12 @@ export class AzureBacklog implements BacklogProvider {
   readonly source: string;
   readonly #target: Target;
   readonly #client: AzureClient;
+  readonly #now: () => Date;
   #states: States | undefined;
 
-  constructor(target: Target, access: Access) {
+  constructor(target: Target, access: Access, now: () => Date = () => new Date()) {
     this.source = sourceOf(target);
+    this.#now = now;
     this.#target = target;
     this.#client = new AzureClient(target.organization, access, {
       denied: 'This account may not read this backlog in Azure DevOps.',
@@ -139,7 +144,10 @@ export class AzureBacklog implements BacklogProvider {
     const raw = list(answer.value).find(isObj);
     if (!raw || !str(raw.id)) return undefined;
     const dates = isObj(raw.attributes) ? raw.attributes : {};
-    return { id: str(raw.id), sprint: { name: str(raw.name) || 'Current sprint', start: dayOf(dates.startDate), end: dayOf(dates.finishDate) } };
+    // When no sprint covers today, Azure DevOps still calls the last one current, however long ago it ended.
+    const end = dayOf(dates.finishDate);
+    if (end && end < dayNow(this.#now())) return undefined;
+    return { id: str(raw.id), sprint: { name: str(raw.name) || 'Current sprint', start: dayOf(dates.startDate), end } };
   }
 
   async #sprintIds(sprint: string, signal: AbortSignal): Promise<number[]> {

@@ -8,10 +8,10 @@ import { ITEMS, fakeAzure, type Call } from './fakeAzure.mts';
 const TARGET: Target = { organization: 'example-org', project: 'Two Words' };
 const TOKEN = 'made-up-token-0000';
 const signal = () => new AbortController().signal;
-function backlog(answer?: Parameters<typeof fakeAzure>[0], target = TARGET) {
+function backlog(answer?: Parameters<typeof fakeAzure>[0], target = TARGET, now = new Date(2026, 11, 18, 23)) {
   const { fetch, calls } = fakeAzure(answer);
   const waits: number[] = [];
-  return { provider: new AzureBacklog(target, { token: async () => TOKEN, fetch, sleep: async (ms) => void waits.push(ms) }), calls, waits };
+  return { provider: new AzureBacklog(target, { token: async () => TOKEN, fetch, sleep: async (ms) => void waits.push(ms) }, () => now), calls, waits };
 }
 async function failure(work: Promise<unknown>): Promise<ProviderError> {
   try {
@@ -75,6 +75,13 @@ test('azure devops: with no sprint now, the open items, each judged by its own t
     const { query } = calls.find((c) => c.path.includes('/wit/wiql'))!.body;
     assert.match(query, /NOT IN \('Closed', 'Removed', 'Won''t do'\)/);
   }
+});
+
+test('azure devops: a sprint that has ended is not one now, though Azure DevOps still calls it current', async () => {
+  const last = await backlog().provider.backlog(signal());
+  assert.equal(last.sprint?.name, 'Sprint 12', 'its last day is still part of it');
+  const after = await backlog(undefined, TARGET, new Date(2026, 11, 19)).provider.backlog(signal());
+  assert.deepEqual([after.sprint, after.items.map((w) => w.id)], [null, [101, 103, 104]]);
 });
 
 test('azure devops: a team that is not there is said, and not taken for a project between sprints', async () => {

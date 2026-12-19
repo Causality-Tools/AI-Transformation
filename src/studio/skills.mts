@@ -26,7 +26,8 @@ export const SKILLS_DIR = '.claude/skills';
 export const LIBRARY_DIR = 'skills';
 export const LOCAL_SETTINGS = '.claude/settings.local.json';
 export const SHARED_SETTINGS = '.claude/settings.json';
-export const MAX_PER_PLACE = 50;
+/** The most skills read from one place. A skills library holds dozens. */
+export const MAX_PER_PLACE = 200;
 export const MAX_DESCRIPTION = 1000;
 export const MAX_CATEGORY = 40;
 export const MAX_SKILL_CHARS = 256 * 1024;
@@ -123,6 +124,24 @@ export function readSkill(text: string | null): { name: string | null; descripti
   const description = values.description ? values.description.replace(/\s+/g, ' ').trim().slice(0, MAX_DESCRIPTION) || null : null;
   const category = (values['metadata.category'] ?? values.category ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_CATEGORY) || null;
   return { name, description, category };
+}
+
+/** The start of a long description, for a table of many skills: its first sentence, or a cut at a word when that is
+ *  long too. Null when the description is short enough to show whole. */
+export function shortly(description: string, most = 160): string | null {
+  if (description.length <= most) return null;
+  const end = description.search(/[.!?](\s|$)/);
+  const first = end >= 0 ? description.slice(0, end + 1) : description;
+  if (first.length <= most) return first;
+  const cut = description.slice(0, most);
+  const at = cut.lastIndexOf(' ');
+  return `${cut.slice(0, at > most / 2 ? at : most).replace(/[\s,;:(-]+$/, '')}…`;
+}
+
+/** Whether a skill matches what was typed to find it: every word, in its name, description or category, whatever the case. */
+export function matches(row: Pick<SkillRow, 'name' | 'description' | 'category'>, typed: string): boolean {
+  const text = `${row.name} ${row.description ?? ''} ${row.category ?? ''}`.toLowerCase();
+  return typed.toLowerCase().split(/\s+/).filter(Boolean).every((word) => text.includes(word));
 }
 
 function unquote(value: string): string {

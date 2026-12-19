@@ -478,8 +478,16 @@ test('render: Agent Skills counts what Claude Code finds, and lists the rest to 
   assert.equal(list.match(/>Improve with Claude<span/g)?.length, 3);
   assert.ok(list.includes('New skill with Claude'));
   assert.ok(list.includes('None given'));
-  const filter = list.slice(list.indexOf('Show skills of one category'));
-  assert.deepEqual([...filter.matchAll(/class="look-choice"[^>]*>([^<]+)</g)].map((m) => m[1]), ['All', 'Delivery', 'Review &amp; assure', 'Uncategorised']);
+  // One list of categories, each with how many skills it has; nothing to type into until the table is long.
+  assert.deepEqual([...list.matchAll(/<option[^>]*>([^<]+)</g)].map((m) => m[1]!.replace(/<!-- -->/g, '')), ['All (4)', 'Delivery (2)', 'Review &amp; assure (1)', 'Uncategorised (1)']);
+  assert.ok(!list.includes('type="search"'));
+  const many = view([{ kind: 'overview' }, { kind: 'skills' }], {
+    rows: Array.from({ length: 60 }, (_, i) => ({ ...skills.rows[3]!, id: `made-up-${i}`, name: `made-up-${i}`, description: `Does made-up thing ${i}. ${'Use when asked for it, and for a good deal more besides. '.repeat(4)}` })),
+  });
+  assert.equal(many.match(/role="switch"/g)?.length, 60);
+  assert.ok(many.includes('type="search"'));
+  // A long description shows its first sentence, and the rest when asked.
+  assert.ok(many.includes('Does made-up thing 7.') && !many.includes('and for a good deal more besides') && many.includes('aria-expanded="false"'));
   assert.ok(!list.includes('.claude/skills'), 'a skill folder reaches the page');
   // A copy says where it came from, and what can be done about it: updated while unchanged here, compared once changed.
   const copy = (drift: SkillsState['rows'][number]['drift']) =>

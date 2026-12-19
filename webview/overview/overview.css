@@ -599,6 +599,59 @@ h2:focus-visible {
   outline-offset: 2px;
 }
 
+/* What narrows a long table: a category and a few typed words. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--at-text-secondary);
+}
+
+.field select,
+.field input {
+  padding: 4px 8px;
+  border: 1px solid var(--at-border-control);
+  border-radius: 6px;
+  background: var(--at-surface-panel);
+  color: var(--at-text-primary);
+  font: inherit;
+}
+
+.field input {
+  width: 16em;
+  max-width: 100%;
+}
+
+.field select:focus-visible,
+.field input:focus-visible {
+  outline: 2px solid var(--at-brand-accent);
+  outline-offset: 1px;
+}
+
+/* A button that reads as a link, inside a sentence. */
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--at-brand-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link-button:focus-visible {
+  outline: 2px solid var(--at-brand-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 .switch-all {
   align-items: center;
 }

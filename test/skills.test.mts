@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { overviewState } from '../src/studio/overview.mts';
 import { PROTOCOL_VERSION, parseToExtension, parseToWebview } from '../src/studio/protocol.mts';
-import { compareRequest, createRequest, driftOf, improveRequest, originText, overridesOf, readOrigin, readSkill, skillRows, switched, switchTo, withOverride, type Found } from '../src/studio/skills.mts';
+import { MAX_PER_PLACE, compareRequest, createRequest, driftOf, improveRequest, matches, shortly, originText, overridesOf, readOrigin, readSkill, skillRows, switched, switchTo, withOverride, type Found } from '../src/studio/skills.mts';
 import { copySkill, hashSkill, replaceSkill } from '../src/studio/skillFiles.mts';
 import { claudeLink } from '../src/studio/teamBrief.mts';
 
@@ -264,4 +264,24 @@ test('skills: a copy is noted, told apart from where it came from once either ch
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('skills: a library of more than fifty is listed whole, each long description by its start, and found by words', () => {
+  assert.ok(MAX_PER_PLACE >= 200);
+  const library = Array.from({ length: 120 }, (_, i) => found(`made-up-${String(i).padStart(3, '0')}`));
+  const got = rows({ library });
+  assert.equal(got.length, 120);
+  const state = { v: PROTOCOL_VERSION, requestId: 's3', type: 'overview.state', payload: { ...overviewState({ wikis: [], workspace: 'w', observedAt: undefined, look: 'dark' }), skills: { status: 'ready', installed: true, rows: got, problem: null } } };
+  assert.ok(parseToWebview(state));
+
+  assert.equal(shortly('Does one thing. Use when asked.'), null);
+  const long = `Projects a count forward. ${'Use when asked what to expect next week or month, and more. '.repeat(4)}`;
+  assert.equal(shortly(long), 'Projects a count forward.');
+  const oneSentence = `Analyses the time between two dated events (lead time, cycle time) - ${'counts unfinished items as longer than so far, '.repeat(6)}and more.`;
+  const start = shortly(oneSentence)!;
+  assert.ok(start.length <= 161 && start.endsWith('…') && oneSentence.startsWith(start.slice(0, -1)) && !/[\s,(-]…$/.test(start), start);
+
+  const row = { name: 'forecast', description: 'Projects a count forward.', category: 'Analyse' };
+  assert.ok(matches(row, '') && matches(row, '  ') && matches(row, 'FORE') && matches(row, 'count analyse') && !matches(row, 'count wiki'));
+  assert.ok(matches({ name: 'x', description: null, category: null }, 'x'));
 });

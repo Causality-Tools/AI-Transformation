@@ -1,7 +1,7 @@
 // Agent Skills on the Overview: its card, and the table of every skill Claude Code would find or could be given.
 
 import { useState } from 'react';
-import type { Place, SkillRow, SkillState, SkillsState, Source } from '../../src/studio/skills.mts';
+import { matches, shortly, type Place, type SkillRow, type SkillState, type SkillsState, type Source } from '../../src/studio/skills.mts';
 import type { SkillAction } from '../../src/studio/protocol.mts';
 import { plural } from '../shared.tsx';
 
@@ -90,6 +90,27 @@ export function SkillsCard({ state, nav }: { state: SkillsState; nav: SkillsNav 
   );
 }
 
+/** A description, whole when it is short. A long one shows its start, and the rest when asked. */
+function About({ row }: { row: SkillRow }) {
+  const [whole, setWhole] = useState(false);
+  if (!row.description) return null;
+  const start = shortly(row.description);
+  return (
+    <span className="row-detail">
+      {start === null || whole ? row.description : start}
+      {start !== null && (
+        <>
+          {' '}
+          <button type="button" className="link-button" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+            {whole ? 'Less' : 'More'}
+            <span className="visually-hidden"> about {row.name}</span>
+          </button>
+        </>
+      )}
+    </span>
+  );
+}
+
 function Table({ rows, nav }: { rows: SkillRow[]; nav: SkillsNav }) {
   if (!rows.length) return null;
   return (
@@ -111,7 +132,7 @@ function Table({ rows, nav }: { rows: SkillRow[]; nav: SkillsNav }) {
             <tr key={`${r.place}/${r.id}`}>
               <td>
                 <strong>{r.name}</strong>
-                {r.description && <span className="row-detail">{r.description}</span>}
+                <About row={r} />
                 {r.usedInstead && <span className="row-detail result-warn">Your own skill of this name is used instead.</span>}
                 {r.copied && r.drift === 'newer' && <span className="row-detail result-warn">Newer in {SOURCE[r.copied]}.</span>}
                 {r.copied && r.drift === 'changed' && <span className="row-detail">Changed here since it was copied.</span>}
@@ -158,12 +179,16 @@ function Table({ rows, nav }: { rows: SkillRow[]; nav: SkillsNav }) {
 
 export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav }) {
   const [only, setOnly] = useState<string | null>(null);
+  const [typed, setTyped] = useState('');
   const categories = [...new Set(state.rows.map((r) => r.category ?? NONE))].sort((a, b) => (a === NONE ? 1 : b === NONE ? -1 : a.localeCompare(b)));
-  const shown = only === null || !categories.includes(only) ? state.rows : state.rows.filter((r) => (r.category ?? NONE) === only);
-  const used = shown.filter(found);
   const chosen = only !== null && categories.includes(only) ? only : null;
-  const toOn = shown.filter((r) => r.state === 'off' || r.state === 'notAdded').length;
-  const toOff = used.filter((r) => r.state === 'on').length;
+  const of = (c: string) => state.rows.filter((r) => (r.category ?? NONE) === c);
+  // The whole category, whatever is typed: its switch changes all of it.
+  const inCategory = chosen === null ? state.rows : of(chosen);
+  const shown = inCategory.filter((r) => matches(r, typed));
+  const used = shown.filter(found);
+  const toOn = inCategory.filter((r) => r.state === 'off' || r.state === 'notAdded').length;
+  const toOff = inCategory.filter((r) => found(r) && r.state === 'on').length;
   return (
     <section className="card detail" aria-labelledby="screen-title">
       <header className="card-head">
@@ -180,19 +205,36 @@ export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav 
             typing / and its name.
           </p>
           {state.problem && <p className="result-warn">{state.problem}</p>}
-          {categories.length > 1 && (
-            <div className="look" role="group" aria-label="Show skills of one category">
-              {[null, ...categories].map((c) => (
-                <button key={c ?? ''} type="button" className="look-choice" aria-pressed={(only !== null && categories.includes(only) ? only : null) === c} onClick={() => setOnly(c)}>
-                  {c ?? 'All'}
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="filters">
+            {categories.length > 1 && (
+              <label className="field">
+                <span>Category</span>
+                <select value={chosen ?? ''} onChange={(e) => setOnly(e.target.value || null)}>
+                  <option value="">All ({state.rows.length})</option>
+                  {categories.map((c) => (
+                    <option key={c} value={c}>
+                      {c} ({of(c).length})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {state.rows.length > 8 && (
+              <label className="field">
+                <span>Find</span>
+                <input type="search" value={typed} maxLength={80} placeholder="A name or a word" onChange={(e) => setTyped(e.target.value)} />
+              </label>
+            )}
+            {shown.length < state.rows.length && (
+              <span className="muted" role="status">
+                {shown.length} of {plural(state.rows.length, 'skill', 'skills')} shown
+              </span>
+            )}
+          </div>
           {chosen !== null && (
             <div className="actions switch-all" role="group" aria-label={`Every skill of ${chosen}`}>
               <span>
-                {plural(shown.filter((r) => r.state === 'on').length, 'skill', 'skills')} of {shown.length} on in {chosen}
+                {plural(inCategory.filter((r) => r.state === 'on').length, 'skill', 'skills')} of {inCategory.length} on in {chosen}
               </span>
               {toOn > 0 && (
                 <button type="button" className="button button-quiet button-small" onClick={() => nav.all(true, chosen === NONE ? null : chosen)}>
@@ -206,7 +248,11 @@ export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav 
               )}
             </div>
           )}
-          {used.length === 0 && <p className="muted">{only === null ? 'Claude Code finds no skills for this project yet.' : 'Claude Code finds none of this category here.'}</p>}
+          {used.length === 0 && (
+            <p className="muted">
+              {typed.trim() ? 'Claude Code finds none here that match.' : chosen === null ? 'Claude Code finds no skills for this project yet.' : 'Claude Code finds none of this category here.'}
+            </p>
+          )}
           <Table rows={shown} nav={nav} />
           {shown.length > 0 && (
             <p className="definition">

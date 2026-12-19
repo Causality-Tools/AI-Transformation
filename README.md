@@ -194,7 +194,9 @@ you could give it:
   files, never a folder on your computer. The table says when it is newer there or changed here. **Update** makes an unchanged
   copy the same as its source; one you changed is never written over, and **Compare with Claude** asks Claude to show the differences.
 - **Categories.** A skill's category comes from the top of its `SKILL.md`, as `metadata:` then `category: <name>` on the next line,
-  indented (or a plain `category:`). The table has a column for it and buttons to show one category. One with none is "Uncategorised".
+  indented (or a plain `category:`). The table has a column for it and a list to show one category, with a switch for the whole
+  category. One with none is "Uncategorised". **Find** narrows a long table by a name or a word, and a long description shows
+  its first sentence, with **More** for the rest.
 - **Switch off** and **Switch on** are yours, for this project only. They are kept in `.claude/settings.local.json` in the
   project's folder, as `skillOverrides`, where Claude Code's own `/skills` menu keeps them; Claude Code takes them up at once.
   Switching back on writes `"on"` only when the project's shared `.claude/settings.json` would otherwise keep the skill off.

@@ -180,13 +180,14 @@ you could give it:
 |---|---|---|
 | This project | `.claude/skills` in the project's folder | Edit |
 | Your own | `.claude/skills` in your home folder. Claude Code uses yours when the project has one of the same name | Edit |
-| Your team's folder | The [team folder](#claude), if you named one | Read, or add it to the project |
-| AI Transformation | Skills that come with this extension | Read, or add it to the project |
+| Your team's folder | The [team folder](#claude), if you named one | Read, or switch on |
+| AI Transformation | Skills that come with this extension | Read, or switch on |
 
 - **AI Transformation offers five**, written for projects set up here: **project-map** (where everything is), **wiki-page** (a
   page in the wiki's own conventions), **backlog** (the sprint and work items), **pull-request-review** and **pipeline-failure**
   (why a run failed). Each reads first and asks before it changes anything. They are in [`skills/`](skills).
-- **Adding a skill** copies its folder into the project's `.claude/skills`, after a yes. Nothing there is replaced.
+- **Every skill has one switch.** Switching on one the project does not have copies its folder into the project's
+  `.claude/skills` first; you are asked the first time in a project. Nothing there is replaced.
 - **Categories.** A skill's category comes from the top of its `SKILL.md`, as `metadata:` then `category: <name>` on the next line,
   indented (or a plain `category:`). The table has a column for it and buttons to show one category. One with none is "Uncategorised".
 - **Switch off** and **Switch on** are yours, for this project only. They are kept in `.claude/settings.local.json` in the

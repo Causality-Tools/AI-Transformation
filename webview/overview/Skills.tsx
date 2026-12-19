@@ -1,6 +1,6 @@
 // Agent Skills on the Overview: its card, and the table of every skill Claude Code would find or could be given.
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import type { Place, SkillRow, SkillState, SkillsState } from '../../src/studio/skills.mts';
 import type { SkillAction } from '../../src/studio/protocol.mts';
 import { plural } from '../shared.tsx';
@@ -20,20 +20,25 @@ const FROM: Record<Place, string> = {
 /** The filter's name for skills whose SKILL.md gives no category. */
 const NONE = 'Uncategorised';
 
-const STATE: Record<SkillState, { mark: string; text: string; look: string }> = {
-  on: { mark: '✓', text: 'On', look: 'result-ok' },
-  off: { mark: '–', text: 'Off', look: 'muted' },
-  limited: { mark: '!', text: 'Limited', look: 'result-warn' },
-  notAdded: { mark: '+', text: 'Not added', look: 'muted' },
-};
+/** Skills Claude Code finds now; the rest are offered, and switching one on copies it into the project. */
+const found = (r: SkillRow) => r.place === 'project' || r.place === 'personal';
+const SAYS: Record<SkillState, string> = { on: 'On', off: 'Off', limited: 'Limited', notAdded: 'Off' };
 
-function Says({ row }: { row: SkillRow }) {
-  const says = STATE[row.state];
+/** On or off, for one skill. The thumb's side and the word beside it say which, so it does not rest on colour. */
+function Switch({ row, nav }: { row: SkillRow; nav: SkillsNav }) {
+  const on = row.state === 'on' || row.state === 'limited';
   return (
-    <span className={says.look}>
-      <span aria-hidden="true">{says.mark}</span> {says.text}
-      {row.setting && <span className="row-detail">Set to “{row.setting}” in Claude Code</span>}
-    </span>
+    <>
+      <span className="switch-cell">
+        <button type="button" role="switch" aria-checked={on} aria-label={row.name} className="switch" onClick={() => nav.on(on ? 'skills.off' : 'skills.on', row)}>
+          <span className="switch-thumb" />
+        </button>
+        <span className={on ? undefined : 'muted'} aria-hidden="true">
+          {SAYS[row.state]}
+        </span>
+      </span>
+      {row.setting && <span className="row-detail result-warn">Set to “{row.setting}” in Claude Code</span>}
+    </>
   );
 }
 
@@ -49,7 +54,7 @@ function Message({ state }: { state: SkillsState }) {
 }
 
 export function SkillsCard({ state, nav }: { state: SkillsState; nav: SkillsNav }) {
-  const used = state.rows.filter((r) => r.place === 'project' || r.place === 'personal');
+  const used = state.rows.filter(found);
   const on = used.filter((r) => r.state === 'on').length;
   const offered = state.rows.length - used.length;
   return (
@@ -68,7 +73,7 @@ export function SkillsCard({ state, nav }: { state: SkillsState; nav: SkillsNav 
             <span className="metric-value">{on}</span>
             <span className="metric-label">of {plural(used.length, 'skill', 'skills')} Claude Code finds here switched on</span>
           </p>
-          {offered > 0 && <p className="muted">{plural(offered, 'more skill', 'more skills')} to add, from your team or AI Transformation.</p>}
+          {offered > 0 && <p className="muted">{plural(offered, 'more skill', 'more skills')} to switch on, from your team or AI Transformation.</p>}
           {state.problem && <p className="result-warn">{state.problem}</p>}
           <button type="button" className="button button-quiet" onClick={nav.list}>
             Show all skills
@@ -80,61 +85,61 @@ export function SkillsCard({ state, nav }: { state: SkillsState; nav: SkillsNav 
   );
 }
 
-function Group({ title, rows, children }: { title: string; rows: SkillRow[]; children: (row: SkillRow) => ReactNode }) {
+function Table({ rows, nav }: { rows: SkillRow[]; nav: SkillsNav }) {
   if (!rows.length) return null;
   return (
-    <>
-      <h3>{title}</h3>
-      <div className="table-scroll" tabIndex={0} role="region" aria-label={title}>
-        <table className="table table-skills">
-          <thead>
-            <tr>
-              <th scope="col">Skill</th>
-              <th scope="col">Category</th>
-              <th scope="col">From</th>
-              <th scope="col">State</th>
-              <th scope="col">
-                <span className="visually-hidden">What you can do</span>
-              </th>
+    <div className="table-scroll" tabIndex={0} role="region" aria-label="Skills">
+      <table className="table table-skills">
+        <thead>
+          <tr>
+            <th scope="col">Skill</th>
+            <th scope="col">Category</th>
+            <th scope="col">From</th>
+            <th scope="col">Use</th>
+            <th scope="col">
+              <span className="visually-hidden">What you can do</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={`${r.place}/${r.id}`}>
+              <td>
+                <strong>{r.name}</strong>
+                {r.description && <span className="row-detail">{r.description}</span>}
+                {r.usedInstead && <span className="row-detail result-warn">Your own skill of this name is used instead.</span>}
+              </td>
+              <td>{r.category ?? <span className="muted">None given</span>}</td>
+              <td>{FROM[r.place]}</td>
+              <td>
+                <Switch row={r} nav={nav} />
+              </td>
+              <td>
+                <div className="actions">
+                  <button type="button" className="button button-quiet button-small" onClick={() => nav.on('skills.open', r)}>
+                    {found(r) ? 'Edit' : 'Read'}
+                    <span className="visually-hidden"> {r.name}</span>
+                  </button>
+                  {found(r) && (
+                    <button type="button" className="button button-quiet button-small" onClick={() => nav.on('skills.improve', r)}>
+                      Improve with Claude<span className="visually-hidden"> {r.name}</span>
+                    </button>
+                  )}
+                </div>
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={`${r.place}/${r.id}`}>
-                <td>
-                  <strong>{r.name}</strong>
-                  {r.description && <span className="row-detail">{r.description}</span>}
-                  {r.usedInstead && <span className="row-detail result-warn">Your own skill of this name is used instead.</span>}
-                </td>
-                <td>{r.category ?? <span className="muted">None given</span>}</td>
-                <td>{FROM[r.place]}</td>
-                <td>
-                  <Says row={r} />
-                </td>
-                <td>
-                  <div className="actions">{children(r)}</div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
 export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav }) {
-  const open = (r: SkillRow) => (
-    <button type="button" className="button button-quiet button-small" onClick={() => nav.on('skills.open', r)}>
-      {r.place === 'project' || r.place === 'personal' ? 'Edit' : 'Read'}
-      <span className="visually-hidden"> {r.name}</span>
-    </button>
-  );
   const [only, setOnly] = useState<string | null>(null);
   const categories = [...new Set(state.rows.map((r) => r.category ?? NONE))].sort((a, b) => (a === NONE ? 1 : b === NONE ? -1 : a.localeCompare(b)));
   const shown = only === null || !categories.includes(only) ? state.rows : state.rows.filter((r) => (r.category ?? NONE) === only);
-  const used = shown.filter((r) => r.place === 'project' || r.place === 'personal');
-  const more = shown.filter((r) => r.place === 'team' || r.place === 'offered');
+  const used = shown.filter(found);
   return (
     <section className="card detail" aria-labelledby="screen-title">
       <header className="card-head">
@@ -161,24 +166,12 @@ export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav 
             </div>
           )}
           {used.length === 0 && <p className="muted">{only === null ? 'Claude Code finds no skills for this project yet.' : 'Claude Code finds none of this category here.'}</p>}
-          <Group title="Skills Claude Code finds here" rows={used}>
-            {(r) => (
-              <>
-                <button type="button" className="button button-quiet button-small" onClick={() => nav.on(r.state === 'off' ? 'skills.on' : 'skills.off', r)}>
-                  {r.state === 'off' ? 'Switch on' : 'Switch off'}
-                  <span className="visually-hidden"> {r.name}</span>
-                </button>
-                {open(r)}
-                <button type="button" className="button button-quiet button-small" onClick={() => nav.on('skills.improve', r)}>
-                  Improve with Claude<span className="visually-hidden"> {r.name}</span>
-                </button>
-              </>
-            )}
-          </Group>
-          {used.length > 0 && (
+          <Table rows={shown} nav={nav} />
+          {shown.length > 0 && (
             <p className="definition">
               A switch is yours, for this project only: it is kept in <code>.claude/settings.local.json</code> in the project’s folder, where Claude
-              Code’s own /skills menu keeps it too. Claude Code takes it up at once.
+              Code’s own /skills menu keeps it too. Claude Code takes it up at once. Switching on a skill the project does not have copies it into the
+              project’s own skills first, where everyone who opens the project’s folder gets it; you are asked the first time.
             </p>
           )}
           <div className="actions">
@@ -190,16 +183,6 @@ export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav 
             Improve with Claude and New skill with Claude open Claude Code with a request filled in. You read it and send it; Claude asks what you
             want before it changes anything. It sends what it reads to Anthropic, through your own Claude account.
           </p>
-          <Group title="Skills you can add" rows={more}>
-            {(r) => (
-              <>
-                <button type="button" className="button button-small" onClick={() => nav.on('skills.add', r)}>
-                  Add<span className="visually-hidden"> {r.name}</span>
-                </button>
-                {open(r)}
-              </>
-            )}
-          </Group>
         </>
       )}
       <footer className="card-foot">Source: skill folders in this project, your own and your team’s, and the files that switch them</footer>

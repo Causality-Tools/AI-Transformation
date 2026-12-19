@@ -248,9 +248,6 @@ export class OverviewPanel {
       case 'claude.team':
         void this.sources.claude.chooseTeam();
         break;
-      case 'skills.add':
-        void this.sources.skills.add(message.payload.place, message.payload.id);
-        break;
       case 'skills.off':
       case 'skills.on':
         void this.sources.skills.switch(message.payload.place, message.payload.id, message.type === 'skills.off');

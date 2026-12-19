@@ -54,12 +54,14 @@ test('protocol: a skill is named by where it is and its folder, never a path', (
   assert.ok(parseToExtension({ v, requestId: 'q1', type: 'skills.create' }));
   assert.ok(parseToExtension({ v, requestId: 'q2', type: 'skills.improve', payload: { place: 'project', id: 'x' } }));
   assert.ok(parseToExtension({ v, requestId: 'r0', type: 'skills.off', payload: { place: 'personal', id: 'deploy' } }));
-  assert.deepEqual(parseToExtension({ v, requestId: 'r1', type: 'skills.add', payload: { place: 'offered', id: 'wiki-page' } }), {
+  assert.deepEqual(parseToExtension({ v, requestId: 'r1', type: 'skills.on', payload: { place: 'offered', id: 'wiki-page' } }), {
     v,
     requestId: 'r1',
-    type: 'skills.add',
+    type: 'skills.on',
     payload: { place: 'offered', id: 'wiki-page' },
   });
+  // Adding is not its own request: switching on does it.
+  assert.equal(parseToExtension({ v, requestId: 'r1', type: 'skills.add', payload: { place: 'offered', id: 'wiki-page' } }), undefined);
   for (const payload of [{ place: 'elsewhere', id: 'x' }, { place: 'project', id: '../x' }, { place: 'project', id: 'a/b' }, { place: 'project' }, { place: 'project', id: 'x', path: '/' }]) {
     assert.equal(parseToExtension({ v, requestId: 'r2', type: 'skills.open', payload }), undefined, JSON.stringify(payload));
   }
@@ -142,10 +144,19 @@ test('skills: switching off then on again leaves the local settings as they were
     assert.ok('text' in r);
     return r.text;
   };
-  const off = text(switched(null, null, 'deploy', true));
-  assert.equal(text(switched(null, off, 'deploy', false)), '{}\n');
+  const off = text(switched(null, null, ['deploy'], true));
+  assert.equal(text(switched(null, off, ['deploy'], false)), '{}\n');
   const shared = '{"skillOverrides":{"deploy":"off"}}';
-  assert.deepEqual(JSON.parse(text(switched(shared, null, 'deploy', false))), { skillOverrides: { deploy: 'on' } });
-  assert.deepEqual(JSON.parse(text(switched(shared, text(switched(shared, null, 'deploy', false)), 'deploy', true))), { skillOverrides: { deploy: 'off' } });
-  assert.ok('problem' in switched('{ bad', null, 'deploy', true));
+  assert.deepEqual(JSON.parse(text(switched(shared, null, ['deploy'], false))), { skillOverrides: { deploy: 'on' } });
+  assert.deepEqual(JSON.parse(text(switched(shared, text(switched(shared, null, ['deploy'], false)), ['deploy'], true))), { skillOverrides: { deploy: 'off' } });
+  assert.ok('problem' in switched('{ bad', null, ['deploy'], true));
+});
+
+test('skills: several switches are one change to the local settings', () => {
+  const text = (r: { text: string } | { problem: string }) => ('text' in r ? r.text : assert.fail(r.problem));
+  const local = '{"model":"made-up","skillOverrides":{"keep":"name-only"}}';
+  const off = text(switched('{"skillOverrides":{"b":"off"}}', local, ['a', 'b', 'c'], true));
+  assert.deepEqual(JSON.parse(off), { model: 'made-up', skillOverrides: { keep: 'name-only', a: 'off', b: 'off', c: 'off' } });
+  assert.deepEqual(JSON.parse(text(switched('{"skillOverrides":{"b":"off"}}', off, ['a', 'b', 'c'], false))), { model: 'made-up', skillOverrides: { keep: 'name-only', b: 'on' } });
+  assert.ok('problem' in switched(null, '{ bad', ['a', 'b'], true));
 });

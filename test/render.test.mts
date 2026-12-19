@@ -464,13 +464,16 @@ test('render: Agent Skills counts what Claude Code finds, and lists the rest to 
   const view = (saved?: unknown[], over: Partial<SkillsState> = {}) =>
     render(ui.App, { saved: saved && ui.savedScreens(saved), initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', skills: { ...skills, ...over } }) });
   const card = view();
-  for (const text of ['Agent Skills', '<span class="metric-value">1</span>', 'of 3 skills Claude Code finds here switched on', '1 more skill to add', 'Show all skills']) assert.ok(card.includes(text), text);
+  for (const text of ['Agent Skills', '<span class="metric-value">1</span>', 'of 3 skills Claude Code finds here switched on', '1 more skill to switch on', 'Show all skills']) assert.ok(card.includes(text), text);
   const list = view([{ kind: 'overview' }, { kind: 'skills' }]);
-  for (const text of ['Skills Claude Code finds here', 'Skills you can add', 'Your own skill of this name is used instead.', 'Set to “name-only” in Claude Code', 'AI Transformation', 'Reviews &lt;b&gt;a&lt;/b&gt; change.']) assert.ok(list.includes(text), text);
-  assert.equal(list.match(/>Add<span/g)?.length, 1);
+  for (const text of ['Your own skill of this name is used instead.', 'Set to “name-only” in Claude Code', 'AI Transformation', 'Reviews &lt;b&gt;a&lt;/b&gt; change.']) assert.ok(list.includes(text), text);
+  // One switch a skill, named for it: on for the two in use, off for the one switched off and the one not copied in yet.
+  assert.equal(list.match(/role="switch"/g)?.length, 4);
+  assert.equal(list.match(/role="switch" aria-checked="true"/g)?.length, 2);
+  assert.ok(list.includes('role="switch" aria-checked="false" aria-label="wiki-page"'));
+  assert.ok(!list.includes('>Add<'));
   assert.equal(list.match(/>Edit<span/g)?.length, 3);
-  assert.equal(list.match(/>Switch off<span/g)?.length, 2);
-  assert.equal(list.match(/>Switch on<span/g)?.length, 1);
+  assert.equal(list.match(/>Read<span/g)?.length, 1);
   assert.ok(list.includes('A switch is yours, for this project only'));
   assert.equal(list.match(/>Improve with Claude<span/g)?.length, 3);
   assert.ok(list.includes('New skill with Claude'));

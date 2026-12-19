@@ -1,5 +1,6 @@
 // Agent Skills: reads the skills Claude Code would find for the open project, the person's own, the team's and ours,
-// and keeps the table up to date as they change. Adding a skill copies its folder into the project after a yes.
+// and keeps the table up to date as they change. Switching on a skill the project does not have copies its folder into
+// the project, after a yes the first time.
 // Nothing here contacts anything or sends a request.
 
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
@@ -29,6 +30,8 @@ import {
 import { CLAUDE_EXTENSION, claudeLink } from './teamBrief.mts';
 
 const PAUSE_MS = 300;
+/** The start of the name under which a yes to copying is kept, followed by the project's folder. */
+const AGREED = 'skills.copyAgreed:';
 
 const reason = (err: unknown) => String((err instanceof Error && err.message) || err).slice(0, 300);
 
@@ -45,9 +48,12 @@ export class SkillSource implements vscode.Disposable {
   #state: SkillsState = NO_SKILLS;
   #turn = 0;
   #timer: NodeJS.Timeout | undefined;
+  /** Kept for this person in this VS Code workspace: the projects where they agreed that switching on copies. */
+  readonly #kept: vscode.Memento;
 
-  constructor(project: ProjectSource, extensionUri: vscode.Uri) {
+  constructor(project: ProjectSource, extensionUri: vscode.Uri, kept: vscode.Memento) {
     this.#project = project;
+    this.#kept = kept;
     this.#offered = join(extensionUri.fsPath, 'skills');
     const soon = () => this.#started && this.#soon();
     const personal = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(personalDir()), 'skills/**'));
@@ -146,59 +152,77 @@ export class SkillSource implements vscode.Disposable {
     }
   }
 
-  /** Copies a team's or our skill into the project, after a yes. Returns whether it did. */
-  async add(place: Place, id: string): Promise<boolean> {
-    const row = this.#row(place, id);
-    const { found } = this.#project;
-    if (!row || row.state !== 'notAdded' || found.status !== 'ready' || found.project.classification === 'restricted') return false;
-    const from = this.#dir(row);
-    if (!from) return false;
-    const add = 'Add to Project';
+  /** Whether the person agrees that switching on copies into the project. Asked once for each project. */
+  async #agreed(row: SkillRow, folder: string, project: string): Promise<boolean> {
+    const key = `${AGREED}${folder}`;
+    if (this.#kept.get(key) === true) return true;
+    const go = 'Switch On';
     const choice = await vscode.window.showInformationMessage(
-      `Add the skill “${row.name}” to ${found.project.displayName}?`,
+      `Switch on the skill “${row.name}” in ${project}?`,
       {
         modal: true,
-        detail: `It is copied into ${SKILLS_DIR}/${row.id}, where Claude Code finds it. Nothing there is replaced. Everyone who opens the project's folder gets it.`,
+        detail: `It is copied into ${SKILLS_DIR}/${row.id}, where Claude Code finds it. Nothing there is replaced. Everyone who opens the project's folder gets it. Switching it off again is yours alone, and keeps the files.\n\nYou are asked this once for the project: after it, switching on copies without asking.`,
       },
-      add,
+      go,
     );
-    if (choice !== add) return false;
+    if (choice !== go) return false;
+    await this.#kept.update(key, true);
+    return true;
+  }
+
+  /** Switches a skill off or on for this person in this project, in the file Claude Code's own /skills menu writes.
+   *  One the project does not have yet is copied in first. Returns whether anything was written. */
+  async switch(place: Place, id: string, off: boolean): Promise<boolean> {
+    const row = this.#row(place, id);
+    const { found } = this.#project;
+    if (!row || found.status !== 'ready' || found.project.classification === 'restricted') return false;
+    const { folder } = found;
     try {
-      await copySkill(from, join(found.folder, ...SKILLS_DIR.split('/'), row.id));
-      return true;
-    } catch (err) {
-      void vscode.window.showErrorMessage(`The skill could not be added. ${reason(err)}`);
-      return false;
+      if (row.state === 'notAdded') {
+        const from = this.#dir(row);
+        if (off || !from || !(await this.#agreed(row, folder, found.project.displayName))) return false;
+        try {
+          await copySkill(from, join(folder, ...SKILLS_DIR.split('/'), row.id));
+        } catch (err) {
+          void vscode.window.showErrorMessage(`The skill was not switched on. ${reason(err)}`);
+          return false;
+        }
+        // A switch left from an earlier copy of the same name would keep the new one off.
+        const left = await this.#set(folder, [row.name], false, true);
+        if (left === false) void vscode.window.showWarningMessage(`The skill “${row.name}” was copied, and a settings file still keeps it off.`);
+        return true;
+      }
+      return (await this.#set(folder, [row.name], off, false)) === true;
     } finally {
       await this.#read();
     }
   }
 
-  /** Switches a skill off or on for this person in this project, in the file Claude Code's own /skills menu writes.
-   *  Returns whether it wrote. */
-  async switch(place: Place, id: string, off: boolean): Promise<boolean> {
-    const row = this.#row(place, id);
-    const { found } = this.#project;
-    if (!row || (row.place !== 'project' && row.place !== 'personal') || found.status !== 'ready' || found.project.classification === 'restricted') return false;
-    const { folder } = found;
+  /** Writes the switches of some skills to the local settings, in one go. With `only`, writes only where a settings
+   *  file says something of one of them now. True when written, undefined when there was nothing to write, false
+   *  (having said why) when it could not be. */
+  async #set(folder: string, names: string[], off: boolean, only: boolean): Promise<boolean | undefined> {
     const [shared, local] = await Promise.all([plain(folder, SHARED_SETTINGS), plain(folder, LOCAL_SETTINGS)]);
     const problem = 'problem' in local ? `${LOCAL_SETTINGS}: ${local.problem}` : 'problem' in shared ? `${SHARED_SETTINGS}: ${shared.problem}` : undefined;
-    const next = problem ? undefined : switched('text' in shared ? shared.text : null, 'text' in local ? local.text : null, row.name, off);
+    const sharedText = 'text' in shared ? shared.text : null;
+    const localText = 'text' in local ? local.text : null;
+    const now = problem ? undefined : overridesOf(sharedText, localText);
+    if (only && now && 'overrides' in now && names.every((n) => now.overrides[n] === undefined || now.overrides[n] === 'on')) return undefined;
+    const next = problem ? undefined : switched(sharedText, localText, names, off);
     const why = problem ?? (next && 'problem' in next ? next.problem : undefined);
+    const what = names.length === 1 ? 'The skill was' : 'The skills were';
     if (!next || 'problem' in next) {
-      void vscode.window.showWarningMessage(`The skill was not switched ${off ? 'off' : 'on'}. ${why ?? ''}`.trim());
+      void vscode.window.showWarningMessage(`${what} not switched ${off ? 'off' : 'on'}. ${why ?? ''}`.trim());
       return false;
     }
     try {
       const at = join(folder, ...LOCAL_SETTINGS.split('/'));
       await mkdir(dirname(at), { recursive: true });
-      await writeFile(at, next.text, { flag: 'text' in local && local.text === null ? 'wx' : 'w' });
+      await writeFile(at, next.text, { flag: localText === null ? 'wx' : 'w' });
       return true;
     } catch (err) {
-      void vscode.window.showErrorMessage(`The skill was not switched ${off ? 'off' : 'on'}. ${reason(err)}`);
+      void vscode.window.showErrorMessage(`${what} not switched ${off ? 'off' : 'on'}. ${reason(err)}`);
       return false;
-    } finally {
-      await this.#read();
     }
   }
 

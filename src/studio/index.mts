@@ -45,7 +45,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
   const pipelines = new PipelineSource(project, azure, repositories);
   const team = new TeamSource(project, repositories);
   const claude = new ClaudeSource(project, repositories);
-  const skills = new SkillSource(project, context.extensionUri);
+  const skills = new SkillSource(project, context.extensionUri, context.workspaceState);
   const clones = new CloneSource(project, repositories);
   const newProject = new NewProject(context.globalState, project, azure, clones, claude);
   const sources: Sources = {

@@ -165,13 +165,20 @@ export function createRequest(): string {
   ].join('\n\n');
 }
 
-/** The local settings after switching a skill on or off, given both files as they are. */
-export function switched(shared: string | null, local: string | null, name: string, off: boolean): { text: string } | { problem: string } {
+/** The local settings after switching skills on or off, given both files as they are: one change to the file, however
+ *  many skills. */
+export function switched(shared: string | null, local: string | null, names: readonly string[], off: boolean): { text: string } | { problem: string } {
   const fromShared = overridesOf(shared, null);
   if ('problem' in fromShared) return fromShared;
   const both = overridesOf(shared, local);
   if ('problem' in both) return both;
-  return withOverride(local, name, switchTo(off, fromShared.overrides[name]));
+  let text = local;
+  for (const name of names) {
+    const next = withOverride(text, name, switchTo(off, fromShared.overrides[name]));
+    if ('problem' in next) return next;
+    text = next.text;
+  }
+  return text === null ? { problem: 'No skill was named.' } : { text };
 }
 
 /** What to write locally to switch a skill on or off, given what the shared settings say of it: switching on clears the

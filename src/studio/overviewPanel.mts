@@ -256,6 +256,12 @@ export class OverviewPanel {
       case 'skills.allOn':
         void this.sources.skills.switchAll(message.payload.category, message.type === 'skills.allOff');
         break;
+      case 'skills.update':
+        void this.sources.skills.update(message.payload.place, message.payload.id);
+        break;
+      case 'skills.compare':
+        void this.sources.skills.compare(message.payload.place, message.payload.id);
+        break;
       case 'skills.improve':
         void this.sources.skills.improve(message.payload.place, message.payload.id);
         break;

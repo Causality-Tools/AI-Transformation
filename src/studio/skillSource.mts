@@ -7,7 +7,8 @@ import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
-import { copySkill, plain, teamDir } from './claudeSource.mts';
+import { plain, teamDir } from './claudeSource.mts';
+import { copySkill, hashSkill, replaceSkill } from './skillFiles.mts';
 import type { ProjectSource } from './projectSource.mts';
 import {
   LIBRARY_DIR,
@@ -15,16 +16,21 @@ import {
   MAX_PER_PLACE,
   MAX_SKILL_CHARS,
   NO_SKILLS,
+  ORIGIN_FILE,
   SHARED_SETTINGS,
   SKILLS_DIR,
   SKILL_ID,
+  compareRequest,
+  driftOf,
   overridesOf,
+  readOrigin,
   skillRows,
   createRequest,
   improveRequest,
   switched,
   type Found,
   type Place,
+  type Source,
   type SkillRow,
   type SkillsState,
 } from './skills.mts';
@@ -33,6 +39,11 @@ import { CLAUDE_EXTENSION, claudeLink } from './teamBrief.mts';
 const PAUSE_MS = 300;
 /** The start of the name under which a yes to copying is kept, followed by the project's folder. */
 const AGREED = 'skills.copyAgreed:';
+
+/** Where a copy came from, in words that follow "from". */
+const NAMED: Record<Source, string> = { team: 'your team’s folder', library: 'the skills library', offered: 'AI Transformation' };
+/** Where a row that is offered would be copied from, to note beside the copy. */
+const source = (row: SkillRow): { from: Source; id: string } | undefined => (row.place === 'project' || row.place === 'personal' ? undefined : { from: row.place, id: row.id });
 
 const reason = (err: unknown) => String((err instanceof Error && err.message) || err).slice(0, 300);
 
@@ -109,7 +120,7 @@ export class SkillSource implements vscode.Disposable {
       const { folder } = found;
       const team = teamDir();
       const [project, personal, fromTeam, library, offered, shared, local] = await Promise.all([
-        skillsIn(folder),
+        skillsIn(folder, SKILLS_DIR, true),
         skillsIn(personalDir(), 'skills'),
         team ? skillsIn(team) : [],
         team ? skillsIn(team, LIBRARY_DIR) : [],
@@ -120,10 +131,17 @@ export class SkillSource implements vscode.Disposable {
       const text = (now: typeof shared) => ('text' in now ? now.text : null);
       const problem = 'problem' in local ? `${LOCAL_SETTINGS}: ${local.problem}` : 'problem' in shared ? `${SHARED_SETTINGS}: ${shared.problem}` : null;
       const read = overridesOf(text(shared), text(local));
+      const hashes: Record<string, string> = {};
+      for (const f of project) {
+        const origin = readOrigin(f.origin);
+        const from = origin && this.#source(origin.from, origin.id);
+        const hash = from ? await hashSkill(from) : null;
+        if (origin && hash) hashes[`${origin.from}/${origin.id}`] = hash;
+      }
       state = {
         ...state,
         status: 'ready',
-        rows: skillRows({ project, personal, team: fromTeam, library, offered, overrides: 'overrides' in read ? read.overrides : {} }),
+        rows: skillRows({ project, personal, team: fromTeam, library, offered, overrides: 'overrides' in read ? read.overrides : {}, hashes }),
         problem: problem ?? ('problem' in read ? read.problem : null),
       };
     }
@@ -145,17 +163,65 @@ export class SkillSource implements vscode.Disposable {
         return found.status === 'ready' ? join(found.folder, ...SKILLS_DIR.split('/'), row.id) : undefined;
       case 'personal':
         return join(personalDir(), 'skills', row.id);
-      case 'team': {
-        const team = teamDir();
-        return team && join(team, ...SKILLS_DIR.split('/'), row.id);
-      }
-      case 'library': {
-        const team = teamDir();
-        return team && join(team, LIBRARY_DIR, row.id);
-      }
-      case 'offered':
-        return join(this.#offered, row.id);
+      default:
+        return this.#source(row.place, row.id);
     }
+  }
+
+  /** Where a skill that can be copied from is: in the team's folder, its library, or our own. */
+  #source(from: Source, id: string): string | undefined {
+    const team = teamDir();
+    if (from === 'offered') return join(this.#offered, id);
+    return team && (from === 'team' ? join(team, ...SKILLS_DIR.split('/'), id) : join(team, LIBRARY_DIR, id));
+  }
+
+  /** Brings a copied skill up to date with where it came from, after a yes. Only one whose files are still what was
+   *  copied: one changed here is compared, not written over. Returns whether it wrote. */
+  async update(place: Place, id: string): Promise<boolean> {
+    const row = this.#row(place, id);
+    const { found } = this.#project;
+    if (!row || row.place !== 'project' || row.drift !== 'newer' || !row.copied || found.status !== 'ready' || found.project.classification === 'restricted') return false;
+    const to = join(found.folder, ...SKILLS_DIR.split('/'), row.id);
+    const go = 'Update';
+    const choice = await vscode.window.showInformationMessage(
+      `Update the skill “${row.name}” from ${NAMED[row.copied]}?`,
+      {
+        modal: true,
+        detail: `Its files in ${SKILLS_DIR}/${row.id} are made the same as the ones there now. They have not changed here since they were copied, so nothing of yours is lost. Its switch stays as it is.`,
+      },
+      go,
+    );
+    if (choice !== go) return false;
+    try {
+      const note = await plain(to, ORIGIN_FILE);
+      const origin = readOrigin('text' in note ? note.text : null);
+      const from = origin && this.#source(origin.from, origin.id);
+      const [mine, theirs] = from ? await Promise.all([hashSkill(to), hashSkill(from)]) : [null, null];
+      if (!origin || !from || driftOf(origin, mine, theirs) !== 'newer') {
+        void vscode.window.showWarningMessage('The skill has changed since the table was read, so it was left as it is.');
+        return false;
+      }
+      await replaceSkill(from, to, { from: origin.from, id: origin.id });
+      return true;
+    } catch (err) {
+      void vscode.window.showErrorMessage(`The skill was not updated. ${reason(err)}`);
+      return false;
+    } finally {
+      await this.#read();
+    }
+  }
+
+  /** Opens Claude Code with a request to compare a copied skill with where it came from, when both have changed. */
+  async compare(place: Place, id: string): Promise<void> {
+    const row = this.#row(place, id);
+    const { found } = this.#project;
+    if (!row || row.place !== 'project' || row.drift !== 'both' || found.status !== 'ready' || !this.#open()) return;
+    const note = await plain(join(found.folder, ...SKILLS_DIR.split('/'), row.id), ORIGIN_FILE);
+    const origin = readOrigin('text' in note ? note.text : null);
+    const from = origin && this.#source(origin.from, origin.id);
+    const now = from && (await hashSkill(from));
+    if (from && now) await ask(compareRequest(row, from, now));
+    else void vscode.window.showWarningMessage('Where the skill was copied from could not be read, so there is nothing to compare it with.');
   }
 
   /** Whether the person agrees that switching on copies into the project. Asked once for each project. */
@@ -188,7 +254,7 @@ export class SkillSource implements vscode.Disposable {
         const from = this.#dir(row);
         if (off || !from || !(await this.#agreed(row, folder, found.project.displayName))) return false;
         try {
-          await copySkill(from, join(folder, ...SKILLS_DIR.split('/'), row.id));
+          await copySkill(from, join(folder, ...SKILLS_DIR.split('/'), row.id), source(row));
         } catch (err) {
           void vscode.window.showErrorMessage(`The skill was not switched on. ${reason(err)}`);
           return false;
@@ -235,7 +301,7 @@ export class SkillSource implements vscode.Disposable {
         const from = this.#dir(row);
         try {
           if (!from) throw new Error('Its folder is not known.');
-          await copySkill(from, join(folder, ...SKILLS_DIR.split('/'), row.id));
+          await copySkill(from, join(folder, ...SKILLS_DIR.split('/'), row.id), source(row));
           names.add(row.name);
         } catch (err) {
           failed.push(`${row.name}: ${reason(err)}`);
@@ -332,7 +398,7 @@ const personalDir = (): string => movedDir() ?? join(homedir(), '.claude');
 
 /** The skills in a folder's .claude/skills, or in the folder itself when `under` is empty: each a folder holding
  *  SKILL.md. A folder that is a link is followed, as Claude Code follows it; one that is not there gives none. */
-async function skillsIn(root: string, under = SKILLS_DIR): Promise<Found[]> {
+async function skillsIn(root: string, under = SKILLS_DIR, copies = false): Promise<Found[]> {
   const dir = under ? join(root, ...under.split('/')) : root;
   const names = (await readdir(dir).catch(() => [] as string[])).filter((n) => SKILL_ID.test(n)).sort().slice(0, MAX_PER_PLACE);
   const found: Found[] = [];
@@ -341,7 +407,9 @@ async function skillsIn(root: string, under = SKILLS_DIR): Promise<Found[]> {
     const info = await stat(file).catch(() => undefined);
     if (!info?.isFile()) continue;
     const text = info.size > MAX_SKILL_CHARS ? null : await readFile(file, 'utf8').catch(() => null);
-    found.push({ id, text });
+    const note = copies ? await plain(join(dir, id), ORIGIN_FILE) : undefined;
+    const origin = note && 'text' in note ? note.text : null;
+    found.push(readOrigin(origin) ? { id, text, origin, hash: await hashSkill(join(dir, id)) } : { id, text });
   }
   return found;
 }

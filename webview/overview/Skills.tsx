@@ -1,7 +1,7 @@
 // Agent Skills on the Overview: its card, and the table of every skill Claude Code would find or could be given.
 
 import { useState } from 'react';
-import type { Place, SkillRow, SkillState, SkillsState } from '../../src/studio/skills.mts';
+import type { Place, SkillRow, SkillState, SkillsState, Source } from '../../src/studio/skills.mts';
 import type { SkillAction } from '../../src/studio/protocol.mts';
 import { plural } from '../shared.tsx';
 
@@ -20,6 +20,8 @@ const FROM: Record<Place, string> = {
   library: 'Skills library',
   offered: 'AI Transformation',
 };
+/** Where a copy came from, in words that follow "from" or "in". */
+const SOURCE: Record<Source, string> = { team: 'your team’s folder', library: 'the skills library', offered: 'AI Transformation' };
 /** The filter's name for skills whose SKILL.md gives no category. */
 const NONE = 'Uncategorised';
 
@@ -111,9 +113,15 @@ function Table({ rows, nav }: { rows: SkillRow[]; nav: SkillsNav }) {
                 <strong>{r.name}</strong>
                 {r.description && <span className="row-detail">{r.description}</span>}
                 {r.usedInstead && <span className="row-detail result-warn">Your own skill of this name is used instead.</span>}
+                {r.copied && r.drift === 'newer' && <span className="row-detail result-warn">Newer in {SOURCE[r.copied]}.</span>}
+                {r.copied && r.drift === 'changed' && <span className="row-detail">Changed here since it was copied.</span>}
+                {r.copied && r.drift === 'both' && <span className="row-detail result-warn">Changed here, and newer in {SOURCE[r.copied]}.</span>}
               </td>
               <td>{r.category ?? <span className="muted">None given</span>}</td>
-              <td>{FROM[r.place]}</td>
+              <td>
+                {FROM[r.place]}
+                {r.copied && <span className="row-detail">Copied from {SOURCE[r.copied]}</span>}
+              </td>
               <td>
                 <Switch row={r} nav={nav} />
               </td>
@@ -123,6 +131,16 @@ function Table({ rows, nav }: { rows: SkillRow[]; nav: SkillsNav }) {
                     {found(r) ? 'Edit' : 'Read'}
                     <span className="visually-hidden"> {r.name}</span>
                   </button>
+                  {r.drift === 'newer' && (
+                    <button type="button" className="button button-small" onClick={() => nav.on('skills.update', r)}>
+                      Update<span className="visually-hidden"> {r.name}</span>
+                    </button>
+                  )}
+                  {r.drift === 'both' && (
+                    <button type="button" className="button button-quiet button-small" onClick={() => nav.on('skills.compare', r)}>
+                      Compare with Claude<span className="visually-hidden"> {r.name}</span>
+                    </button>
+                  )}
                   {found(r) && (
                     <button type="button" className="button button-quiet button-small" onClick={() => nav.on('skills.improve', r)}>
                       Improve with Claude<span className="visually-hidden"> {r.name}</span>
@@ -194,7 +212,9 @@ export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav 
             <p className="definition">
               A switch is yours, for this project only: it is kept in <code>.claude/settings.local.json</code> in the project’s folder, where Claude
               Code’s own /skills menu keeps it too. Claude Code takes it up at once. Switching on a skill the project does not have copies it into the
-              project’s own skills first, where everyone who opens the project’s folder gets it; you are asked the first time.
+              project’s own skills first, where everyone who opens the project’s folder gets it; you are asked the first time. A copy
+              remembers where it came from: one that is newer there can be updated while it is unchanged here, and is never written over once it
+              has changed.
             </p>
           )}
           <div className="actions">
@@ -203,7 +223,7 @@ export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav 
             </button>
           </div>
           <p className="definition">
-            Improve with Claude and New skill with Claude open Claude Code with a request filled in. You read it and send it; Claude asks what you
+            Improve with Claude, Compare with Claude and New skill with Claude open Claude Code with a request filled in. You read it and send it; Claude asks what you
             want before it changes anything. It sends what it reads to Anthropic, through your own Claude account.
           </p>
         </>

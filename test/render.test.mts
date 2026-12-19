@@ -455,10 +455,10 @@ test('render: Agent Skills counts what Claude Code finds, and lists the rest to 
     installed: true,
     problem: null,
     rows: [
-      { place: 'project', id: 'review', name: 'review', description: 'Reviews <b>a</b> change.', category: 'Delivery', state: 'on', setting: null, usedInstead: true },
-      { place: 'project', id: 'deploy', name: 'deploy', description: null, category: null, state: 'off', setting: null, usedInstead: false },
-      { place: 'personal', id: 'review', name: 'review', description: 'Mine.', category: 'Review & assure', state: 'limited', setting: 'name-only', usedInstead: false },
-      { place: 'offered', id: 'wiki-page', name: 'wiki-page', description: 'Edits a wiki page.', category: 'Delivery', state: 'notAdded', setting: null, usedInstead: false },
+      { place: 'project', id: 'review', name: 'review', description: 'Reviews <b>a</b> change.', category: 'Delivery', state: 'on', setting: null, usedInstead: true, copied: null, drift: null },
+      { place: 'project', id: 'deploy', name: 'deploy', description: null, category: null, state: 'off', setting: null, usedInstead: false, copied: null, drift: null },
+      { place: 'personal', id: 'review', name: 'review', description: 'Mine.', category: 'Review & assure', state: 'limited', setting: 'name-only', usedInstead: false, copied: null, drift: null },
+      { place: 'offered', id: 'wiki-page', name: 'wiki-page', description: 'Edits a wiki page.', category: 'Delivery', state: 'notAdded', setting: null, usedInstead: false, copied: null, drift: null },
     ],
   };
   const view = (saved?: unknown[], over: Partial<SkillsState> = {}) =>
@@ -481,6 +481,13 @@ test('render: Agent Skills counts what Claude Code finds, and lists the rest to 
   const filter = list.slice(list.indexOf('Show skills of one category'));
   assert.deepEqual([...filter.matchAll(/class="look-choice"[^>]*>([^<]+)</g)].map((m) => m[1]), ['All', 'Delivery', 'Review &amp; assure', 'Uncategorised']);
   assert.ok(!list.includes('.claude/skills'), 'a skill folder reaches the page');
+  // A copy says where it came from, and what can be done about it: updated while unchanged here, compared once changed.
+  const copy = (drift: SkillsState['rows'][number]['drift']) =>
+    view([{ kind: 'overview' }, { kind: 'skills' }], { rows: [{ ...skills.rows[0]!, usedInstead: false, copied: 'library', drift }] });
+  assert.ok(copy('same').includes('Copied from the skills library') && !copy('same').includes('>Update<') && !copy('same').includes('Compare with Claude<span'));
+  assert.ok(copy('newer').includes('Newer in the skills library.') && copy('newer').includes('>Update<span'));
+  assert.ok(copy('changed').includes('Changed here since it was copied.') && !copy('changed').includes('>Update<'));
+  assert.ok(copy('both').includes('Changed here, and newer in the skills library.') && copy('both').includes('>Compare with Claude<span') && !copy('both').includes('>Update<'));
   // The switch for a whole category shows once one is chosen, and counts what it would change.
   assert.ok(!list.includes('Switch on all'));
   assert.ok(view([{ kind: 'overview' }, { kind: 'skills' }], { status: 'restricted', rows: [] }).includes('marked restricted'));

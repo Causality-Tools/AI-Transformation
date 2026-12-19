@@ -31,10 +31,32 @@ export const MAX_DESCRIPTION = 1000;
 export const MAX_CATEGORY = 40;
 export const MAX_SKILL_CHARS = 256 * 1024;
 
+/** Beside a copied skill's SKILL.md: where it was copied from and what it was then. It names no folder on anyone's
+ *  computer, as it goes wherever the project's folder goes. */
+export const ORIGIN_FILE = '.skill-origin.json';
+/** Where a skill can be copied from. */
+export const SOURCES = ['team', 'library', 'offered'] as const;
+export type Source = (typeof SOURCES)[number];
+/** A copy against where it came from: the same; newer there; changed here; or both. */
+export const DRIFTS = ['same', 'newer', 'changed', 'both'] as const;
+export type Drift = (typeof DRIFTS)[number];
+const HASH = /^[0-9a-f]{64}$/;
+
+export interface Origin {
+  from: Source;
+  /** The skill's folder name where it came from. */
+  id: string;
+  /** What its files were when copied: one number for them all. */
+  hash: string;
+}
+
 /** A skill as it was read: its folder name and the text of its SKILL.md. */
 export interface Found {
   id: string;
   text: string | null;
+  /** For a project's skill: the text of its origin file, if it has one, and what its files are now. */
+  origin?: string | null;
+  hash?: string | null;
 }
 
 export interface SkillRow {
@@ -50,6 +72,9 @@ export interface SkillRow {
   setting: string | null;
   /** A project skill that the person's own skill of the same name takes the place of. */
   usedInstead: boolean;
+  /** For a project's skill that was copied in: where from, and how the two compare now (null when that cannot be told). */
+  copied: Source | null;
+  drift: Drift | null;
 }
 
 export interface SkillsState {
@@ -104,6 +129,46 @@ function unquote(value: string): string {
   if (/^"(?:[^"\\]|\\.)*"$/.test(value)) return value.slice(1, -1).replace(/\\(.)/g, '$1');
   if (/^'(?:[^']|'')*'$/.test(value)) return value.slice(1, -1).replace(/''/g, "'");
   return value;
+}
+
+export function originText(origin: Origin): string {
+  return `${JSON.stringify({ from: origin.from, id: origin.id, hash: origin.hash }, null, 2)}\n`;
+}
+
+/** What an origin file says, or null when it is not one of ours as written. */
+export function readOrigin(text: string | null | undefined): Origin | null {
+  if (text === null || text === undefined) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text.replace(/^\uFEFF/, ''));
+  } catch {
+    return null;
+  }
+  if (!isObj(parsed)) return null;
+  const from = SOURCES.find((s) => s === parsed.from);
+  const { id, hash } = parsed;
+  return from && typeof id === 'string' && SKILL_ID.test(id) && typeof hash === 'string' && HASH.test(hash) ? { from, id, hash } : null;
+}
+
+/** How a copy compares with where it came from, given what each is now. `source` is null when it is no longer
+ *  offered; `copy` is null when the copy could not be read, and then nothing is said. */
+export function driftOf(origin: Origin, copy: string | null, source: string | null): Drift | null {
+  if (copy === null) return null;
+  if (copy === source) return 'same';
+  const changed = copy !== origin.hash;
+  const newer = source !== null && source !== origin.hash;
+  return changed ? (newer ? 'both' : 'changed') : newer ? 'newer' : 'same';
+}
+
+/** The request that asks Claude Code to compare a copied skill with where it came from, when both have changed. `from`
+ *  is the folder it came from on this computer, and `now` what that folder's files are, to record once compared. */
+export function compareRequest(row: Pick<SkillRow, 'id' | 'name'>, from: string, now: string): string {
+  const here = `${SKILLS_DIR}/${row.id}`;
+  return [
+    `The Claude Code skill "${row.name}", in ${here}, was copied from ${from}. Both have changed since.`,
+    `First compare the two folders and tell me in a few lines what differs, and which changes are mine. Then ask me what to take. Change nothing until I say so, nothing outside ${here}, and never the folder it came from.`,
+    `When I say it is done, record that the two were compared: set "hash" in ${here}/${ORIGIN_FILE} to "${now}", and change nothing else in that file.`,
+  ].join('\n\n');
 }
 
 /** What `skillOverrides` says, from the shared settings and then the local ones, which win. */
@@ -193,13 +258,27 @@ export function switchTo(off: boolean, shared: string | undefined): 'on' | 'off'
 }
 
 /** The rows of the table: the project's skills, the person's own, then those that could be added. */
-export function skillRows(input: { project: Found[]; personal: Found[]; team: Found[]; library: Found[]; offered: Found[]; overrides: Record<string, string> }): SkillRow[] {
+export function skillRows(input: {
+  project: Found[];
+  personal: Found[];
+  team: Found[];
+  library: Found[];
+  offered: Found[];
+  overrides: Record<string, string>;
+  /** What the files of a skill that was copied from are now, by `<source>/<folder>`. */
+  hashes?: Record<string, string>;
+}): SkillRow[] {
   const rows: SkillRow[] = [];
   const named = (place: Place, f: Found) => {
     const { name, description, category } = readSkill(f.text);
     return { place, id: f.id, name: name ?? f.id, description, category };
   };
-  const project = input.project.map((f) => named('project', f));
+  const none = { copied: null, drift: null };
+  const copy = (f: Found): Pick<SkillRow, 'copied' | 'drift'> => {
+    const origin = readOrigin(f.origin);
+    return origin ? { copied: origin.from, drift: driftOf(origin, f.hash ?? null, input.hashes?.[`${origin.from}/${origin.id}`] ?? null) } : none;
+  };
+  const project = input.project.map((f) => ({ ...named('project', f), ...copy(f) }));
   const personal = input.personal.map((f) => named('personal', f));
   const mine = new Set(personal.map((s) => s.name));
   const here = new Set([...input.project.map((f) => f.id), ...project.map((s) => s.name)]);
@@ -210,14 +289,14 @@ export function skillRows(input: { project: Found[]; personal: Found[]; team: Fo
     return { state: 'limited', setting: value.slice(0, 40) };
   };
   for (const s of project) rows.push({ ...s, ...switched(s.name), usedInstead: mine.has(s.name) });
-  for (const s of personal) rows.push({ ...s, ...switched(s.name), usedInstead: false });
+  for (const s of personal) rows.push({ ...s, ...switched(s.name), usedInstead: false, ...none });
   const offered = new Set<string>();
   for (const place of ['team', 'library', 'offered'] as const) {
     for (const f of input[place]) {
       const s = named(place, f);
       if (here.has(f.id) || here.has(s.name) || offered.has(f.id)) continue;
       offered.add(f.id);
-      rows.push({ ...s, state: 'notAdded', setting: null, usedInstead: false });
+      rows.push({ ...s, state: 'notAdded', setting: null, usedInstead: false, ...none });
     }
   }
   return rows;

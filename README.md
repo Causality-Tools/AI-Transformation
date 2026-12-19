@@ -190,6 +190,9 @@ you could give it:
   (why a run failed). Each reads first and asks before it changes anything. They are in [`skills/`](skills).
 - **Every skill has one switch.** Switching on one the project does not have copies its folder into the project's
   `.claude/skills` first; you are asked the first time in a project. Nothing there is replaced.
+- **A copy remembers where it came from**, in `.skill-origin.json` beside its `SKILL.md`: the source and a fingerprint of its
+  files, never a folder on your computer. The table says when it is newer there or changed here. **Update** makes an unchanged
+  copy the same as its source; one you changed is never written over, and **Compare with Claude** asks Claude to show the differences.
 - **Categories.** A skill's category comes from the top of its `SKILL.md`, as `metadata:` then `category: <name>` on the next line,
   indented (or a plain `category:`). The table has a column for it and buttons to show one category. One with none is "Uncategorised".
 - **Switch off** and **Switch on** are yours, for this project only. They are kept in `.claude/settings.local.json` in the

@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { overviewState } from '../src/studio/overview.mts';
 import { PROTOCOL_VERSION, parseToExtension, parseToWebview } from '../src/studio/protocol.mts';
-import { createRequest, improveRequest, overridesOf, readSkill, skillRows, switched, switchTo, withOverride, type Found } from '../src/studio/skills.mts';
+import { compareRequest, createRequest, driftOf, improveRequest, originText, overridesOf, readOrigin, readSkill, skillRows, switched, switchTo, withOverride, type Found } from '../src/studio/skills.mts';
+import { copySkill, hashSkill, replaceSkill } from '../src/studio/skillFiles.mts';
 import { claudeLink } from '../src/studio/teamBrief.mts';
 
 const skill = (name: string, description: string) => `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`;
@@ -179,4 +182,86 @@ test('skills: a library\'s skills are offered, after the team\'s and before ours
     ['offered', 'backlog', 'notAdded'],
   ]);
   assert.ok(parseToExtension({ v: PROTOCOL_VERSION, requestId: 'l1', type: 'skills.on', payload: { place: 'library', id: 'forecast' } }));
+});
+
+test('skills: a copy remembers where it came from, with no folder named, and says how the two compare now', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((x) => x.repeat(64)) as [string, string, string];
+  const origin = { from: 'library', id: 'forecast', hash: a } as const;
+  const text = originText(origin);
+  assert.deepEqual(readOrigin(text), origin);
+  assert.ok(!/[\\/]/.test(text), text);
+  for (const bad of [null, '', '{', '[]', '{"from":"elsewhere","id":"x","hash":"' + a + '"}', '{"from":"library","id":"../x","hash":"' + a + '"}', '{"from":"library","id":"x","hash":"short"}']) {
+    assert.equal(readOrigin(bad), null, String(bad));
+  }
+  assert.equal(driftOf(origin, a, a), 'same');
+  assert.equal(driftOf(origin, a, b), 'newer');
+  assert.equal(driftOf(origin, b, a), 'changed');
+  assert.equal(driftOf(origin, b, c), 'both');
+  assert.equal(driftOf(origin, b, b), 'same', 'changed here to what it is there now');
+  assert.equal(driftOf(origin, a, null), 'same', 'no longer offered, and unchanged here');
+  assert.equal(driftOf(origin, b, null), 'changed');
+  assert.equal(driftOf(origin, null, b), null, 'a copy that cannot be read says nothing');
+
+  const got = rows({ project: [{ ...found('forecast'), origin: text, hash: a }, found('own'), { ...found('odd'), origin: '{ not ours', hash: a }], hashes: { 'library/forecast': b } });
+  assert.deepEqual(got.map((r) => [r.id, r.copied, r.drift]), [['forecast', 'library', 'newer'], ['own', null, null], ['odd', null, null]]);
+  const state = (skills: unknown) => ({ v: PROTOCOL_VERSION, requestId: 's2', type: 'overview.state', payload: { ...overviewState({ wikis: [], workspace: 'w', observedAt: undefined, look: 'dark' }), skills } });
+  assert.ok(parseToWebview(state({ status: 'ready', installed: true, rows: got, problem: null })));
+  assert.equal(parseToWebview(state({ status: 'ready', installed: true, rows: [{ ...got[0], drift: 'stale' }], problem: null })), undefined);
+  assert.ok(parseToExtension({ v: PROTOCOL_VERSION, requestId: 'u1', type: 'skills.update', payload: { place: 'project', id: 'forecast' } }));
+
+  const ask = compareRequest({ id: 'forecast', name: 'forecast' }, '/made/up/library/skills/forecast', b);
+  for (const part of ['.claude/skills/forecast', '/made/up/library/skills/forecast', 'Change nothing until I say so', 'never the folder it came from', b]) assert.ok(ask.includes(part), part);
+  assert.ok(claudeLink('vscode', ask).length < 2000);
+});
+
+test('skills: a copy is noted, told apart from where it came from once either changes, and updated only by plain files', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'at-skills-'));
+  try {
+    const from = join(root, 'library', 'forecast');
+    const to = join(root, 'project', 'forecast');
+    mkdirSync(join(from, 'scripts'), { recursive: true });
+    writeFileSync(join(from, 'SKILL.md'), '---\nname: forecast\n---\n');
+    writeFileSync(join(from, 'scripts', 'run.py'), 'print(1)\n');
+    writeFileSync(join(from, 'scripts', 'old.py'), 'print(0)\n');
+    writeFileSync(join(from, '.DS_Store'), 'x');
+    writeFileSync(join(from, '.skill-origin.json'), 'someone else\'s note');
+
+    await copySkill(from, to, { from: 'library', id: 'forecast' });
+    const origin = readOrigin(readFileSync(join(to, '.skill-origin.json'), 'utf8'));
+    const was = await hashSkill(from);
+    assert.ok(was && origin && origin.hash === was && origin.from === 'library' && origin.id === 'forecast');
+    assert.ok(!existsSync(join(to, '.DS_Store')));
+    assert.equal(await hashSkill(to), was, 'the note is not part of what is compared');
+    await assert.rejects(copySkill(from, to), 'nothing already there is replaced');
+
+    // The same text with the other line endings is the same skill; a changed word is not.
+    writeFileSync(join(to, 'scripts', 'run.py'), 'print(1)\r\n');
+    assert.equal(await hashSkill(to), was);
+    writeFileSync(join(to, 'scripts', 'run.py'), 'print(2)\n');
+    assert.equal(driftOf(origin, await hashSkill(to), await hashSkill(from)), 'changed');
+    writeFileSync(join(to, 'scripts', 'run.py'), 'print(1)\n');
+
+    // Newer where it came from: a file changed, one added in a new folder, one gone.
+    writeFileSync(join(from, 'SKILL.md'), '---\nname: forecast\n---\n\nNewer.\n');
+    mkdirSync(join(from, 'references'));
+    writeFileSync(join(from, 'references', 'method.md'), 'New.\n');
+    rmSync(join(from, 'scripts', 'old.py'));
+    assert.equal(driftOf(origin, await hashSkill(to), await hashSkill(from)), 'newer');
+    await replaceSkill(from, to, { from: 'library', id: 'forecast' });
+    const now = readOrigin(readFileSync(join(to, '.skill-origin.json'), 'utf8'));
+    assert.ok(now && driftOf(now, await hashSkill(to), await hashSkill(from)) === 'same');
+    assert.ok(readFileSync(join(to, 'SKILL.md'), 'utf8').includes('Newer.') && existsSync(join(to, 'references', 'method.md')) && !existsSync(join(to, 'scripts', 'old.py')));
+
+    // A link on the way stops it before anything is written: writing through one would change a file elsewhere.
+    const elsewhere = join(root, 'elsewhere');
+    mkdirSync(elsewhere);
+    rmSync(join(to, 'references'), { recursive: true });
+    symlinkSync(elsewhere, join(to, 'references'));
+    writeFileSync(join(from, 'SKILL.md'), '---\nname: forecast\n---\n\nNewest.\n');
+    await assert.rejects(replaceSkill(from, to, { from: 'library', id: 'forecast' }), /not a plain folder/);
+    assert.ok(readFileSync(join(to, 'SKILL.md'), 'utf8').includes('Newer.') && readdirSync(elsewhere).length === 0);
+    assert.equal(await hashSkill(join(root, 'nowhere')), null);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

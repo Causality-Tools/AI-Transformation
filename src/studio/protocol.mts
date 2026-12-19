@@ -40,7 +40,7 @@ import { MAX_PIPELINES, MAX_RUNS, MAX_STAGES, OUTCOMES, REASONS, type RunState }
 import { GIT_STATUSES, MAX_REPOSITORIES, REPO_STATUSES, type RepositoriesState } from './repositories.mts';
 import { LOOKS, type Look, type SetupState } from './setup.mts';
 import { ASSESS, MAX, MAX_REPORTS, MOST, REPORT_ID, REPORT_STATUSES, reportId, teamReport, type ReportState, type TeamState } from './team.mts';
-import { MAX_CATEGORY, MAX_DESCRIPTION, MAX_PER_PLACE, PLACES, SKILL_ID, SKILL_SETUPS, SKILL_STATES, type Place, type SkillsState } from './skills.mts';
+import { DRIFTS, MAX_CATEGORY, MAX_DESCRIPTION, MAX_PER_PLACE, PLACES, SKILL_ID, SKILL_SETUPS, SKILL_STATES, SOURCES, type Place, type SkillsState } from './skills.mts';
 
 export const PROTOCOL_VERSION = 1;
 const MAX_MESSAGE_CHARS = 64 * 1024;
@@ -88,8 +88,9 @@ const REPORT_ACTIONS = ['team.report', 'team.page', 'team.folder', 'team.again',
 export type ReportAction = (typeof REPORT_ACTIONS)[number];
 
 /** What can be done with one skill in the table: open its SKILL.md, switch it off or on (on copies in one the project
- *  does not have), or ask Claude Code to improve it. */
-const SKILL_ACTIONS = ['skills.open', 'skills.off', 'skills.on', 'skills.improve'] as const;
+ *  does not have), ask Claude Code to improve it, bring an unchanged copy up to date with where it came from, or ask
+ *  Claude Code to compare a changed copy with it. */
+const SKILL_ACTIONS = ['skills.open', 'skills.off', 'skills.on', 'skills.improve', 'skills.update', 'skills.compare'] as const;
 export type SkillAction = (typeof SKILL_ACTIONS)[number];
 
 /** Every skill of one category, on or off. The category is all that is named: which skills is worked out by the
@@ -565,7 +566,7 @@ const skills = (x: unknown): x is SkillsState =>
     bool(o.installed, 'installed');
     nullable(o.problem, 'problem', (t, a) => words(t, a, 1000));
     list(o.rows, 'rows', MAX_PER_PLACE * PLACES.length, (v, at) => {
-      const r = fields(v, at, ['place', 'id', 'name', 'description', 'category', 'state', 'setting', 'usedInstead']);
+      const r = fields(v, at, ['place', 'id', 'name', 'description', 'category', 'state', 'setting', 'usedInstead', 'copied', 'drift']);
       oneOf(r.place, `${at}.place`, PLACES);
       token(r.id, `${at}.id`, SKILL_ID);
       token(r.name, `${at}.name`, SKILL_ID);
@@ -574,6 +575,8 @@ const skills = (x: unknown): x is SkillsState =>
       oneOf(r.state, `${at}.state`, SKILL_STATES);
       nullable(r.setting, `${at}.setting`, (t, a) => words(t, a, 40));
       bool(r.usedInstead, `${at}.usedInstead`);
+      nullable(r.copied, `${at}.copied`, (t, a) => oneOf(t, a, SOURCES));
+      nullable(r.drift, `${at}.drift`, (t, a) => oneOf(t, a, DRIFTS));
     });
   });
 

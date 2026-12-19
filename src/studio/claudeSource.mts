@@ -1,12 +1,12 @@
 // Sets Claude Code up for the open project: reads the files it needs as they are, shows what each would become, and
 // writes them when the person says so. Nothing here contacts anything, starts the connector or sends a request.
 
-import { constants } from 'node:fs';
-import { copyFile, lstat, mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import * as vscode from 'vscode';
 import { FILES, MAX_FILE_CHARS, NO_CLAUDE, SKILLS, TRY_IT, sights, steps, type ClaudeState, type Now, type Part, type Step, type TeamFolder } from './claude.mts';
 import type { ProjectSource } from './projectSource.mts';
+import { copySkill } from './skillFiles.mts';
 import { CLAUDE_EXTENSION, claudeLink } from './teamBrief.mts';
 
 /** Holds what each file was and would be, for VS Code's own comparison to show. */
@@ -14,8 +14,6 @@ export const CLAUDE_SCHEME = 'ai-transformation-claude';
 const SETTING = 'claude.teamFolder';
 const PAUSE_MS = 300;
 const MAX_SKILLS = 50;
-const MAX_SKILL_FILES = 400;
-const MAX_SKILL_BYTES = 10 * 1024 * 1024;
 
 interface Plan {
   folder: string;
@@ -218,7 +216,7 @@ export class ClaudeSource implements vscode.Disposable {
     }
     const { team } = plan;
     if (team?.skills.length) {
-      for (const skill of team.skills) await copySkill(join(team.dir, SKILLS, skill), join(plan.folder, SKILLS, skill));
+      for (const skill of team.skills) await copySkill(join(team.dir, SKILLS, skill), join(plan.folder, SKILLS, skill), { from: 'team', id: skill });
     }
     return undefined;
   }
@@ -325,23 +323,4 @@ async function isLibrary(dir: string): Promise<boolean> {
   const found = await readdir(join(dir, 'skills'), { withFileTypes: true }).catch(() => []);
   for (const e of found.slice(0, 400)) if (SKILL.test(e.name) && (await exists(join(dir, 'skills', e.name, 'SKILL.md')))) return true;
   return false;
-}
-
-/** Copies a skill's plain files. Links are not followed, and nothing already there is replaced. */
-export async function copySkill(from: string, to: string): Promise<void> {
-  let files = 0;
-  let bytes = 0;
-  const copy = async (a: string, b: string): Promise<void> => {
-    await mkdir(b, { recursive: true });
-    for (const e of await readdir(a, { withFileTypes: true })) {
-      if (e.name === '.DS_Store' || e.name === '.git') continue;
-      if (e.isDirectory()) await copy(join(a, e.name), join(b, e.name));
-      else if (e.isFile()) {
-        bytes += (await lstat(join(a, e.name))).size;
-        if (++files > MAX_SKILL_FILES || bytes > MAX_SKILL_BYTES) throw new Error(`The skill “${basename(from)}” is far larger than expected, so it was not copied whole.`);
-        await copyFile(join(a, e.name), join(b, e.name), constants.COPYFILE_EXCL);
-      }
-    }
-  };
-  await copy(from, to);
 }

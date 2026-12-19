@@ -55,6 +55,9 @@ export class SkillSource implements vscode.Disposable {
   readonly onDidChange = this.#changed.event;
   readonly #subscriptions: vscode.Disposable[];
   #watchers: vscode.Disposable[] = [];
+  /** On the team's folder, which another setting can name at any time. */
+  #teamWatchers: vscode.Disposable[] = [];
+  #team: string | undefined;
   #folder: string | undefined;
   #started = false;
   #state: SkillsState = NO_SKILLS;
@@ -77,7 +80,7 @@ export class SkillSource implements vscode.Disposable {
       personal.onDidDelete(soon),
       project.onDidChange(() => this.#started && this.#follow()),
       vscode.extensions.onDidChange(soon),
-      vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration('aiTransformation.claude.teamFolder') && soon()),
+      vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration('aiTransformation.claude.teamFolder') && this.#started && this.#follow()),
     ];
   }
 
@@ -100,6 +103,17 @@ export class SkillSource implements vscode.Disposable {
         const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(folder), pattern));
         const soon = () => this.#soon();
         this.#watchers = [watcher, watcher.onDidCreate(soon), watcher.onDidChange(soon), watcher.onDidDelete(soon)];
+      }
+    }
+    const team = folder ? teamDir() : undefined;
+    if (team !== this.#team) {
+      for (const w of this.#teamWatchers.splice(0)) w.dispose();
+      this.#team = team;
+      if (team) {
+        // So a copy says it is behind as soon as the library it came from changes.
+        const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(team), `{${SKILLS_DIR}/**,${LIBRARY_DIR}/**}`));
+        const soon = () => this.#soon();
+        this.#teamWatchers = [watcher, watcher.onDidCreate(soon), watcher.onDidChange(soon), watcher.onDidDelete(soon)];
       }
     }
     void this.#read();
@@ -380,7 +394,7 @@ export class SkillSource implements vscode.Disposable {
   dispose(): void {
     clearTimeout(this.#timer);
     this.#turn++;
-    for (const d of [...this.#watchers, ...this.#subscriptions]) d.dispose();
+    for (const d of [...this.#watchers, ...this.#teamWatchers, ...this.#subscriptions]) d.dispose();
   }
 }
 

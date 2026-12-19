@@ -323,7 +323,7 @@ async function askClassification(): Promise<ProjectFile['classification'] | unde
     [
       { label: 'Internal', detail: 'Claude is told to keep it inside the organisation', value: 'internal' as const },
       { label: 'Client confidential', detail: 'Claude is told to keep the client out of pages, commits and searches', value: 'client-confidential' as const },
-      { label: 'Restricted', detail: 'Claude is not set up, and Team Skills is off', value: 'restricted' as const },
+      { label: 'Restricted', detail: 'Claude is not set up, and Status is off', value: 'restricted' as const },
     ],
     { title: title(6), placeHolder: 'How confidential is it?', ignoreFocusOut: true },
   );

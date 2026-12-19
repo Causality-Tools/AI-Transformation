@@ -1,4 +1,4 @@
-// Team Skills on the Overview: its card, one report, and one person in it. The card gives counts only: names are a click
+// Status on the Overview: its card, one report, and one person in it. The card gives counts only: names are a click
 // away, so they are not on screen whenever the Overview is.
 
 import type { ReactNode } from 'react';
@@ -70,7 +70,7 @@ export function TeamCard({ state, nav }: { state: TeamState; nav: TeamNav }) {
     <section className="card" aria-labelledby="card-team">
       <header className="card-head">
         <h2 id="card-team" tabIndex={-1}>
-          Team Skills
+          Status
         </h2>
         {latest && <Checked row={latest} />}
       </header>

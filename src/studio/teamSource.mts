@@ -1,4 +1,4 @@
-// Team Skills: asks Claude Code for a report and reads what it wrote. The extension writes the instructions and opens
+// Status (once called Team Skills): asks Claude Code for a report and reads what it wrote. The extension writes the instructions and opens
 // Claude Code with the request filled in; the person reads it and sends it. Nothing here contacts anything.
 //
 // Reports name people, so their folder carries a .gitignore that keeps all of it out of any repository it sits in.
@@ -272,7 +272,7 @@ async function newFolder(root: string, name: string): Promise<string> {
 
 async function haveClaude(): Promise<boolean> {
   if (vscode.extensions.getExtension(CLAUDE_EXTENSION)) return true;
-  const choice = await vscode.window.showWarningMessage('Team Skills uses the Claude Code extension, which is not installed or is turned off.', 'Show Claude Code');
+  const choice = await vscode.window.showWarningMessage('Status uses the Claude Code extension, which is not installed or is turned off.', 'Show Claude Code');
   if (choice) void vscode.env.openExternal(vscode.Uri.parse(`${vscode.env.uriScheme}:extension/${CLAUDE_EXTENSION}`));
   return false;
 }

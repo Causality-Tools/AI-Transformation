@@ -1,4 +1,4 @@
-// Team Skills: a report Claude Code writes about the work in a project's repositories. This is the shape of its data
+// Status (once called Team Skills): a report Claude Code writes about the work in a project's repositories. This is the shape of its data
 // file and what is worked out from it. Pure, and used on both sides. The file is written by a model that has read other
 // people's text, so it is checked like any untrusted input and shown as text only.
 

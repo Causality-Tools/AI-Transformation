@@ -321,7 +321,7 @@ function Crumbs({ trail, pull, back }: { trail: View[]; pull: (key: string) => s
       case 'run':
         return 'Run';
       case 'report':
-        return 'Team Skills';
+        return 'Status';
       case 'person':
         return 'Profile';
     }

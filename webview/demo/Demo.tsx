@@ -261,7 +261,7 @@ function WikiCard({ state, nav }: { state: DemoState; nav: Nav }) {
 function TeamCard({ state, nav }: { state: DemoState; nav: Nav }) {
   const { people } = state.team.report;
   return (
-    <Card id="team" title="Team Skills" state={state}>
+    <Card id="team" title="Status" state={state}>
       {people.length === 0 ? (
         <p className="muted">The report names nobody.</p>
       ) : (
@@ -723,7 +723,7 @@ const TITLE: Record<View['kind'], string> = {
   pull: 'Pull request',
   runs: 'Pipeline runs',
   run: 'Run',
-  team: 'Team Skills',
+  team: 'Status',
   person: 'Profile',
 };
 

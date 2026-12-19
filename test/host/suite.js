@@ -277,7 +277,7 @@ exports.run = async function run() {
       const wait = async (test, ms = 15000) => {
         let last;
         for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) if (test((last = await state()))) return last;
-        throw new Error(`Team Skills did not get there: ${JSON.stringify(last)}`);
+        throw new Error(`Status did not get there: ${JSON.stringify(last)}`);
       };
       await wait((t) => t.assess === 'ready' && t.reports.length === 0);
       const root = path.join(ws, 'team-skills');

@@ -174,7 +174,7 @@
       },
       {
         "command": "aiTransformation.openTeam",
-        "title": "Open Team Skills",
+        "title": "Open Status",
         "category": "AI Transformation",
         "icon": "$(organization)"
       },

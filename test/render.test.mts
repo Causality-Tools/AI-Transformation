@@ -382,7 +382,7 @@ test('render: pipelines show what failed, with the run apart from the file that 
   assert.ok(pullAt.includes('class="link">Web &lt;checks&gt;, run 20261215.2') && pullAt.includes('<li>Older, run 1: '));
 });
 
-test('render: Team Skills keeps names off the Overview, and says what a report is worth on every screen', () => {
+test('render: Status keeps names off the Overview, and says what a report is worth on every screen', () => {
   const id = '2026-12-15-2105';
   const row: ReportRow = { id, askedAt: '2026-12-15T21:05:00.000Z', status: 'ready', title: 'Who built it', people: 3, checkedAt: null, page: true, problem: null };
   const { report } = shipped().team;
@@ -396,7 +396,7 @@ test('render: Team Skills keeps names off the Overview, and says what a report i
   const home = { kind: 'overview' };
 
   const card = view({}, undefined, found);
-  for (const text of ['Team Skills', '<span class="metric-value">3</span>', 'Not checked by a person', 'Who built it', 'Assess team', 'sends what it reads to Anthropic', CAUTION]) assert.ok(card.includes(text), text);
+  for (const text of ['Status', '<span class="metric-value">3</span>', 'Not checked by a person', 'Who built it', 'Assess team', 'sends what it reads to Anthropic', CAUTION]) assert.ok(card.includes(text), text);
   assert.ok(!card.includes('Developer A'), 'the card names someone');
   const none = view({ reports: [] });
   assert.ok(none.includes('Assess team') && !none.includes('in the latest report') && none.includes('No report yet'));

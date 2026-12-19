@@ -74,7 +74,7 @@ export const SECTIONS: readonly Section[] = [
   },
   {
     id: 'team',
-    label: 'Team Skills',
+    label: 'Status',
     icon: 'organization',
     availability: 'live',
     detail: 'Reports on who built what and how well, written by Claude Code when you ask.',

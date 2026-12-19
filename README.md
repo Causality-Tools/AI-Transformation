@@ -58,7 +58,7 @@ chosen.
 
 The **AI Transformation** icon in the activity bar opens the Studio side bar, which has two views:
 
-- **Studio** lists the sections. Overview, Living Wiki, Backlog, Pull Requests, Pipelines, Repositories, Claude and Team Skills
+- **Studio** lists the sections. Overview, Living Wiki, Backlog, Pull Requests, Pipelines, Repositories, Claude, Status and Agent Skills
   work today. The rest are listed as "Not available yet" until they have a data source.
 - **Living Wiki** shows the same page tree as the Explorer's Wiki view.
 
@@ -170,9 +170,9 @@ project is, from the [project file](#the-project-file). It writes these into you
   clone of your team's template. They are copied into each project you set up.
 - **Off for `restricted` projects.** Claude Code sends what it reads to Anthropic, through your own Claude account.
 
-### Team Skills
+### Status
 
-**Team Skills** gives you a report on who built what and how well: each contributor's skill level, competency and
+**Status** gives you a report on who built what and how well: each contributor's skill level, competency and
 effectiveness, with the evidence. [Claude Code](https://code.claude.com/docs/en/vs-code) writes it, so that extension has
 to be installed and signed in. Everything else here works without it.
 
@@ -211,7 +211,7 @@ up as well; it never shows the time it was opened.
 - **Pipelines and tests:** each pipeline's latest run and last success, with stages and test counts, and the
   pipeline's definition file.
 - **Living Wiki:** the demo wiki's pages, in the Markdown preview.
-- **Team Skills:** a made-up report on three made-up people. Nobody was assessed.
+- **Status:** a made-up report on three made-up people. Nobody was assessed.
 
 The demo keeps the screen you were on when its tab is hidden, for instance while a page or file it opened is in
 front.
@@ -245,7 +245,7 @@ A project file cannot hold a command, a password or a token, and any field it do
 
 The check reads the file and nothing else. It does not look at the folders or contact the addresses, so a good file
 can still name a repository that does not exist. The confidentiality label does two things: `restricted` turns
-[Team Skills](#team-skills) and [Set Up Claude](#claude) off, and Claude is told which label it is. It protects nothing else.
+[Status](#status) and [Set Up Claude](#claude) off, and Claude is told which label it is. It protects nothing else.
 
 **Real project files stay out of this repository**, because they name an organisation and its projects. Git ignores
 every `*.ai-project.json` here except the made-up one.

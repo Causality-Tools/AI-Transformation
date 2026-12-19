@@ -2,7 +2,7 @@
   "name": "ai-transformation",
   "displayName": "AI Transformation",
   "description": "One place for a project's wikis, backlog, pull requests, pipelines and repositories, from Azure DevOps and GitHub, and a Claude Code that knows where everything is.",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "publisher": "causality-tools",
   "license": "Apache-2.0",
   "repository": {

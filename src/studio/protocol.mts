@@ -92,6 +92,11 @@ export type ReportAction = (typeof REPORT_ACTIONS)[number];
 const SKILL_ACTIONS = ['skills.open', 'skills.off', 'skills.on', 'skills.improve'] as const;
 export type SkillAction = (typeof SKILL_ACTIONS)[number];
 
+/** Every skill of one category, on or off. The category is all that is named: which skills is worked out by the
+ *  extension, from the rows it is showing. An empty category means the skills that give none. */
+const CATEGORY_ACTIONS = ['skills.allOn', 'skills.allOff'] as const;
+export type CategoryAction = (typeof CATEGORY_ACTIONS)[number];
+
 /** What can be done with one row of a list: read what is behind it, open its own page in the browser, or open the file
  *  in the person's clone that describes a run's pipeline. */
 const ROW_ACTIONS = ['pulls.pull', 'pulls.browse', 'pipelines.run', 'pipelines.browse', 'pipelines.file'] as const;
@@ -105,6 +110,7 @@ export type ToExtension =
   | (Envelope<RowAction> & { payload: { key: string } })
   | (Envelope<ReportAction> & { payload: { report: string } })
   | (Envelope<SkillAction> & { payload: { place: Place; id: string } })
+  | (Envelope<CategoryAction> & { payload: { category: string } })
   | (Envelope<'look.pick'> & { payload: { look: Look } })
   | (Envelope<'wiki.open'> & { payload: { wikiId: string } });
 
@@ -194,6 +200,13 @@ export function parseToExtension(raw: unknown): ToExtension | undefined {
     if (!isObj(p) || !hasOnly(p, ['place', 'id']) || typeof p.id !== 'string' || !SKILL_ID.test(p.id)) return undefined;
     const place = PLACES.find((x) => x === p.place);
     return place && { v: PROTOCOL_VERSION, requestId: raw.requestId, type: onSkill, payload: { place, id: p.id } };
+  }
+  const onCategory = CATEGORY_ACTIONS.find((a) => a === raw.type);
+  if (onCategory) {
+    if (!envelope(raw, true)) return undefined;
+    const p = raw.payload;
+    if (!isObj(p) || !hasOnly(p, ['category']) || typeof p.category !== 'string' || p.category.length > MAX_CATEGORY || /[\u0000-\u001f\u007f]/.test(p.category)) return undefined;
+    return { v: PROTOCOL_VERSION, requestId: raw.requestId, type: onCategory, payload: { category: p.category } };
   }
   const onRow = ROW_ACTIONS.find((a) => a === raw.type);
   if (onRow) {

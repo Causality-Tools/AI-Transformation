@@ -512,6 +512,7 @@ export function App({
   const skills: SkillsNav = {
     list: () => go([{ kind: 'overview' }, { kind: 'skills' }]),
     on: (type, r) => post({ ...stamp(), type, payload: { place: r.place, id: r.id } }),
+    all: (on, category) => post({ ...stamp(), type: on ? 'skills.allOn' : 'skills.allOff', payload: { category: category ?? '' } }),
     create: () => act('skills.create'),
   };
 

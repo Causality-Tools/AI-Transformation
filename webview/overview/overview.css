@@ -599,6 +599,10 @@ h2:focus-visible {
   outline-offset: 2px;
 }
 
+.switch-all {
+  align-items: center;
+}
+
 .table-skills .actions {
   gap: 6px;
 }

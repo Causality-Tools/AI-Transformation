@@ -160,3 +160,12 @@ test('skills: several switches are one change to the local settings', () => {
   assert.deepEqual(JSON.parse(text(switched('{"skillOverrides":{"b":"off"}}', off, ['a', 'b', 'c'], false))), { model: 'made-up', skillOverrides: { keep: 'name-only', b: 'on' } });
   assert.ok('problem' in switched(null, '{ bad', ['a', 'b'], true));
 });
+
+test('protocol: a category switch names the category and nothing else', () => {
+  const v = PROTOCOL_VERSION;
+  assert.deepEqual(parseToExtension({ v, requestId: 'c1', type: 'skills.allOn', payload: { category: 'Docs & diagrams' } }), { v, requestId: 'c1', type: 'skills.allOn', payload: { category: 'Docs & diagrams' } });
+  assert.deepEqual(parseToExtension({ v, requestId: 'c2', type: 'skills.allOff', payload: { category: '' } }), { v, requestId: 'c2', type: 'skills.allOff', payload: { category: '' } });
+  for (const payload of [{}, { category: 7 }, { category: 'x'.repeat(41) }, { category: 'a\nb' }, { category: 'Analyse', names: ['deploy'] }, { category: 'Analyse', id: 'deploy' }]) {
+    assert.equal(parseToExtension({ v, requestId: 'c3', type: 'skills.allOn', payload }), undefined, JSON.stringify(payload));
+  }
+});

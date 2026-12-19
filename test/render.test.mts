@@ -481,5 +481,7 @@ test('render: Agent Skills counts what Claude Code finds, and lists the rest to 
   const filter = list.slice(list.indexOf('Show skills of one category'));
   assert.deepEqual([...filter.matchAll(/class="look-choice"[^>]*>([^<]+)</g)].map((m) => m[1]), ['All', 'Delivery', 'Review &amp; assure', 'Uncategorised']);
   assert.ok(!list.includes('.claude/skills'), 'a skill folder reaches the page');
+  // The switch for a whole category shows once one is chosen, and counts what it would change.
+  assert.ok(!list.includes('Switch on all'));
   assert.ok(view([{ kind: 'overview' }, { kind: 'skills' }], { status: 'restricted', rows: [] }).includes('marked restricted'));
 });

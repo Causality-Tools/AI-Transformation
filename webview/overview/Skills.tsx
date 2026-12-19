@@ -8,6 +8,8 @@ import { plural } from '../shared.tsx';
 export interface SkillsNav {
   list: () => void;
   on: (type: SkillAction, row: SkillRow) => void;
+  /** Every skill of one category, on or off. Null is those that give no category. */
+  all: (on: boolean, category: string | null) => void;
   create: () => void;
 }
 
@@ -140,6 +142,9 @@ export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav 
   const categories = [...new Set(state.rows.map((r) => r.category ?? NONE))].sort((a, b) => (a === NONE ? 1 : b === NONE ? -1 : a.localeCompare(b)));
   const shown = only === null || !categories.includes(only) ? state.rows : state.rows.filter((r) => (r.category ?? NONE) === only);
   const used = shown.filter(found);
+  const chosen = only !== null && categories.includes(only) ? only : null;
+  const toOn = shown.filter((r) => r.state === 'off' || r.state === 'notAdded').length;
+  const toOff = used.filter((r) => r.state === 'on').length;
   return (
     <section className="card detail" aria-labelledby="screen-title">
       <header className="card-head">
@@ -163,6 +168,23 @@ export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav 
                   {c ?? 'All'}
                 </button>
               ))}
+            </div>
+          )}
+          {chosen !== null && (
+            <div className="actions switch-all" role="group" aria-label={`Every skill of ${chosen}`}>
+              <span>
+                {plural(shown.filter((r) => r.state === 'on').length, 'skill', 'skills')} of {shown.length} on in {chosen}
+              </span>
+              {toOn > 0 && (
+                <button type="button" className="button button-quiet button-small" onClick={() => nav.all(true, chosen === NONE ? null : chosen)}>
+                  Switch on all {toOn}
+                </button>
+              )}
+              {toOff > 0 && (
+                <button type="button" className="button button-quiet button-small" onClick={() => nav.all(false, chosen === NONE ? null : chosen)}>
+                  Switch off all {toOff}
+                </button>
+              )}
             </div>
           )}
           {used.length === 0 && <p className="muted">{only === null ? 'Claude Code finds no skills for this project yet.' : 'Claude Code finds none of this category here.'}</p>}

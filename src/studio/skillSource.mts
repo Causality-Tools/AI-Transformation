@@ -198,6 +198,52 @@ export class SkillSource implements vscode.Disposable {
     }
   }
 
+  /** Switches every skill of one category off or on, as one change to the local settings. On copies in those the
+   *  project does not have, after a yes each time. A skill set to another of Claude Code's choices is left as it is. */
+  async switchAll(category: string, off: boolean): Promise<boolean> {
+    const { found } = this.#project;
+    if (found.status !== 'ready' || found.project.classification === 'restricted') return false;
+    const { folder } = found;
+    const rows = this.#state.rows.filter((r) => (r.category ?? '') === category);
+    const mine = rows.filter((r) => r.place === 'project' || r.place === 'personal');
+    const names = new Set(mine.filter((r) => r.state === (off ? 'on' : 'off')).map((r) => r.name));
+    const copies = off ? [] : rows.filter((r) => r.state === 'notAdded');
+    if (!names.size && !copies.length) return false;
+    try {
+      if (copies.length) {
+        const go = 'Switch On';
+        const some = copies.slice(0, 12).map((r) => r.name).join(', ') + (copies.length > 12 ? ', and more' : '');
+        const choice = await vscode.window.showInformationMessage(
+          `Switch on ${names.size + copies.length === 1 ? 'the 1 skill' : `all ${names.size + copies.length} skills`} of ${category || 'no category'} in ${found.project.displayName}?`,
+          {
+            modal: true,
+            detail: `${copies.length === 1 ? '1 is' : `${copies.length} are`} copied into ${SKILLS_DIR}, where Claude Code finds them: ${some}. Nothing there is replaced. Everyone who opens the project's folder gets them.\n\nClaude Code reads the description of every skill that is on at the start of each session, so switch on what you use.`,
+          },
+          go,
+        );
+        if (choice !== go) return false;
+      }
+      const failed: string[] = [];
+      const wait = names.size > 0;
+      for (const row of copies) {
+        const from = this.#dir(row);
+        try {
+          if (!from) throw new Error('Its folder is not known.');
+          await copySkill(from, join(folder, ...SKILLS_DIR.split('/'), row.id));
+          names.add(row.name);
+        } catch (err) {
+          failed.push(`${row.name}: ${reason(err)}`);
+        }
+      }
+      if (failed.length) void vscode.window.showErrorMessage(`${failed.length === 1 ? '1 skill was' : `${failed.length} skills were`} not copied. ${failed.slice(0, 5).join(' ')}`.slice(0, 900));
+      // Copies need a write only where a settings file still says something of one of them.
+      const wrote = names.size ? await this.#set(folder, [...names], off, !wait) : undefined;
+      return wrote === true || copies.length > failed.length;
+    } finally {
+      await this.#read();
+    }
+  }
+
   /** Writes the switches of some skills to the local settings, in one go. With `only`, writes only where a settings
    *  file says something of one of them now. True when written, undefined when there was nothing to write, false
    *  (having said why) when it could not be. */

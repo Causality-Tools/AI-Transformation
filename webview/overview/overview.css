@@ -533,13 +533,29 @@ h2:focus-visible {
   table-layout: fixed;
 }
 
+.table-skills {
+  table-layout: fixed;
+}
+
 .table-skills th:nth-child(2),
 .table-skills th:nth-child(3) {
-  width: 15%;
+  width: 13%;
 }
 
 .table-skills th:nth-child(4) {
-  width: 12%;
+  width: 10%;
+}
+
+.table-skills th:nth-child(5) {
+  width: 34%;
+}
+
+.table-skills td {
+  overflow-wrap: anywhere;
+}
+
+.table-skills .actions {
+  gap: 6px;
 }
 
 .table-skills .row-detail {

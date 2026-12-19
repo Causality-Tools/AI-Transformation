@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { overviewState } from '../src/studio/overview.mts';
 import { PROTOCOL_VERSION, parseToExtension, parseToWebview } from '../src/studio/protocol.mts';
-import { createRequest, improveRequest, overridesOf, readSkill, skillRows, switchTo, withOverride, type Found } from '../src/studio/skills.mts';
+import { createRequest, improveRequest, overridesOf, readSkill, skillRows, switched, switchTo, withOverride, type Found } from '../src/studio/skills.mts';
 import { claudeLink } from '../src/studio/teamBrief.mts';
 
 const skill = (name: string, description: string) => `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`;
@@ -102,6 +102,7 @@ test('skills: the requests to improve or write a skill name the right folder, as
   const project = improveRequest({ place: 'project', id: 'wiki-page', name: 'wiki-page' });
   assert.ok(project.includes('.claude/skills/wiki-page/SKILL.md'));
   assert.ok(improveRequest({ place: 'personal', id: 'mine', name: 'mine' }).includes('~/.claude/skills/mine/SKILL.md'));
+  assert.ok(improveRequest({ place: 'personal', id: 'mine', name: 'mine' }, '/made/up/claude').includes('/made/up/claude/skills/mine/SKILL.md'));
   const create = createRequest();
   for (const r of [project, create]) {
     assert.match(r, /ask me/);
@@ -134,4 +135,17 @@ test('skills: a category comes from metadata at the top of SKILL.md, or a plain 
   for (const f of ['backlog', 'pipeline-failure', 'project-map', 'pull-request-review', 'wiki-page']) {
     assert.equal(readSkill(readFileSync(new URL(`../skills/${f}/SKILL.md`, import.meta.url), 'utf8')).category, 'Delivery', f);
   }
+});
+
+test('skills: switching off then on again leaves the local settings as they were, whatever the shared ones say', () => {
+  const text = (r: ReturnType<typeof switched>) => {
+    assert.ok('text' in r);
+    return r.text;
+  };
+  const off = text(switched(null, null, 'deploy', true));
+  assert.equal(text(switched(null, off, 'deploy', false)), '{}\n');
+  const shared = '{"skillOverrides":{"deploy":"off"}}';
+  assert.deepEqual(JSON.parse(text(switched(shared, null, 'deploy', false))), { skillOverrides: { deploy: 'on' } });
+  assert.deepEqual(JSON.parse(text(switched(shared, text(switched(shared, null, 'deploy', false)), 'deploy', true))), { skillOverrides: { deploy: 'off' } });
+  assert.ok('problem' in switched('{ bad', null, 'deploy', true));
 });

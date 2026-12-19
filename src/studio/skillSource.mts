@@ -20,8 +20,7 @@ import {
   skillRows,
   createRequest,
   improveRequest,
-  switchTo,
-  withOverride,
+  switched,
   type Found,
   type Place,
   type SkillRow,
@@ -51,7 +50,7 @@ export class SkillSource implements vscode.Disposable {
     this.#project = project;
     this.#offered = join(extensionUri.fsPath, 'skills');
     const soon = () => this.#started && this.#soon();
-    const personal = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(join(homedir(), '.claude')), 'skills/**'));
+    const personal = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(personalDir()), 'skills/**'));
     this.#subscriptions = [
       this.#changed,
       personal,
@@ -104,7 +103,7 @@ export class SkillSource implements vscode.Disposable {
       const team = teamDir();
       const [project, personal, fromTeam, offered, shared, local] = await Promise.all([
         skillsIn(folder),
-        skillsIn(homedir()),
+        skillsIn(personalDir(), 'skills'),
         team ? skillsIn(team) : [],
         skillsIn(this.#offered, ''),
         plain(folder, SHARED_SETTINGS),
@@ -137,7 +136,7 @@ export class SkillSource implements vscode.Disposable {
       case 'project':
         return found.status === 'ready' ? join(found.folder, ...SKILLS_DIR.split('/'), row.id) : undefined;
       case 'personal':
-        return join(homedir(), ...SKILLS_DIR.split('/'), row.id);
+        return join(personalDir(), 'skills', row.id);
       case 'team': {
         const team = teamDir();
         return team && join(team, ...SKILLS_DIR.split('/'), row.id);
@@ -184,9 +183,8 @@ export class SkillSource implements vscode.Disposable {
     const { folder } = found;
     const [shared, local] = await Promise.all([plain(folder, SHARED_SETTINGS), plain(folder, LOCAL_SETTINGS)]);
     const problem = 'problem' in local ? `${LOCAL_SETTINGS}: ${local.problem}` : 'problem' in shared ? `${SHARED_SETTINGS}: ${shared.problem}` : undefined;
-    const read = overridesOf('text' in shared ? shared.text : null, 'text' in local ? local.text : null);
-    const next = problem || 'problem' in read ? undefined : withOverride('text' in local ? local.text : null, row.name, switchTo(off, read.overrides[row.name]));
-    const why = problem ?? ('problem' in read ? read.problem : next && 'problem' in next ? next.problem : undefined);
+    const next = problem ? undefined : switched('text' in shared ? shared.text : null, 'text' in local ? local.text : null, row.name, off);
+    const why = problem ?? (next && 'problem' in next ? next.problem : undefined);
     if (!next || 'problem' in next) {
       void vscode.window.showWarningMessage(`The skill was not switched ${off ? 'off' : 'on'}. ${why ?? ''}`.trim());
       return false;
@@ -208,7 +206,7 @@ export class SkillSource implements vscode.Disposable {
   async improve(place: Place, id: string): Promise<void> {
     const row = this.#row(place, id);
     if (!row || (row.place !== 'project' && row.place !== 'personal') || !this.#open()) return;
-    await ask(improveRequest(row));
+    await ask(improveRequest(row, movedDir()));
   }
 
   /** Opens Claude Code with a request to write a new skill for the project, for the person to send. */
@@ -249,6 +247,12 @@ async function ask(prompt: string): Promise<void> {
   const opened = await vscode.env.openExternal(vscode.Uri.parse(claudeLink(vscode.env.uriScheme, prompt), true));
   if (!opened) void vscode.window.showWarningMessage('Claude Code did not open. Open it yourself, and ask it about the skill.');
 }
+
+/** The folder Claude Code was told to keep a person's own things in, if it was: CLAUDE_CONFIG_DIR, as Claude Code reads it. */
+const movedDir = (): string | undefined => process.env.CLAUDE_CONFIG_DIR?.trim() || undefined;
+
+/** Where a person's own skills folder is: under ~/.claude, or under the folder CLAUDE_CONFIG_DIR names. */
+const personalDir = (): string => movedDir() ?? join(homedir(), '.claude');
 
 /** The skills in a folder's .claude/skills, or in the folder itself when `under` is empty: each a folder holding
  *  SKILL.md. A folder that is a link is followed, as Claude Code follows it; one that is not there gives none. */

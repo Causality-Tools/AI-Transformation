@@ -2,7 +2,8 @@
 // off. Pure: it is given what was read and says what the table shows, or what a settings file should become.
 //
 // A skill is a folder holding SKILL.md. Claude Code finds them in the project's .claude/skills and in the person's own
-// ~/.claude/skills, and the person's own wins when both have one of the same name. A skill is switched off for one
+// ~/.claude/skills (or under the folder CLAUDE_CONFIG_DIR names), and the person's own wins when both have one of the
+// same name. A skill is switched off for one
 // person in one project by `skillOverrides` in that project's .claude/settings.local.json, the file Claude Code's own
 // /skills menu writes; .claude/settings.json can switch one off for everybody, and the local file wins.
 
@@ -144,9 +145,10 @@ const GOOD_SKILL = [
   '- Nothing private: no keys, passwords, personal data or client names.',
 ].join('\n');
 
-/** The request that asks Claude Code to improve one skill. The person reads it, and sends it or not. */
-export function improveRequest(row: Pick<SkillRow, 'place' | 'id' | 'name'>): string {
-  const file = row.place === 'personal' ? `~/.claude/skills/${row.id}/SKILL.md` : `${SKILLS_DIR}/${row.id}/SKILL.md`;
+/** The request that asks Claude Code to improve one skill. The person reads it, and sends it or not. `own` is the
+ *  person's own Claude Code folder when it is not ~/.claude. */
+export function improveRequest(row: Pick<SkillRow, 'place' | 'id' | 'name'>, own = '~/.claude'): string {
+  const file = row.place === 'personal' ? `${own}/skills/${row.id}/SKILL.md` : `${SKILLS_DIR}/${row.id}/SKILL.md`;
   return [
     `Help me improve the Claude Code skill "${row.name}", in ${file} and the files beside it.`,
     'First read it, tell me in a few lines what it does well and what could be better, and ask me what I want changed. Change nothing until I say so, and nothing outside that folder.',
@@ -161,6 +163,15 @@ export function createRequest(): string {
     'First ask me what task it is for, what a good result looks like, and an example or two of how I would ask for it. Then propose its name and description before writing anything, and write nothing outside that folder.',
     GOOD_SKILL,
   ].join('\n\n');
+}
+
+/** The local settings after switching a skill on or off, given both files as they are. */
+export function switched(shared: string | null, local: string | null, name: string, off: boolean): { text: string } | { problem: string } {
+  const fromShared = overridesOf(shared, null);
+  if ('problem' in fromShared) return fromShared;
+  const both = overridesOf(shared, local);
+  if ('problem' in both) return both;
+  return withOverride(local, name, switchTo(off, fromShared.overrides[name]));
 }
 
 /** What to write locally to switch a skill on or off, given what the shared settings say of it: switching on clears the

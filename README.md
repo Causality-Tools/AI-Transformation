@@ -187,6 +187,8 @@ you could give it:
   page in the wiki's own conventions), **backlog** (the sprint and work items), **pull-request-review** and **pipeline-failure**
   (why a run failed). Each reads first and asks before it changes anything. They are in [`skills/`](skills).
 - **Adding a skill** copies its folder into the project's `.claude/skills`, after a yes. Nothing there is replaced.
+- **Categories.** A skill's category comes from the top of its `SKILL.md`, as `metadata:` then `category: <name>` on the next line,
+  indented (or a plain `category:`). The table has a column for it and buttons to show one category. One with none is "Uncategorised".
 - **Switch off** and **Switch on** are yours, for this project only. They are kept in `.claude/settings.local.json` in the
   project's folder, as `skillOverrides`, where Claude Code's own `/skills` menu keeps them; Claude Code takes them up at once.
   Switching back on writes `"on"` only when the project's shared `.claude/settings.json` would otherwise keep the skill off.

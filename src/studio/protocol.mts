@@ -40,7 +40,7 @@ import { MAX_PIPELINES, MAX_RUNS, MAX_STAGES, OUTCOMES, REASONS, type RunState }
 import { GIT_STATUSES, MAX_REPOSITORIES, REPO_STATUSES, type RepositoriesState } from './repositories.mts';
 import { LOOKS, type Look, type SetupState } from './setup.mts';
 import { ASSESS, MAX, MAX_REPORTS, MOST, REPORT_ID, REPORT_STATUSES, reportId, teamReport, type ReportState, type TeamState } from './team.mts';
-import { MAX_DESCRIPTION, MAX_PER_PLACE, PLACES, SKILL_ID, SKILL_SETUPS, SKILL_STATES, type Place, type SkillsState } from './skills.mts';
+import { MAX_CATEGORY, MAX_DESCRIPTION, MAX_PER_PLACE, PLACES, SKILL_ID, SKILL_SETUPS, SKILL_STATES, type Place, type SkillsState } from './skills.mts';
 
 export const PROTOCOL_VERSION = 1;
 const MAX_MESSAGE_CHARS = 64 * 1024;
@@ -552,11 +552,12 @@ const skills = (x: unknown): x is SkillsState =>
     bool(o.installed, 'installed');
     nullable(o.problem, 'problem', (t, a) => words(t, a, 1000));
     list(o.rows, 'rows', MAX_PER_PLACE * PLACES.length, (v, at) => {
-      const r = fields(v, at, ['place', 'id', 'name', 'description', 'state', 'setting', 'usedInstead']);
+      const r = fields(v, at, ['place', 'id', 'name', 'description', 'category', 'state', 'setting', 'usedInstead']);
       oneOf(r.place, `${at}.place`, PLACES);
       token(r.id, `${at}.id`, SKILL_ID);
       token(r.name, `${at}.name`, SKILL_ID);
       nullable(r.description, `${at}.description`, (t, a) => words(t, a, MAX_DESCRIPTION));
+      nullable(r.category, `${at}.category`, (t, a) => words(t, a, MAX_CATEGORY));
       oneOf(r.state, `${at}.state`, SKILL_STATES);
       nullable(r.setting, `${at}.setting`, (t, a) => words(t, a, 40));
       bool(r.usedInstead, `${at}.usedInstead`);

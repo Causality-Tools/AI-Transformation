@@ -23,6 +23,7 @@ export const LOCAL_SETTINGS = '.claude/settings.local.json';
 export const SHARED_SETTINGS = '.claude/settings.json';
 export const MAX_PER_PLACE = 50;
 export const MAX_DESCRIPTION = 1000;
+export const MAX_CATEGORY = 40;
 export const MAX_SKILL_CHARS = 256 * 1024;
 
 /** A skill as it was read: its folder name and the text of its SKILL.md. */
@@ -37,6 +38,8 @@ export interface SkillRow {
   /** The name Claude Code knows it by: the one in SKILL.md, or else its folder's. */
   name: string;
   description: string | null;
+  /** The kind of task, from `metadata: category:` at the top of SKILL.md, or null where it gives none. */
+  category: string | null;
   state: SkillState;
   /** The value a settings file gives it, when that is neither on nor off. */
   setting: string | null;
@@ -55,10 +58,11 @@ export interface SkillsState {
 
 export const NO_SKILLS: SkillsState = { status: 'reading', installed: false, rows: [], problem: null };
 
-/** The name and description at the top of a SKILL.md, between two `---` lines. Plain, quoted and folded (`>`, `|`)
- *  values are read; anything else is left out rather than guessed at. */
-export function readSkill(text: string | null): { name: string | null; description: string | null } {
-  const none = { name: null, description: null };
+/** The name, description and category at the top of a SKILL.md, between two `---` lines. Plain, quoted and folded (`>`,
+ *  `|`) values are read, and one level of fields under a key such as `metadata`; anything else is left out rather than
+ *  guessed at. */
+export function readSkill(text: string | null): { name: string | null; description: string | null; category: string | null } {
+  const none = { name: null, description: null, category: null };
   if (text === null) return none;
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   if (lines[0]?.trim() !== '---') return none;
@@ -72,15 +76,29 @@ export function readSkill(text: string | null): { name: string | null; descripti
     const more: string[] = [];
     while (i + 1 < end && /^\s+\S/.test(lines[i + 1]!)) more.push(lines[++i]!.trim());
     let value = raw.trim();
+    const field = /^([A-Za-z][A-Za-z0-9_-]*):\s*(.*)$/;
+    if (!value && more.length && more.every((l) => field.test(l))) {
+      for (const l of more) {
+        const [, k, v] = field.exec(l) as unknown as [string, string, string];
+        values[`${key}.${k}`] = unquote(v.trim());
+      }
+      continue;
+    }
     if (/^[>|][+-]?$/.test(value)) value = more.join(' ');
-    else if (/^"(?:[^"\\]|\\.)*"$/.test(value)) value = value.slice(1, -1).replace(/\\(.)/g, '$1');
-    else if (/^'(?:[^']|'')*'$/.test(value)) value = value.slice(1, -1).replace(/''/g, "'");
-    else if (more.length) value = [value, ...more].join(' ');
+    else if (more.length && !/^["']/.test(value)) value = [value, ...more].join(' ');
+    else value = unquote(value);
     values[key] = value;
   }
   const name = values.name && SKILL_ID.test(values.name) ? values.name : null;
   const description = values.description ? values.description.replace(/\s+/g, ' ').trim().slice(0, MAX_DESCRIPTION) || null : null;
-  return { name, description };
+  const category = (values['metadata.category'] ?? values.category ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_CATEGORY) || null;
+  return { name, description, category };
+}
+
+function unquote(value: string): string {
+  if (/^"(?:[^"\\]|\\.)*"$/.test(value)) return value.slice(1, -1).replace(/\\(.)/g, '$1');
+  if (/^'(?:[^']|'')*'$/.test(value)) return value.slice(1, -1).replace(/''/g, "'");
+  return value;
 }
 
 /** What `skillOverrides` says, from the shared settings and then the local ones, which win. */
@@ -156,8 +174,8 @@ export function switchTo(off: boolean, shared: string | undefined): 'on' | 'off'
 export function skillRows(input: { project: Found[]; personal: Found[]; team: Found[]; offered: Found[]; overrides: Record<string, string> }): SkillRow[] {
   const rows: SkillRow[] = [];
   const named = (place: Place, f: Found) => {
-    const { name, description } = readSkill(f.text);
-    return { place, id: f.id, name: name ?? f.id, description };
+    const { name, description, category } = readSkill(f.text);
+    return { place, id: f.id, name: name ?? f.id, description, category };
   };
   const project = input.project.map((f) => named('project', f));
   const personal = input.personal.map((f) => named('personal', f));

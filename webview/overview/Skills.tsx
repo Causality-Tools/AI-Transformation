@@ -1,6 +1,6 @@
 // Agent Skills on the Overview: its card, and the table of every skill Claude Code would find or could be given.
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Place, SkillRow, SkillState, SkillsState } from '../../src/studio/skills.mts';
 import type { SkillAction } from '../../src/studio/protocol.mts';
 import { plural } from '../shared.tsx';
@@ -17,6 +17,9 @@ const FROM: Record<Place, string> = {
   team: 'Your team’s folder',
   offered: 'AI Transformation',
 };
+/** The filter's name for skills whose SKILL.md gives no category. */
+const NONE = 'Uncategorised';
+
 const STATE: Record<SkillState, { mark: string; text: string; look: string }> = {
   on: { mark: '✓', text: 'On', look: 'result-ok' },
   off: { mark: '–', text: 'Off', look: 'muted' },
@@ -87,6 +90,7 @@ function Group({ title, rows, children }: { title: string; rows: SkillRow[]; chi
           <thead>
             <tr>
               <th scope="col">Skill</th>
+              <th scope="col">Category</th>
               <th scope="col">From</th>
               <th scope="col">State</th>
               <th scope="col">
@@ -102,6 +106,7 @@ function Group({ title, rows, children }: { title: string; rows: SkillRow[]; chi
                   {r.description && <span className="row-detail">{r.description}</span>}
                   {r.usedInstead && <span className="row-detail result-warn">Your own skill of this name is used instead.</span>}
                 </td>
+                <td>{r.category ?? <span className="muted">None given</span>}</td>
                 <td>{FROM[r.place]}</td>
                 <td>
                   <Says row={r} />
@@ -125,8 +130,11 @@ export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav 
       <span className="visually-hidden"> {r.name}</span>
     </button>
   );
-  const used = state.rows.filter((r) => r.place === 'project' || r.place === 'personal');
-  const more = state.rows.filter((r) => r.place === 'team' || r.place === 'offered');
+  const [only, setOnly] = useState<string | null>(null);
+  const categories = [...new Set(state.rows.map((r) => r.category ?? NONE))].sort((a, b) => (a === NONE ? 1 : b === NONE ? -1 : a.localeCompare(b)));
+  const shown = only === null || !categories.includes(only) ? state.rows : state.rows.filter((r) => (r.category ?? NONE) === only);
+  const used = shown.filter((r) => r.place === 'project' || r.place === 'personal');
+  const more = shown.filter((r) => r.place === 'team' || r.place === 'offered');
   return (
     <section className="card detail" aria-labelledby="screen-title">
       <header className="card-head">
@@ -143,7 +151,16 @@ export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav 
             typing / and its name.
           </p>
           {state.problem && <p className="result-warn">{state.problem}</p>}
-          {used.length === 0 && <p className="muted">Claude Code finds no skills for this project yet.</p>}
+          {categories.length > 1 && (
+            <div className="look" role="group" aria-label="Show skills of one category">
+              {[null, ...categories].map((c) => (
+                <button key={c ?? ''} type="button" className="look-choice" aria-pressed={(only !== null && categories.includes(only) ? only : null) === c} onClick={() => setOnly(c)}>
+                  {c ?? 'All'}
+                </button>
+              ))}
+            </div>
+          )}
+          {used.length === 0 && <p className="muted">{only === null ? 'Claude Code finds no skills for this project yet.' : 'Claude Code finds none of this category here.'}</p>}
           <Group title="Skills Claude Code finds here" rows={used}>
             {(r) => (
               <>

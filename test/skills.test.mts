@@ -11,10 +11,10 @@ const found = (id: string, text: string | null = skill(id, `Does ${id}.`)): Foun
 const rows = (over: Partial<Parameters<typeof skillRows>[0]> = {}) => skillRows({ project: [], personal: [], team: [], offered: [], overrides: {}, ...over });
 
 test('skills: the name and description are read from the top of SKILL.md, plain, quoted or folded', () => {
-  assert.deepEqual(readSkill(skill('wiki-page', 'Edits a wiki page.')), { name: 'wiki-page', description: 'Edits a wiki page.' });
-  assert.deepEqual(readSkill('---\r\nname: "a-b"\r\ndescription: \'It\'\'s quoted\'\r\n---  \r\nbody'), { name: 'a-b', description: "It's quoted" });
-  assert.deepEqual(readSkill('---\nname: x\ndescription: >\n  Folded over\n  two lines.\nallowed-tools: Read\n---\n'), { name: 'x', description: 'Folded over two lines.' });
-  assert.deepEqual(readSkill('---\ndescription: Runs on\n  to the next line.\n---\n'), { name: null, description: 'Runs on to the next line.' });
+  assert.deepEqual(readSkill(skill('wiki-page', 'Edits a wiki page.')), { name: 'wiki-page', description: 'Edits a wiki page.', category: null });
+  assert.deepEqual(readSkill('---\r\nname: "a-b"\r\ndescription: \'It\'\'s quoted\'\r\n---  \r\nbody'), { name: 'a-b', description: "It's quoted", category: null });
+  assert.deepEqual(readSkill('---\nname: x\ndescription: >\n  Folded over\n  two lines.\nallowed-tools: Read\n---\n'), { name: 'x', description: 'Folded over two lines.', category: null });
+  assert.deepEqual(readSkill('---\ndescription: Runs on\n  to the next line.\n---\n'), { name: null, description: 'Runs on to the next line.', category: null });
   for (const bad of [null, '', 'no front matter', '---\nname: x\n', '---\nname: ../up\n---\n']) assert.equal(readSkill(bad).name, null, String(bad));
   assert.equal(readSkill(`---\ndescription: ${'x'.repeat(5000)}\n---\n`).description!.length, 1000);
 });
@@ -124,4 +124,14 @@ test('skills: each one AI Transformation offers is named for its folder, says wh
     assert.ok(f.text!.length < 4096, `${f.id} is long`);
   }
   assert.deepEqual(rows({ offered }).map((r) => [r.place, r.state]), ids.map(() => ['offered', 'notAdded']));
+});
+
+test('skills: a category comes from metadata at the top of SKILL.md, or a plain category field, and is never guessed', () => {
+  assert.equal(readSkill('---\nname: a\ndescription: d\nmetadata:\n  category: Clean data\n  version: "1.2"\n---\n').category, 'Clean data');
+  assert.equal(readSkill('---\nname: a\ncategory: "Model & analyse"\n---\n').category, 'Model & analyse');
+  assert.equal(readSkill('---\nname: a\ndescription: d\n---\n').category, null);
+  assert.equal(readSkill(`---\nmetadata:\n  category: ${'x'.repeat(90)}\n---\n`).category!.length, 40);
+  for (const f of ['backlog', 'pipeline-failure', 'project-map', 'pull-request-review', 'wiki-page']) {
+    assert.equal(readSkill(readFileSync(new URL(`../skills/${f}/SKILL.md`, import.meta.url), 'utf8')).category, 'Delivery', f);
+  }
 });

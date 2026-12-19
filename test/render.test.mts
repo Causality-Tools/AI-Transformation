@@ -455,10 +455,10 @@ test('render: Agent Skills counts what Claude Code finds, and lists the rest to 
     installed: true,
     problem: null,
     rows: [
-      { place: 'project', id: 'review', name: 'review', description: 'Reviews <b>a</b> change.', state: 'on', setting: null, usedInstead: true },
-      { place: 'project', id: 'deploy', name: 'deploy', description: null, state: 'off', setting: null, usedInstead: false },
-      { place: 'personal', id: 'review', name: 'review', description: 'Mine.', state: 'limited', setting: 'name-only', usedInstead: false },
-      { place: 'offered', id: 'wiki-page', name: 'wiki-page', description: 'Edits a wiki page.', state: 'notAdded', setting: null, usedInstead: false },
+      { place: 'project', id: 'review', name: 'review', description: 'Reviews <b>a</b> change.', category: 'Delivery', state: 'on', setting: null, usedInstead: true },
+      { place: 'project', id: 'deploy', name: 'deploy', description: null, category: null, state: 'off', setting: null, usedInstead: false },
+      { place: 'personal', id: 'review', name: 'review', description: 'Mine.', category: 'Review & assure', state: 'limited', setting: 'name-only', usedInstead: false },
+      { place: 'offered', id: 'wiki-page', name: 'wiki-page', description: 'Edits a wiki page.', category: 'Delivery', state: 'notAdded', setting: null, usedInstead: false },
     ],
   };
   const view = (saved?: unknown[], over: Partial<SkillsState> = {}) =>
@@ -474,6 +474,9 @@ test('render: Agent Skills counts what Claude Code finds, and lists the rest to 
   assert.ok(list.includes('A switch is yours, for this project only'));
   assert.equal(list.match(/>Improve with Claude<span/g)?.length, 3);
   assert.ok(list.includes('New skill with Claude'));
+  assert.ok(list.includes('None given'));
+  const filter = list.slice(list.indexOf('Show skills of one category'));
+  assert.deepEqual([...filter.matchAll(/class="look-choice"[^>]*>([^<]+)</g)].map((m) => m[1]), ['All', 'Delivery', 'Review &amp; assure', 'Uncategorised']);
   assert.ok(!list.includes('.claude/skills'), 'a skill folder reaches the page');
   assert.ok(view([{ kind: 'overview' }, { kind: 'skills' }], { status: 'restricted', rows: [] }).includes('marked restricted'));
 });

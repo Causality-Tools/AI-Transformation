@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { overviewState } from '../src/studio/overview.mts';
 import { PROTOCOL_VERSION, parseToExtension, parseToWebview } from '../src/studio/protocol.mts';
-import { overridesOf, readSkill, skillRows, switchTo, withOverride, type Found } from '../src/studio/skills.mts';
+import { createRequest, improveRequest, overridesOf, readSkill, skillRows, switchTo, withOverride, type Found } from '../src/studio/skills.mts';
+import { claudeLink } from '../src/studio/teamBrief.mts';
 
 const skill = (name: string, description: string) => `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`;
 const found = (id: string, text: string | null = skill(id, `Does ${id}.`)): Found => ({ id, text });
@@ -49,6 +50,8 @@ test('skills: the switches are read by name, the local settings winning over the
 
 test('protocol: a skill is named by where it is and its folder, never a path', () => {
   const v = PROTOCOL_VERSION;
+  assert.ok(parseToExtension({ v, requestId: 'q1', type: 'skills.create' }));
+  assert.ok(parseToExtension({ v, requestId: 'q2', type: 'skills.improve', payload: { place: 'project', id: 'x' } }));
   assert.ok(parseToExtension({ v, requestId: 'r0', type: 'skills.off', payload: { place: 'personal', id: 'deploy' } }));
   assert.deepEqual(parseToExtension({ v, requestId: 'r1', type: 'skills.add', payload: { place: 'offered', id: 'wiki-page' } }), {
     v,
@@ -92,4 +95,17 @@ test('skills: switching on says "on" locally only when the shared settings would
   assert.equal(switchTo(false, 'on'), null);
   assert.equal(switchTo(false, 'off'), 'on');
   assert.equal(switchTo(false, 'name-only'), 'on');
+});
+
+test('skills: the requests to improve or write a skill name the right folder, ask first, and stay short', () => {
+  const project = improveRequest({ place: 'project', id: 'wiki-page', name: 'wiki-page' });
+  assert.ok(project.includes('.claude/skills/wiki-page/SKILL.md'));
+  assert.ok(improveRequest({ place: 'personal', id: 'mine', name: 'mine' }).includes('~/.claude/skills/mine/SKILL.md'));
+  const create = createRequest();
+  for (const r of [project, create]) {
+    assert.match(r, /ask me/);
+    assert.match(r, /description that says what the skill does and when to use it/);
+    assert.ok(claudeLink('vscode', r).length < 3000, 'the link is long');
+  }
+  assert.ok(!project.includes('/Users/'));
 });

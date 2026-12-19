@@ -187,6 +187,9 @@ you could give it:
 - **Switch off** and **Switch on** are yours, for this project only. They are kept in `.claude/settings.local.json` in the
   project's folder, as `skillOverrides`, where Claude Code's own `/skills` menu keeps them; Claude Code takes them up at once.
   Switching back on writes `"on"` only when the project's shared `.claude/settings.json` would otherwise keep the skill off.
+- **Improve with Claude** and **New skill with Claude** open Claude Code with a request filled in, as [Status](#status) does. You
+  read it and send it, and Claude asks what you want before it changes anything. The request carries Claude Code's own advice on
+  what makes a good skill.
 - **Off for `restricted` projects**, like Set Up Claude.
 
 ### Status

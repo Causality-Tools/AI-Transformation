@@ -8,6 +8,7 @@ import { plural } from '../shared.tsx';
 export interface SkillsNav {
   list: () => void;
   on: (type: SkillAction, row: SkillRow) => void;
+  create: () => void;
 }
 
 const FROM: Record<Place, string> = {
@@ -151,6 +152,9 @@ export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav 
                   <span className="visually-hidden"> {r.name}</span>
                 </button>
                 {open(r)}
+                <button type="button" className="button button-quiet button-small" onClick={() => nav.on('skills.improve', r)}>
+                  Improve with Claude<span className="visually-hidden"> {r.name}</span>
+                </button>
               </>
             )}
           </Group>
@@ -160,6 +164,15 @@ export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav 
               Code’s own /skills menu keeps it too. Claude Code takes it up at once.
             </p>
           )}
+          <div className="actions">
+            <button type="button" className="button" onClick={nav.create}>
+              New skill with Claude
+            </button>
+          </div>
+          <p className="definition">
+            Improve with Claude and New skill with Claude open Claude Code with a request filled in. You read it and send it; Claude asks what you
+            want before it changes anything. It sends what it reads to Anthropic, through your own Claude account.
+          </p>
           <Group title="Skills you can add" rows={more}>
             {(r) => (
               <>

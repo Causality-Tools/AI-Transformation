@@ -18,6 +18,8 @@ import {
   SKILL_ID,
   overridesOf,
   skillRows,
+  createRequest,
+  improveRequest,
   switchTo,
   withOverride,
   type Found,
@@ -25,7 +27,7 @@ import {
   type SkillRow,
   type SkillsState,
 } from './skills.mts';
-import { CLAUDE_EXTENSION } from './teamBrief.mts';
+import { CLAUDE_EXTENSION, claudeLink } from './teamBrief.mts';
 
 const PAUSE_MS = 300;
 
@@ -202,6 +204,29 @@ export class SkillSource implements vscode.Disposable {
     }
   }
 
+  /** Opens Claude Code with a request to improve one of the project's or the person's own skills, for them to send. */
+  async improve(place: Place, id: string): Promise<void> {
+    const row = this.#row(place, id);
+    if (!row || (row.place !== 'project' && row.place !== 'personal') || !this.#open()) return;
+    await ask(improveRequest(row));
+  }
+
+  /** Opens Claude Code with a request to write a new skill for the project, for the person to send. */
+  async create(): Promise<void> {
+    if (this.#open()) await ask(createRequest());
+  }
+
+  /** Whether Claude Code may be asked about this project's skills. */
+  #open(): boolean {
+    const { found } = this.#project;
+    if (found.status !== 'ready' || found.project.classification === 'restricted') return false;
+    if (vscode.extensions.getExtension(CLAUDE_EXTENSION)) return true;
+    void vscode.window.showWarningMessage('Asking Claude about a skill needs the Claude Code extension, which is not installed or is turned off.', 'Show Claude Code').then((choice) => {
+      if (choice) void vscode.env.openExternal(vscode.Uri.parse(`${vscode.env.uriScheme}:extension/${CLAUDE_EXTENSION}`));
+    });
+    return false;
+  }
+
   /** Opens a skill's SKILL.md: to edit, when it is the project's or the person's own; to read, otherwise. */
   async open(place: Place, id: string): Promise<void> {
     const row = this.#row(place, id);
@@ -217,6 +242,12 @@ export class SkillSource implements vscode.Disposable {
     this.#turn++;
     for (const d of [...this.#watchers, ...this.#subscriptions]) d.dispose();
   }
+}
+
+/** Claude Code with the request in its prompt box. The link cannot send it: the person reads it and sends it. */
+async function ask(prompt: string): Promise<void> {
+  const opened = await vscode.env.openExternal(vscode.Uri.parse(claudeLink(vscode.env.uriScheme, prompt), true));
+  if (!opened) void vscode.window.showWarningMessage('Claude Code did not open. Open it yourself, and ask it about the skill.');
 }
 
 /** The skills in a folder's .claude/skills, or in the folder itself when `under` is empty: each a folder holding

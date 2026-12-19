@@ -472,6 +472,8 @@ test('render: Agent Skills counts what Claude Code finds, and lists the rest to 
   assert.equal(list.match(/>Switch off<span/g)?.length, 2);
   assert.equal(list.match(/>Switch on<span/g)?.length, 1);
   assert.ok(list.includes('A switch is yours, for this project only'));
+  assert.equal(list.match(/>Improve with Claude<span/g)?.length, 3);
+  assert.ok(list.includes('New skill with Claude'));
   assert.ok(!list.includes('.claude/skills'), 'a skill folder reaches the page');
   assert.ok(view([{ kind: 'overview' }, { kind: 'skills' }], { status: 'restricted', rows: [] }).includes('marked restricted'));
 });

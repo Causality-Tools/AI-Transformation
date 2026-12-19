@@ -117,6 +117,34 @@ export function withOverride(local: string | null, name: string, value: 'on' | '
   return { text: `${JSON.stringify(settings, null, 2)}\n` };
 }
 
+/** What makes a good skill, for Claude to keep to when it writes or improves one. Written for the request, so short. */
+const GOOD_SKILL = [
+  'Keep to Claude Code\'s own guidance on skills (https://code.claude.com/docs/en/skills):',
+  '- The top of SKILL.md has a name (lowercase letters, numbers and hyphens) and a description that says what the skill does and when to use it, in words a request would use.',
+  '- Keep SKILL.md short and plain; put long reference material in files beside it, and steps that must always run the same way in scripts.',
+  '- Say what the skill must never do, and where it must stop and ask me.',
+  '- Nothing private: no keys, passwords, personal data or client names.',
+].join('\n');
+
+/** The request that asks Claude Code to improve one skill. The person reads it, and sends it or not. */
+export function improveRequest(row: Pick<SkillRow, 'place' | 'id' | 'name'>): string {
+  const file = row.place === 'personal' ? `~/.claude/skills/${row.id}/SKILL.md` : `${SKILLS_DIR}/${row.id}/SKILL.md`;
+  return [
+    `Help me improve the Claude Code skill "${row.name}", in ${file} and the files beside it.`,
+    'First read it, tell me in a few lines what it does well and what could be better, and ask me what I want changed. Change nothing until I say so, and nothing outside that folder.',
+    GOOD_SKILL,
+  ].join('\n\n');
+}
+
+/** The request that asks Claude Code to write a new skill for this project. */
+export function createRequest(): string {
+  return [
+    `Help me write a new Claude Code skill for this project, in its own folder under ${SKILLS_DIR}/.`,
+    'First ask me what task it is for, what a good result looks like, and an example or two of how I would ask for it. Then propose its name and description before writing anything, and write nothing outside that folder.',
+    GOOD_SKILL,
+  ].join('\n\n');
+}
+
 /** What to write locally to switch a skill on or off, given what the shared settings say of it: switching on clears the
  *  local switch, unless the shared settings would then keep it off. */
 export function switchTo(off: boolean, shared: string | undefined): 'on' | 'off' | null {

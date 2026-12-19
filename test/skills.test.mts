@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { overviewState } from '../src/studio/overview.mts';
 import { PROTOCOL_VERSION, parseToExtension, parseToWebview } from '../src/studio/protocol.mts';
@@ -108,4 +109,19 @@ test('skills: the requests to improve or write a skill name the right folder, as
     assert.ok(claudeLink('vscode', r).length < 3000, 'the link is long');
   }
   assert.ok(!project.includes('/Users/'));
+});
+
+test('skills: each one AI Transformation offers is named for its folder, says when to use it, and is offered', () => {
+  const dir = new URL('../skills/', import.meta.url);
+  const ids = readdirSync(dir).filter((n) => !n.startsWith('.')).sort();
+  assert.deepEqual(ids, ['backlog', 'pipeline-failure', 'project-map', 'pull-request-review', 'wiki-page']);
+  const offered = ids.map((id) => found(id, readFileSync(new URL(`${id}/SKILL.md`, dir), 'utf8')));
+  for (const f of offered) {
+    const { name, description } = readSkill(f.text);
+    assert.equal(name, f.id);
+    assert.ok(description && description.length <= 1024, f.id);
+    assert.match(description!, /\bUse when\b/, f.id);
+    assert.ok(f.text!.length < 4096, `${f.id} is long`);
+  }
+  assert.deepEqual(rows({ offered }).map((r) => [r.place, r.state]), ids.map(() => ['offered', 'notAdded']));
 });

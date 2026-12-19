@@ -183,6 +183,9 @@ you could give it:
 | Your team's folder | The [team folder](#claude), if you named one | Read, or add it to the project |
 | AI Transformation | Skills that come with this extension | Read, or add it to the project |
 
+- **AI Transformation offers five**, written for projects set up here: **project-map** (where everything is), **wiki-page** (a
+  page in the wiki's own conventions), **backlog** (the sprint and work items), **pull-request-review** and **pipeline-failure**
+  (why a run failed). Each reads first and asks before it changes anything. They are in [`skills/`](skills).
 - **Adding a skill** copies its folder into the project's `.claude/skills`, after a yes. Nothing there is replaced.
 - **Switch off** and **Switch on** are yours, for this project only. They are kept in `.claude/settings.local.json` in the
   project's folder, as `skillOverrides`, where Claude Code's own `/skills` menu keeps them; Claude Code takes them up at once.

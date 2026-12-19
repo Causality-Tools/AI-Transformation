@@ -15,6 +15,7 @@ import { PROTOCOL_VERSION, parseToExtension, type Screen, type ToWebview } from 
 import type { PipelineSource } from './pipelineSource.mts';
 import type { PullSource } from './pullSource.mts';
 import type { RepositorySource } from './repositorySource.mts';
+import type { SkillSource } from './skillSource.mts';
 import type { TeamSource } from './teamSource.mts';
 import type { Look } from './setup.mts';
 import { tabIcon, webviewHtml } from './webviewHtml.mts';
@@ -53,6 +54,7 @@ export interface Sources {
   pipelines: PipelineSource;
   team: TeamSource;
   claude: ClaudeSource;
+  skills: SkillSource;
   clones: CloneSource;
   /** Check Project File, on the project's own file. */
   checkProject(): void;
@@ -67,7 +69,7 @@ export function openWiki(wiki: WikiApi, id: string): void {
 }
 
 /** What the Overview shows now. */
-export function currentState({ wiki, look, project, repositories, azure, github, backlog, pulls, pipelines, team, claude, clones }: Sources): OverviewState {
+export function currentState({ wiki, look, project, repositories, azure, github, backlog, pulls, pipelines, team, claude, skills, clones }: Sources): OverviewState {
   const file = project.found.status === 'ready' ? project.found.project : undefined;
   return overviewState({
     wikis: wiki.list(),
@@ -85,6 +87,7 @@ export function currentState({ wiki, look, project, repositories, azure, github,
     },
     team: team.state(),
     claude: claude.state(),
+    skills: skills.state(),
     missing: clones.missing,
   });
 }
@@ -118,7 +121,7 @@ export class OverviewPanel {
   private constructor(panel: vscode.WebviewPanel, root: vscode.Uri, sources: Sources) {
     this.panel = panel;
     this.sources = sources;
-    const { wiki, look, project, repositories, azure, github, backlog, pulls, pipelines, team, claude, clones } = sources;
+    const { wiki, look, project, repositories, azure, github, backlog, pulls, pipelines, team, claude, skills, clones } = sources;
     panel.webview.html = webviewHtml(panel.webview, root, { title: 'Overview', bundle: 'overview' });
     this.disposables.push(
       panel.onDidDispose(() => this.dispose()),
@@ -128,7 +131,7 @@ export class OverviewPanel {
         if (!panel.visible) this.ready = false;
         else for (const source of [backlog, pulls, pipelines]) source.shown();
       }),
-      ...[wiki, look, project, repositories, azure, github, backlog, pulls, pipelines, team, claude, clones].map((source) => source.onDidChange(() => this.post())),
+      ...[wiki, look, project, repositories, azure, github, backlog, pulls, pipelines, team, claude, skills, clones].map((source) => source.onDidChange(() => this.post())),
     );
   }
 
@@ -244,6 +247,12 @@ export class OverviewPanel {
         break;
       case 'claude.team':
         void this.sources.claude.chooseTeam();
+        break;
+      case 'skills.add':
+        void this.sources.skills.add(message.payload.place, message.payload.id);
+        break;
+      case 'skills.open':
+        void this.sources.skills.open(message.payload.place, message.payload.id);
         break;
       case 'repositories.show':
         void vscode.commands.executeCommand('workbench.view.scm');

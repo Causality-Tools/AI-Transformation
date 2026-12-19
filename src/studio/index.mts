@@ -17,6 +17,7 @@ import { ProjectSource } from './projectSource.mts';
 import { PipelineSource } from './pipelineSource.mts';
 import { PullSource } from './pullSource.mts';
 import { RepositorySource } from './repositorySource.mts';
+import { SkillSource } from './skillSource.mts';
 import { TeamSource } from './teamSource.mts';
 import type { Look } from './setup.mts';
 import { Setup } from './setupService.mts';
@@ -44,6 +45,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
   const pipelines = new PipelineSource(project, azure, repositories);
   const team = new TeamSource(project, repositories);
   const claude = new ClaudeSource(project, repositories);
+  const skills = new SkillSource(project, context.extensionUri);
   const clones = new CloneSource(project, repositories);
   const newProject = new NewProject(context.globalState, project, azure, clones, claude);
   const sources: Sources = {
@@ -58,6 +60,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     pipelines,
     team,
     claude,
+    skills,
     clones,
     checkProject: () => void project.open().then(() => checks.run()),
   };
@@ -73,6 +76,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     pipelines,
     team,
     claude,
+    skills,
     clones,
     nav,
     vscode.window.createTreeView('aiTransformation.nav', { treeDataProvider: nav }),
@@ -85,6 +89,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     vscode.commands.registerCommand('aiTransformation.assessTeam', () => team.assess()),
     vscode.commands.registerCommand('aiTransformation.openClaude', () => OverviewPanel.show(context.extensionUri, sources, 'claude')),
     vscode.commands.registerCommand('aiTransformation.setUpClaude', () => claude.setUp()),
+    vscode.commands.registerCommand('aiTransformation.openSkills', () => OverviewPanel.show(context.extensionUri, sources, 'skills')),
     vscode.commands.registerCommand('aiTransformation.newProject', () => newProject.run()),
     vscode.commands.registerCommand('aiTransformation.cloneMissing', () => clones.run()),
     vscode.commands.registerCommand('aiTransformation.checkProjectFile', () => checks.run()),

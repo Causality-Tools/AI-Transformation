@@ -18,6 +18,7 @@ import { HOST } from './Live.tsx';
 import { PipelinesCard, PipelinesList, RunScreen, type PipelinesNav } from './Pipelines.tsx';
 import { PullScreen, PullsCard, PullsList, type PullsNav } from './Pulls.tsx';
 import { mark } from './mark.mts';
+import { SkillsCard, SkillsList, type SkillsNav } from './Skills.tsx';
 import { PersonScreen, ReportScreen, TeamCard, type TeamNav } from './Team.tsx';
 
 type Post = (message: ToExtension) => void;
@@ -260,18 +261,18 @@ function ProjectNotice({ project, missing, act }: { project: ProjectView; missin
   );
 }
 
-type CardId = 'backlog' | 'pulls' | 'pipelines' | 'wiki' | 'repositories' | 'claude' | 'team' | 'planned';
+type CardId = 'backlog' | 'pulls' | 'pipelines' | 'wiki' | 'repositories' | 'claude' | 'skills' | 'team' | 'planned';
 
 /** Shared out so that the columns end near each other, signed in or not. The work under way comes first. */
 export const PLACES: Places<CardId> = {
   two: [
     ['backlog', 'pulls', 'pipelines', 'team', 'planned'],
-    ['wiki', 'repositories', 'claude'],
+    ['wiki', 'repositories', 'claude', 'skills'],
   ],
   three: [
     ['backlog', 'pulls', 'pipelines'],
     ['wiki', 'repositories', 'team'],
-    ['claude', 'planned'],
+    ['claude', 'skills', 'planned'],
   ],
 };
 
@@ -283,6 +284,7 @@ export type View =
   | { kind: 'pull'; key: string }
   | { kind: 'pipelines' }
   | { kind: 'run'; key: string }
+  | { kind: 'skills' }
   | { kind: 'report'; report: string }
   | { kind: 'person'; report: string; person: number };
 
@@ -293,7 +295,7 @@ export function savedTrail(raw: unknown): View[] | undefined {
   for (const v of raw) {
     if (typeof v !== 'object' || v === null) return undefined;
     const { kind, id, key, report, person } = v as Record<string, unknown>;
-    if (kind === 'overview' || kind === 'backlog' || kind === 'pulls' || kind === 'pipelines') trail.push({ kind });
+    if (kind === 'overview' || kind === 'backlog' || kind === 'pulls' || kind === 'pipelines' || kind === 'skills') trail.push({ kind });
     else if (kind === 'item' && Number.isInteger(id)) trail.push({ kind, id: id as number });
     else if ((kind === 'pull' || kind === 'run') && typeof key === 'string' && ROW_KEY.test(key)) trail.push({ kind, key });
     else if (kind === 'report' && typeof report === 'string' && REPORT_ID.test(report)) trail.push({ kind, report });
@@ -320,6 +322,8 @@ function Crumbs({ trail, pull, back }: { trail: View[]; pull: (key: string) => s
         return 'Pipelines';
       case 'run':
         return 'Run';
+      case 'skills':
+        return 'Agent Skills';
       case 'report':
         return 'Status';
       case 'person':
@@ -425,7 +429,7 @@ export function App({
   const pipelineOf = (key: string) => (pipelines?.status === 'ready' ? pipelines.items.find((p) => p.runs.some((r) => r.key === key)) : undefined);
   const reportRow = (id: string) => state?.team.reports.find((r) => r.id === id && r.status === 'ready');
   const stands = (v: View) => {
-    if (v.kind === 'overview') return true;
+    if (v.kind === 'overview' || v.kind === 'skills') return true;
     if (v.kind === 'report' || v.kind === 'person') return !!reportRow(v.report);
     if (v.kind === 'pulls' || v.kind === 'pull') return pulls?.status === 'ready' && (v.kind === 'pulls' || pulls.items.some((p) => p.key === v.key));
     if (v.kind === 'pipelines') return pipelines?.status === 'ready';
@@ -505,6 +509,10 @@ export function App({
     person: (id, person) => go([...shown, { kind: 'person', report: id, person }]),
   };
   const read = report && report.id === row?.id ? report : undefined;
+  const skills: SkillsNav = {
+    list: () => go([{ kind: 'overview' }, { kind: 'skills' }]),
+    on: (type, r) => post({ ...stamp(), type, payload: { place: r.place, id: r.id } }),
+  };
 
   return (
     <div className="page">
@@ -554,6 +562,7 @@ export function App({
           nav={pipelinesNav}
         />
       )}
+      {state && view.kind === 'skills' && <SkillsList state={state.skills} nav={skills} />}
       {row && view.kind === 'report' && <ReportScreen row={row} found={read} nav={team} />}
       {row && view.kind === 'person' && <PersonScreen row={row} index={view.person} found={read} />}
       {state && view.kind === 'overview' && <ProjectNotice project={state.project} missing={state.missing} act={act} />}
@@ -568,6 +577,7 @@ export function App({
               wiki: <WikiCard state={state} act={act} openWiki={openWiki} />,
               repositories: <RepositoriesCard state={state.repositories} act={act} />,
               claude: <ClaudeCard state={state.claude} act={act} />,
+              skills: <SkillsCard state={state.skills} nav={skills} />,
               team: <TeamCard state={state.team} nav={team} />,
               planned: <ToCome sections={state.sections} foot="No data source connected." />,
             }}

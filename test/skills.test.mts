@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { overviewState } from '../src/studio/overview.mts';
+import { PROTOCOL_VERSION, parseToExtension, parseToWebview } from '../src/studio/protocol.mts';
+import { overridesOf, readSkill, skillRows, type Found } from '../src/studio/skills.mts';
+
+const skill = (name: string, description: string) => `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`;
+const found = (id: string, text: string | null = skill(id, `Does ${id}.`)): Found => ({ id, text });
+const rows = (over: Partial<Parameters<typeof skillRows>[0]> = {}) => skillRows({ project: [], personal: [], team: [], offered: [], overrides: {}, ...over });
+
+test('skills: the name and description are read from the top of SKILL.md, plain, quoted or folded', () => {
+  assert.deepEqual(readSkill(skill('wiki-page', 'Edits a wiki page.')), { name: 'wiki-page', description: 'Edits a wiki page.' });
+  assert.deepEqual(readSkill('---\r\nname: "a-b"\r\ndescription: \'It\'\'s quoted\'\r\n---  \r\nbody'), { name: 'a-b', description: "It's quoted" });
+  assert.deepEqual(readSkill('---\nname: x\ndescription: >\n  Folded over\n  two lines.\nallowed-tools: Read\n---\n'), { name: 'x', description: 'Folded over two lines.' });
+  assert.deepEqual(readSkill('---\ndescription: Runs on\n  to the next line.\n---\n'), { name: null, description: 'Runs on to the next line.' });
+  for (const bad of [null, '', 'no front matter', '---\nname: x\n', '---\nname: ../up\n---\n']) assert.equal(readSkill(bad).name, null, String(bad));
+  assert.equal(readSkill(`---\ndescription: ${'x'.repeat(5000)}\n---\n`).description!.length, 1000);
+});
+
+test('skills: the person’s own skill of a name is used in place of the project’s, as Claude Code does', () => {
+  const r = rows({ project: [found('review'), found('deploy')], personal: [found('review', skill('review', 'Mine.'))] });
+  assert.deepEqual(r.map((x) => [x.place, x.id, x.usedInstead]), [['project', 'review', true], ['project', 'deploy', false], ['personal', 'review', false]]);
+  assert.equal(r[2]!.description, 'Mine.');
+});
+
+test('skills: one to add is listed once, and not once the project has it by folder or by name', () => {
+  const r = rows({
+    project: [found('local', skill('wiki-page', 'Renamed here.'))],
+    team: [found('backlog'), found('shared')],
+    offered: [found('backlog'), found('wiki-page'), found('local'), found('pull-request-review')],
+  });
+  assert.deepEqual(r.map((x) => [x.place, x.id, x.state]), [
+    ['project', 'local', 'on'],
+    ['team', 'backlog', 'notAdded'],
+    ['team', 'shared', 'notAdded'],
+    ['offered', 'pull-request-review', 'notAdded'],
+  ]);
+});
+
+test('skills: the switches are read by name, the local settings winning over the shared', () => {
+  const read = overridesOf('{"skillOverrides":{"a":"off","b":"off","c":"name-only"}}', '{"permissions":{},"skillOverrides":{"b":"on"}}');
+  assert.ok('overrides' in read);
+  const r = rows({ project: [found('a'), found('b'), found('c'), found('d')], overrides: read.overrides });
+  assert.deepEqual(r.map((x) => [x.id, x.state, x.setting]), [['a', 'off', null], ['b', 'on', null], ['c', 'limited', 'name-only'], ['d', 'on', null]]);
+  assert.deepEqual(overridesOf(null, null), { overrides: {} });
+  assert.ok('problem' in overridesOf(null, '{ not json'));
+  assert.ok('problem' in overridesOf('{"skillOverrides":["a"]}', null));
+});
+
+test('protocol: a skill is named by where it is and its folder, never a path', () => {
+  const v = PROTOCOL_VERSION;
+  assert.deepEqual(parseToExtension({ v, requestId: 'r1', type: 'skills.add', payload: { place: 'offered', id: 'wiki-page' } }), {
+    v,
+    requestId: 'r1',
+    type: 'skills.add',
+    payload: { place: 'offered', id: 'wiki-page' },
+  });
+  for (const payload of [{ place: 'elsewhere', id: 'x' }, { place: 'project', id: '../x' }, { place: 'project', id: 'a/b' }, { place: 'project' }, { place: 'project', id: 'x', path: '/' }]) {
+    assert.equal(parseToExtension({ v, requestId: 'r2', type: 'skills.open', payload }), undefined, JSON.stringify(payload));
+  }
+});
+
+test('protocol: the Overview accepts the skills table and nothing that strays from its shape', () => {
+  const rowsNow = rows({ project: [found('a')], offered: [found('b')] });
+  const state = (skills: unknown) => ({ v: PROTOCOL_VERSION, requestId: 's1', type: 'overview.state', payload: { ...overviewState({ wikis: [], workspace: 'w', observedAt: undefined, look: 'dark' }), skills } });
+  assert.ok(parseToWebview(state({ status: 'ready', installed: true, rows: rowsNow, problem: null })));
+  assert.equal(parseToWebview(state({ status: 'ready', installed: true, rows: [{ ...rowsNow[0], id: '../a' }], problem: null })), undefined);
+  assert.equal(parseToWebview(state({ status: 'ready', installed: true, rows: [{ ...rowsNow[0], path: '/x' }], problem: null })), undefined);
+});

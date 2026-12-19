@@ -170,6 +170,22 @@ project is, from the [project file](#the-project-file). It writes these into you
   clone of your team's template. They are copied into each project you set up.
 - **Off for `restricted` projects.** Claude Code sends what it reads to Anthropic, through your own Claude account.
 
+### Agent Skills
+
+A [skill](https://code.claude.com/docs/en/skills) teaches Claude Code one kind of task: a folder holding a `SKILL.md`, whose
+description Claude reads to know when to use it. **Agent Skills** lists every skill Claude Code finds for the project, and those
+you could give it:
+
+| From | Where | What you can do |
+|---|---|---|
+| This project | `.claude/skills` in the project's folder | Edit |
+| Your own | `.claude/skills` in your home folder. Claude Code uses yours when the project has one of the same name | Edit |
+| Your team's folder | The [team folder](#claude), if you named one | Read, or add it to the project |
+| AI Transformation | Skills that come with this extension | Read, or add it to the project |
+
+- **Adding a skill** copies its folder into the project's `.claude/skills`, after a yes. Nothing there is replaced.
+- **Off for `restricted` projects**, like Set Up Claude.
+
 ### Status
 
 **Status** gives you a report on who built what and how well: each contributor's skill level, competency and

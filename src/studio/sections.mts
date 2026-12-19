@@ -73,6 +73,14 @@ export const SECTIONS: readonly Section[] = [
     command: 'aiTransformation.openClaude',
   },
   {
+    id: 'skills',
+    label: 'Agent Skills',
+    icon: 'tools',
+    availability: 'live',
+    detail: 'The Claude Code skills in this project, your own, your team’s and ours: add them, and switch them off or on.',
+    command: 'aiTransformation.openSkills',
+  },
+  {
     id: 'team',
     label: 'Status',
     icon: 'organization',

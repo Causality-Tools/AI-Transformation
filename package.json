@@ -173,6 +173,12 @@
         "icon": "$(sparkle)"
       },
       {
+        "command": "aiTransformation.openSkills",
+        "title": "Open Agent Skills",
+        "category": "AI Transformation",
+        "icon": "$(tools)"
+      },
+      {
         "command": "aiTransformation.openTeam",
         "title": "Open Status",
         "category": "AI Transformation",

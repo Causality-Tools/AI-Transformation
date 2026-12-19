@@ -281,13 +281,13 @@ const line = (s: Step) => `${NAMES[s.part]}: ${s.detail}`;
 const real = (path: string) => realpath(path).catch(() => undefined);
 const exists = (path: string) => lstat(path).then(() => true, () => false);
 /** Only the person's own settings can name it: a folder someone else made must not. */
-function teamDir(): string | undefined {
+export function teamDir(): string | undefined {
   const value = vscode.workspace.getConfiguration('aiTransformation').inspect<string>(SETTING)?.globalValue;
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
 /** One of the files as it is. A link is left alone, as writing to it would change a file somewhere else. */
-async function plain(folder: string, file: string): Promise<Now> {
+export async function plain(folder: string, file: string): Promise<Now> {
   const parts = file.split('/');
   for (let i = 1; i <= parts.length; i++) {
     const info = await lstat(join(folder, ...parts.slice(0, i))).catch(() => undefined);
@@ -320,7 +320,7 @@ async function readTeam(dir: string, folder: string): Promise<TeamFolder> {
 }
 
 /** Copies a skill's plain files. Links are not followed, and nothing already there is replaced. */
-async function copySkill(from: string, to: string): Promise<void> {
+export async function copySkill(from: string, to: string): Promise<void> {
   let files = 0;
   let bytes = 0;
   const copy = async (a: string, b: string): Promise<void> => {

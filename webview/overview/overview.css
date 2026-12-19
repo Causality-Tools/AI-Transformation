@@ -533,6 +533,18 @@ h2:focus-visible {
   table-layout: fixed;
 }
 
+.table-skills th:nth-child(2) {
+  width: 18%;
+}
+
+.table-skills th:nth-child(3) {
+  width: 14%;
+}
+
+.table-skills .row-detail {
+  display: block;
+}
+
 .table-pulls th {
   width: 15%;
 }

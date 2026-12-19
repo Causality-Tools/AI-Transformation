@@ -40,6 +40,7 @@ import { MAX_PIPELINES, MAX_RUNS, MAX_STAGES, OUTCOMES, REASONS, type RunState }
 import { GIT_STATUSES, MAX_REPOSITORIES, REPO_STATUSES, type RepositoriesState } from './repositories.mts';
 import { LOOKS, type Look, type SetupState } from './setup.mts';
 import { ASSESS, MAX, MAX_REPORTS, MOST, REPORT_ID, REPORT_STATUSES, reportId, teamReport, type ReportState, type TeamState } from './team.mts';
+import { MAX_DESCRIPTION, MAX_PER_PLACE, PLACES, SKILL_ID, SKILL_SETUPS, SKILL_STATES, type Place, type SkillsState } from './skills.mts';
 
 export const PROTOCOL_VERSION = 1;
 const MAX_MESSAGE_CHARS = 64 * 1024;
@@ -85,6 +86,10 @@ export type OverviewAction = (typeof OVERVIEW_ACTIONS)[number];
 const REPORT_ACTIONS = ['team.report', 'team.page', 'team.folder', 'team.again', 'team.check', 'team.uncheck'] as const;
 export type ReportAction = (typeof REPORT_ACTIONS)[number];
 
+/** What can be done with one skill in the table: add it to the project, or open its SKILL.md. */
+const SKILL_ACTIONS = ['skills.add', 'skills.open'] as const;
+export type SkillAction = (typeof SKILL_ACTIONS)[number];
+
 /** What can be done with one row of a list: read what is behind it, open its own page in the browser, or open the file
  *  in the person's clone that describes a run's pipeline. */
 const ROW_ACTIONS = ['pulls.pull', 'pulls.browse', 'pipelines.run', 'pipelines.browse', 'pipelines.file'] as const;
@@ -97,11 +102,12 @@ export type ToExtension =
   | (Envelope<'backlog.item' | 'backlog.browse'> & { payload: { id: number } })
   | (Envelope<RowAction> & { payload: { key: string } })
   | (Envelope<ReportAction> & { payload: { report: string } })
+  | (Envelope<SkillAction> & { payload: { place: Place; id: string } })
   | (Envelope<'look.pick'> & { payload: { look: Look } })
   | (Envelope<'wiki.open'> & { payload: { wikiId: string } });
 
 /** The parts of the Overview the side bar can open it at. */
-export const SCREENS = ['overview', 'repositories', 'backlog', 'pulls', 'pipelines', 'claude', 'team'] as const;
+export const SCREENS = ['overview', 'repositories', 'backlog', 'pulls', 'pipelines', 'claude', 'skills', 'team'] as const;
 export type Screen = (typeof SCREENS)[number];
 
 /** From the extension to the Overview. */
@@ -178,6 +184,14 @@ export function parseToExtension(raw: unknown): ToExtension | undefined {
     const p = raw.payload;
     if (!isObj(p) || !hasOnly(p, ['report']) || typeof p.report !== 'string' || !REPORT_ID.test(p.report)) return undefined;
     return { v: PROTOCOL_VERSION, requestId: raw.requestId, type: onReport, payload: { report: p.report } };
+  }
+  const onSkill = SKILL_ACTIONS.find((a) => a === raw.type);
+  if (onSkill) {
+    if (!envelope(raw, true)) return undefined;
+    const p = raw.payload;
+    if (!isObj(p) || !hasOnly(p, ['place', 'id']) || typeof p.id !== 'string' || !SKILL_ID.test(p.id)) return undefined;
+    const place = PLACES.find((x) => x === p.place);
+    return place && { v: PROTOCOL_VERSION, requestId: raw.requestId, type: onSkill, payload: { place, id: p.id } };
   }
   const onRow = ROW_ACTIONS.find((a) => a === raw.type);
   if (onRow) {
@@ -529,6 +543,24 @@ const team = (x: unknown): x is TeamState =>
     });
   });
 
+const skills = (x: unknown): x is SkillsState =>
+  passes(() => {
+    const o = fields(x, 'skills', ['status', 'installed', 'rows', 'problem']);
+    oneOf(o.status, 'status', SKILL_SETUPS);
+    bool(o.installed, 'installed');
+    nullable(o.problem, 'problem', (t, a) => words(t, a, 1000));
+    list(o.rows, 'rows', MAX_PER_PLACE * PLACES.length, (v, at) => {
+      const r = fields(v, at, ['place', 'id', 'name', 'description', 'state', 'setting', 'usedInstead']);
+      oneOf(r.place, `${at}.place`, PLACES);
+      token(r.id, `${at}.id`, SKILL_ID);
+      token(r.name, `${at}.name`, SKILL_ID);
+      nullable(r.description, `${at}.description`, (t, a) => words(t, a, MAX_DESCRIPTION));
+      oneOf(r.state, `${at}.state`, SKILL_STATES);
+      nullable(r.setting, `${at}.setting`, (t, a) => words(t, a, 40));
+      bool(r.usedInstead, `${at}.usedInstead`);
+    });
+  });
+
 const reportState = (x: unknown): x is ReportState =>
   passes(() => {
     const o = fields(x, 'report', ['id', 'report', 'problem']);
@@ -552,13 +584,14 @@ const hosts = (x: unknown) =>
 function state(x: unknown): x is OverviewState {
   return (
     isObj(x) &&
-    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'pulls', 'pipelines', 'team', 'claude', 'missing', 'sections', 'look', 'hosts']) &&
+    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'pulls', 'pipelines', 'team', 'claude', 'skills', 'missing', 'sections', 'look', 'hosts']) &&
     backlog(x.backlog) &&
     pulls(x.pulls) &&
     pipelines(x.pipelines) &&
     hosts(x.hosts) &&
     team(x.team) &&
     claude(x.claude) &&
+    skills(x.skills) &&
     isCount(x.missing) &&
     project(x.project) &&
     repositories(x.repositories) &&

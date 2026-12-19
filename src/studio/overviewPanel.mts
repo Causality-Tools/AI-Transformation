@@ -251,6 +251,10 @@ export class OverviewPanel {
       case 'skills.add':
         void this.sources.skills.add(message.payload.place, message.payload.id);
         break;
+      case 'skills.off':
+      case 'skills.on':
+        void this.sources.skills.switch(message.payload.place, message.payload.id, message.type === 'skills.off');
+        break;
       case 'skills.open':
         void this.sources.skills.open(message.payload.place, message.payload.id);
         break;

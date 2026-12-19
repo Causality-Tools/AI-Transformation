@@ -184,6 +184,9 @@ you could give it:
 | AI Transformation | Skills that come with this extension | Read, or add it to the project |
 
 - **Adding a skill** copies its folder into the project's `.claude/skills`, after a yes. Nothing there is replaced.
+- **Switch off** and **Switch on** are yours, for this project only. They are kept in `.claude/settings.local.json` in the
+  project's folder, as `skillOverrides`, where Claude Code's own `/skills` menu keeps them; Claude Code takes them up at once.
+  Switching back on writes `"on"` only when the project's shared `.claude/settings.json` would otherwise keep the skill off.
 - **Off for `restricted` projects**, like Set Up Claude.
 
 ### Status

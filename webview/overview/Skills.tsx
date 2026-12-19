@@ -144,8 +144,22 @@ export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav 
           {state.problem && <p className="result-warn">{state.problem}</p>}
           {used.length === 0 && <p className="muted">Claude Code finds no skills for this project yet.</p>}
           <Group title="Skills Claude Code finds here" rows={used}>
-            {open}
+            {(r) => (
+              <>
+                <button type="button" className="button button-quiet button-small" onClick={() => nav.on(r.state === 'off' ? 'skills.on' : 'skills.off', r)}>
+                  {r.state === 'off' ? 'Switch on' : 'Switch off'}
+                  <span className="visually-hidden"> {r.name}</span>
+                </button>
+                {open(r)}
+              </>
+            )}
           </Group>
+          {used.length > 0 && (
+            <p className="definition">
+              A switch is yours, for this project only: it is kept in <code>.claude/settings.local.json</code> in the project’s folder, where Claude
+              Code’s own /skills menu keeps it too. Claude Code takes it up at once.
+            </p>
+          )}
           <Group title="Skills you can add" rows={more}>
             {(r) => (
               <>

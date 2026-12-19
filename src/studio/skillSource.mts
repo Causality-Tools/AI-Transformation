@@ -2,9 +2,9 @@
 // and keeps the table up to date as they change. Adding a skill copies its folder into the project after a yes.
 // Nothing here contacts anything or sends a request.
 
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
 import { copySkill, plain, teamDir } from './claudeSource.mts';
 import type { ProjectSource } from './projectSource.mts';
@@ -18,6 +18,8 @@ import {
   SKILL_ID,
   overridesOf,
   skillRows,
+  switchTo,
+  withOverride,
   type Found,
   type Place,
   type SkillRow,
@@ -165,6 +167,35 @@ export class SkillSource implements vscode.Disposable {
       return true;
     } catch (err) {
       void vscode.window.showErrorMessage(`The skill could not be added. ${reason(err)}`);
+      return false;
+    } finally {
+      await this.#read();
+    }
+  }
+
+  /** Switches a skill off or on for this person in this project, in the file Claude Code's own /skills menu writes.
+   *  Returns whether it wrote. */
+  async switch(place: Place, id: string, off: boolean): Promise<boolean> {
+    const row = this.#row(place, id);
+    const { found } = this.#project;
+    if (!row || (row.place !== 'project' && row.place !== 'personal') || found.status !== 'ready' || found.project.classification === 'restricted') return false;
+    const { folder } = found;
+    const [shared, local] = await Promise.all([plain(folder, SHARED_SETTINGS), plain(folder, LOCAL_SETTINGS)]);
+    const problem = 'problem' in local ? `${LOCAL_SETTINGS}: ${local.problem}` : 'problem' in shared ? `${SHARED_SETTINGS}: ${shared.problem}` : undefined;
+    const read = overridesOf('text' in shared ? shared.text : null, 'text' in local ? local.text : null);
+    const next = problem || 'problem' in read ? undefined : withOverride('text' in local ? local.text : null, row.name, switchTo(off, read.overrides[row.name]));
+    const why = problem ?? ('problem' in read ? read.problem : next && 'problem' in next ? next.problem : undefined);
+    if (!next || 'problem' in next) {
+      void vscode.window.showWarningMessage(`The skill was not switched ${off ? 'off' : 'on'}. ${why ?? ''}`.trim());
+      return false;
+    }
+    try {
+      const at = join(folder, ...LOCAL_SETTINGS.split('/'));
+      await mkdir(dirname(at), { recursive: true });
+      await writeFile(at, next.text, { flag: 'text' in local && local.text === null ? 'wx' : 'w' });
+      return true;
+    } catch (err) {
+      void vscode.window.showErrorMessage(`The skill was not switched ${off ? 'off' : 'on'}. ${reason(err)}`);
       return false;
     } finally {
       await this.#read();

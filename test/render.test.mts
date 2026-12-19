@@ -469,6 +469,9 @@ test('render: Agent Skills counts what Claude Code finds, and lists the rest to 
   for (const text of ['Skills Claude Code finds here', 'Skills you can add', 'Your own skill of this name is used instead.', 'Set to “name-only” in Claude Code', 'AI Transformation', 'Reviews &lt;b&gt;a&lt;/b&gt; change.']) assert.ok(list.includes(text), text);
   assert.equal(list.match(/>Add<span/g)?.length, 1);
   assert.equal(list.match(/>Edit<span/g)?.length, 3);
-  assert.ok(!list.includes('.claude'), 'a folder reaches the page');
+  assert.equal(list.match(/>Switch off<span/g)?.length, 2);
+  assert.equal(list.match(/>Switch on<span/g)?.length, 1);
+  assert.ok(list.includes('A switch is yours, for this project only'));
+  assert.ok(!list.includes('.claude/skills'), 'a skill folder reaches the page');
   assert.ok(view([{ kind: 'overview' }, { kind: 'skills' }], { status: 'restricted', rows: [] }).includes('marked restricted'));
 });

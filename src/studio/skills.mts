@@ -101,19 +101,27 @@ export function overridesOf(shared: string | null, local: string | null): { over
   return { overrides };
 }
 
-/** The local settings with one skill switched off, or back on. Everything else in the file is kept. */
-export function withOverride(local: string | null, name: string, off: boolean): { text: string } | { problem: string } {
+/** The local settings with one skill's switch set: `off`, `on`, or null to leave it to the shared settings and Claude Code.
+ *  Everything else in the file is kept. */
+export function withOverride(local: string | null, name: string, value: 'on' | 'off' | null): { text: string } | { problem: string } {
   const read = local === null ? { settings: {} } : settingsOf(local, LOCAL_SETTINGS);
   if ('problem' in read) return read;
   const settings = { ...read.settings };
   const was = settings.skillOverrides;
   if (was !== undefined && !isObj(was)) return { problem: `${LOCAL_SETTINGS} has a skillOverrides that is not a list of names, so it was left alone.` };
   const overrides: Record<string, unknown> = { ...(was ?? {}) };
-  if (off) overrides[name] = 'off';
+  if (value) overrides[name] = value;
   else delete overrides[name];
   if (Object.keys(overrides).length) settings.skillOverrides = overrides;
   else delete settings.skillOverrides;
   return { text: `${JSON.stringify(settings, null, 2)}\n` };
+}
+
+/** What to write locally to switch a skill on or off, given what the shared settings say of it: switching on clears the
+ *  local switch, unless the shared settings would then keep it off. */
+export function switchTo(off: boolean, shared: string | undefined): 'on' | 'off' | null {
+  if (off) return 'off';
+  return shared === undefined || shared === 'on' ? null : 'on';
 }
 
 /** The rows of the table: the project's skills, the person's own, then those that could be added. */

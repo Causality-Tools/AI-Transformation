@@ -86,8 +86,8 @@ export type OverviewAction = (typeof OVERVIEW_ACTIONS)[number];
 const REPORT_ACTIONS = ['team.report', 'team.page', 'team.folder', 'team.again', 'team.check', 'team.uncheck'] as const;
 export type ReportAction = (typeof REPORT_ACTIONS)[number];
 
-/** What can be done with one skill in the table: add it to the project, or open its SKILL.md. */
-const SKILL_ACTIONS = ['skills.add', 'skills.open'] as const;
+/** What can be done with one skill in the table: add it to the project, open its SKILL.md, or switch it off or on. */
+const SKILL_ACTIONS = ['skills.add', 'skills.open', 'skills.off', 'skills.on'] as const;
 export type SkillAction = (typeof SKILL_ACTIONS)[number];
 
 /** What can be done with one row of a list: read what is behind it, open its own page in the browser, or open the file

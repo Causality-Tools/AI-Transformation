@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { overviewState } from '../src/studio/overview.mts';
 import { PROTOCOL_VERSION, parseToExtension, parseToWebview } from '../src/studio/protocol.mts';
-import { overridesOf, readSkill, skillRows, type Found } from '../src/studio/skills.mts';
+import { overridesOf, readSkill, skillRows, switchTo, withOverride, type Found } from '../src/studio/skills.mts';
 
 const skill = (name: string, description: string) => `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`;
 const found = (id: string, text: string | null = skill(id, `Does ${id}.`)): Found => ({ id, text });
@@ -49,6 +49,7 @@ test('skills: the switches are read by name, the local settings winning over the
 
 test('protocol: a skill is named by where it is and its folder, never a path', () => {
   const v = PROTOCOL_VERSION;
+  assert.ok(parseToExtension({ v, requestId: 'r0', type: 'skills.off', payload: { place: 'personal', id: 'deploy' } }));
   assert.deepEqual(parseToExtension({ v, requestId: 'r1', type: 'skills.add', payload: { place: 'offered', id: 'wiki-page' } }), {
     v,
     requestId: 'r1',
@@ -66,4 +67,29 @@ test('protocol: the Overview accepts the skills table and nothing that strays fr
   assert.ok(parseToWebview(state({ status: 'ready', installed: true, rows: rowsNow, problem: null })));
   assert.equal(parseToWebview(state({ status: 'ready', installed: true, rows: [{ ...rowsNow[0], id: '../a' }], problem: null })), undefined);
   assert.equal(parseToWebview(state({ status: 'ready', installed: true, rows: [{ ...rowsNow[0], path: '/x' }], problem: null })), undefined);
+});
+
+test('skills: a switch changes only its own line of the local settings, and leaves a file it cannot read alone', () => {
+  const was = '{\n  "permissions": { "allow": ["Bash(npm *)"] },\n  "skillOverrides": { "other": "name-only" }\n}\n';
+  const off = withOverride(was, 'deploy', 'off');
+  assert.ok('text' in off);
+  assert.deepEqual(JSON.parse(off.text), { permissions: { allow: ['Bash(npm *)'] }, skillOverrides: { other: 'name-only', deploy: 'off' } });
+  const back = withOverride(off.text, 'deploy', null);
+  assert.ok('text' in back);
+  assert.deepEqual(JSON.parse(back.text), JSON.parse(was));
+  const only = withOverride(null, 'deploy', 'off');
+  assert.ok('text' in only);
+  assert.equal(only.text, '{\n  "skillOverrides": {\n    "deploy": "off"\n  }\n}\n');
+  const empty = withOverride(only.text, 'deploy', null);
+  assert.ok('text' in empty);
+  assert.equal(empty.text, '{}\n');
+  for (const bad of ['// a comment\n{}', '[]', '{"skillOverrides":"off"}']) assert.ok('problem' in withOverride(bad, 'deploy', 'off'), bad);
+});
+
+test('skills: switching on says "on" locally only when the shared settings would keep the skill off', () => {
+  assert.equal(switchTo(true, undefined), 'off');
+  assert.equal(switchTo(false, undefined), null);
+  assert.equal(switchTo(false, 'on'), null);
+  assert.equal(switchTo(false, 'off'), 'on');
+  assert.equal(switchTo(false, 'name-only'), 'on');
 });

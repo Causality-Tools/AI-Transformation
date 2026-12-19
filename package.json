@@ -359,7 +359,7 @@
             "type": "string",
             "default": "",
             "scope": "machine",
-            "markdownDescription": "A folder on this computer with your team’s own `ORG_BRIEFING.md` and `.claude/skills`, such as a clone of your team’s template. **Set Up Claude** copies them into each project."
+            "markdownDescription": "A folder on this computer with your team’s own `ORG_BRIEFING.md` and `.claude/skills`, such as a clone of your team’s template: **Set Up Claude** copies them into each project. It can also be a skills library, which keeps each skill in a top-level `skills` folder: those are offered in **Agent Skills**, and copied only when switched on."
           }
         }
       }

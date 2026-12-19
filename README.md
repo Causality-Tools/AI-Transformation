@@ -167,7 +167,8 @@ project is, from the [project file](#the-project-file). It writes these into you
 - **The Claude card** says what Claude can and cannot see: repositories, wikis, backlog, pull requests and pipelines.
 - **GitHub:** Claude reads code, wikis and history from your clones. It has no connection for pull requests and issues yet.
 - **Your team's own rules and skills.** **Use a team folder** names a folder with an `ORG_BRIEFING.md` and `.claude/skills`, such as a
-  clone of your team's template. They are copied into each project you set up.
+  clone of your team's template. They are copied into each project you set up. A skills library, which keeps each skill in a
+  top-level `skills` folder, can be named here too: its skills are offered in Agent Skills and copied only when switched on.
 - **Off for `restricted` projects.** Claude Code sends what it reads to Anthropic, through your own Claude account.
 
 ### Agent Skills
@@ -180,7 +181,8 @@ you could give it:
 |---|---|---|
 | This project | `.claude/skills` in the project's folder | Edit |
 | Your own | `.claude/skills` in your home folder. Claude Code uses yours when the project has one of the same name | Edit |
-| Your team's folder | The [team folder](#claude), if you named one | Read, or switch on |
+| Your team's folder | `.claude/skills` in the [team folder](#claude), if you named one | Read, or switch on |
+| Skills library | The team folder's own top-level `skills` folder, if it has one | Read, or switch on |
 | AI Transformation | Skills that come with this extension | Read, or switch on |
 
 - **AI Transformation offers five**, written for projects set up here: **project-map** (where everything is), **wiki-page** (a

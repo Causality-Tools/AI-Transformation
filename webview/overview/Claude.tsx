@@ -118,7 +118,7 @@ export function ClaudeCard({ state, act }: { state: ClaudeState; act: (type: Ove
               {state.team ? 'Change the team folder' : 'Use a team folder'}
             </button>
           </div>
-          {!state.team && <p className="definition">A team folder holds your team’s own briefing and skills, to copy into each project.</p>}
+          {!state.team && <p className="definition">A team folder holds your team’s own briefing and skills, to copy into each project. A skills library can be named here too: its skills are offered in Agent Skills, and copied only when switched on.</p>}
         </>
       )}
       <footer className="card-foot">Source: files in this folder. Whether Claude Code has approved the connection cannot be seen from here.</footer>

@@ -255,14 +255,14 @@ export class ClaudeSource implements vscode.Disposable {
     const picked = await vscode.window.showOpenDialog({
       canSelectFiles: false,
       canSelectFolders: true,
-      title: 'The folder with your team’s ORG_BRIEFING.md and .claude/skills',
+      title: 'The folder with your team’s ORG_BRIEFING.md and .claude/skills, or a skills library',
       openLabel: 'Use This Folder',
     });
     const dir = picked?.[0]?.fsPath;
     if (!dir) return;
     const offer = await readTeam(dir, dir);
-    if (!offer.briefing && !offer.skills.length) {
-      void vscode.window.showWarningMessage('That folder has no ORG_BRIEFING.md and no .claude/skills, so there is nothing to take from it.');
+    if (!offer.briefing && !offer.skills.length && !(await isLibrary(dir))) {
+      void vscode.window.showWarningMessage('That folder has no ORG_BRIEFING.md, no .claude/skills and no skills folder of its own, so there is nothing to take from it.');
       return;
     }
     await config.update(SETTING, dir, vscode.ConfigurationTarget.Global);
@@ -317,6 +317,14 @@ async function readTeam(dir: string, folder: string): Promise<TeamFolder> {
   const have = [];
   for (const name of skills) if (await exists(join(folder, SKILLS, name))) have.push(name);
   return { briefing: 'text' in briefing ? briefing.text : null, skills, have };
+}
+
+/** Whether a folder keeps skills as a library does: each in its own folder under a top-level `skills`. Those are
+ *  offered in Agent Skills and copied one at a time; Set Up Claude never copies them. */
+async function isLibrary(dir: string): Promise<boolean> {
+  const found = await readdir(join(dir, 'skills'), { withFileTypes: true }).catch(() => []);
+  for (const e of found.slice(0, 400)) if (SKILL.test(e.name) && (await exists(join(dir, 'skills', e.name, 'SKILL.md')))) return true;
+  return false;
 }
 
 /** Copies a skill's plain files. Links are not followed, and nothing already there is replaced. */

@@ -1,4 +1,4 @@
-// Agent Skills: reads the skills Claude Code would find for the open project, the person's own, the team's and ours,
+// Agent Skills: reads the skills Claude Code would find for the open project, the person's own, the team's, a library's and ours,
 // and keeps the table up to date as they change. Switching on a skill the project does not have copies its folder into
 // the project, after a yes the first time.
 // Nothing here contacts anything or sends a request.
@@ -10,6 +10,7 @@ import * as vscode from 'vscode';
 import { copySkill, plain, teamDir } from './claudeSource.mts';
 import type { ProjectSource } from './projectSource.mts';
 import {
+  LIBRARY_DIR,
   LOCAL_SETTINGS,
   MAX_PER_PLACE,
   MAX_SKILL_CHARS,
@@ -107,10 +108,11 @@ export class SkillSource implements vscode.Disposable {
     else if (found.status === 'ready') {
       const { folder } = found;
       const team = teamDir();
-      const [project, personal, fromTeam, offered, shared, local] = await Promise.all([
+      const [project, personal, fromTeam, library, offered, shared, local] = await Promise.all([
         skillsIn(folder),
         skillsIn(personalDir(), 'skills'),
         team ? skillsIn(team) : [],
+        team ? skillsIn(team, LIBRARY_DIR) : [],
         skillsIn(this.#offered, ''),
         plain(folder, SHARED_SETTINGS),
         plain(folder, LOCAL_SETTINGS),
@@ -121,7 +123,7 @@ export class SkillSource implements vscode.Disposable {
       state = {
         ...state,
         status: 'ready',
-        rows: skillRows({ project, personal, team: fromTeam, offered, overrides: 'overrides' in read ? read.overrides : {} }),
+        rows: skillRows({ project, personal, team: fromTeam, library, offered, overrides: 'overrides' in read ? read.overrides : {} }),
         problem: problem ?? ('problem' in read ? read.problem : null),
       };
     }
@@ -146,6 +148,10 @@ export class SkillSource implements vscode.Disposable {
       case 'team': {
         const team = teamDir();
         return team && join(team, ...SKILLS_DIR.split('/'), row.id);
+      }
+      case 'library': {
+        const team = teamDir();
+        return team && join(team, LIBRARY_DIR, row.id);
       }
       case 'offered':
         return join(this.#offered, row.id);

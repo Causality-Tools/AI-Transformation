@@ -7,8 +7,10 @@
 // person in one project by `skillOverrides` in that project's .claude/settings.local.json, the file Claude Code's own
 // /skills menu writes; .claude/settings.json can switch one off for everybody, and the local file wins.
 
-/** Where a skill is: in the project, the person's own, in the team's folder, or offered by AI Transformation. */
-export const PLACES = ['project', 'personal', 'team', 'offered'] as const;
+/** Where a skill is: in the project, the person's own, in the team's folder (its .claude/skills, which Set Up Claude
+ *  copies into every project, or its top-level skills folder, a library that is only offered), or offered by AI
+ *  Transformation. */
+export const PLACES = ['project', 'personal', 'team', 'library', 'offered'] as const;
 export type Place = (typeof PLACES)[number];
 
 /** On; off; or limited, when a settings file gives Claude Code another of its choices, such as "name-only". */
@@ -20,6 +22,8 @@ export const SKILL_SETUPS = ['reading', 'noProject', 'restricted', 'ready'] as c
 /** A skill's folder name. Also what the webview sends back: never a path. */
 export const SKILL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 export const SKILLS_DIR = '.claude/skills';
+/** Where a skills library keeps its skills, at the top of its folder. */
+export const LIBRARY_DIR = 'skills';
 export const LOCAL_SETTINGS = '.claude/settings.local.json';
 export const SHARED_SETTINGS = '.claude/settings.json';
 export const MAX_PER_PLACE = 50;
@@ -189,7 +193,7 @@ export function switchTo(off: boolean, shared: string | undefined): 'on' | 'off'
 }
 
 /** The rows of the table: the project's skills, the person's own, then those that could be added. */
-export function skillRows(input: { project: Found[]; personal: Found[]; team: Found[]; offered: Found[]; overrides: Record<string, string> }): SkillRow[] {
+export function skillRows(input: { project: Found[]; personal: Found[]; team: Found[]; library: Found[]; offered: Found[]; overrides: Record<string, string> }): SkillRow[] {
   const rows: SkillRow[] = [];
   const named = (place: Place, f: Found) => {
     const { name, description, category } = readSkill(f.text);
@@ -208,7 +212,7 @@ export function skillRows(input: { project: Found[]; personal: Found[]; team: Fo
   for (const s of project) rows.push({ ...s, ...switched(s.name), usedInstead: mine.has(s.name) });
   for (const s of personal) rows.push({ ...s, ...switched(s.name), usedInstead: false });
   const offered = new Set<string>();
-  for (const place of ['team', 'offered'] as const) {
+  for (const place of ['team', 'library', 'offered'] as const) {
     for (const f of input[place]) {
       const s = named(place, f);
       if (here.has(f.id) || here.has(s.name) || offered.has(f.id)) continue;

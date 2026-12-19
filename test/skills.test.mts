@@ -8,7 +8,7 @@ import { claudeLink } from '../src/studio/teamBrief.mts';
 
 const skill = (name: string, description: string) => `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`;
 const found = (id: string, text: string | null = skill(id, `Does ${id}.`)): Found => ({ id, text });
-const rows = (over: Partial<Parameters<typeof skillRows>[0]> = {}) => skillRows({ project: [], personal: [], team: [], offered: [], overrides: {}, ...over });
+const rows = (over: Partial<Parameters<typeof skillRows>[0]> = {}) => skillRows({ project: [], personal: [], team: [], library: [], offered: [], overrides: {}, ...over });
 
 test('skills: the name and description are read from the top of SKILL.md, plain, quoted or folded', () => {
   assert.deepEqual(readSkill(skill('wiki-page', 'Edits a wiki page.')), { name: 'wiki-page', description: 'Edits a wiki page.', category: null });
@@ -168,4 +168,15 @@ test('protocol: a category switch names the category and nothing else', () => {
   for (const payload of [{}, { category: 7 }, { category: 'x'.repeat(41) }, { category: 'a\nb' }, { category: 'Analyse', names: ['deploy'] }, { category: 'Analyse', id: 'deploy' }]) {
     assert.equal(parseToExtension({ v, requestId: 'c3', type: 'skills.allOn', payload }), undefined, JSON.stringify(payload));
   }
+});
+
+test('skills: a library\'s skills are offered, after the team\'s and before ours, each listed once', () => {
+  const got = rows({ project: [found('have')], team: [found('shared')], library: [found('shared'), found('have'), found('forecast')], offered: [found('forecast'), found('backlog')] });
+  assert.deepEqual(got.map((r) => [r.place, r.id, r.state]), [
+    ['project', 'have', 'on'],
+    ['team', 'shared', 'notAdded'],
+    ['library', 'forecast', 'notAdded'],
+    ['offered', 'backlog', 'notAdded'],
+  ]);
+  assert.ok(parseToExtension({ v: PROTOCOL_VERSION, requestId: 'l1', type: 'skills.on', payload: { place: 'library', id: 'forecast' } }));
 });

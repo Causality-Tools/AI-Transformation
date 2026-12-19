@@ -17,6 +17,7 @@ const FROM: Record<Place, string> = {
   project: 'This project',
   personal: 'Your own',
   team: 'Your team’s folder',
+  library: 'Skills library',
   offered: 'AI Transformation',
 };
 /** The filter's name for skills whose SKILL.md gives no category. */
@@ -75,7 +76,7 @@ export function SkillsCard({ state, nav }: { state: SkillsState; nav: SkillsNav 
             <span className="metric-value">{on}</span>
             <span className="metric-label">of {plural(used.length, 'skill', 'skills')} Claude Code finds here switched on</span>
           </p>
-          {offered > 0 && <p className="muted">{plural(offered, 'more skill', 'more skills')} to switch on, from your team or AI Transformation.</p>}
+          {offered > 0 && <p className="muted">{plural(offered, 'more skill', 'more skills')} to switch on, from your team, a skills library or AI Transformation.</p>}
           {state.problem && <p className="result-warn">{state.problem}</p>}
           <button type="button" className="button button-quiet" onClick={nav.list}>
             Show all skills

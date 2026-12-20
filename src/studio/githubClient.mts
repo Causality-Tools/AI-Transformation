@@ -63,7 +63,7 @@ export const QUESTIONS = {
     }
   }
 }
-fragment Issue on Issue { number title state stateReason assignees(first: ${MAX_ASSIGNEES}) { nodes { login } } }`,
+fragment Issue on Issue { number title state stateReason(enableDuplicate: true) assignees(first: ${MAX_ASSIGNEES}) { nodes { login } } }`,
   /** One milestone's issues, open and closed, the ones that changed last first. */
   milestone: `query ($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
@@ -75,12 +75,12 @@ fragment Issue on Issue { number title state stateReason assignees(first: ${MAX_
     }
   }
 }
-fragment Issue on Issue { number title state stateReason assignees(first: ${MAX_ASSIGNEES}) { nodes { login } } }`,
+fragment Issue on Issue { number title state stateReason(enableDuplicate: true) assignees(first: ${MAX_ASSIGNEES}) { nodes { login } } }`,
   /** One issue, with its text. */
   issue: `query ($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     issue(number: $number) {
-      number title state stateReason body updatedAt
+      number title state stateReason(enableDuplicate: true) body updatedAt
       assignees(first: ${MAX_ASSIGNEES}) { nodes { login } }
       milestone { title }
       labels(first: ${MAX_LABELS}) { nodes { name } }

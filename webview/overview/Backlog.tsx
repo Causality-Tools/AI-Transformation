@@ -35,6 +35,9 @@ const WORDS = {
   github: { category: ISSUE, one: 'issue', many: 'issues', sprint: 'milestone', open: 'Open issues', done: 'closed' },
 } as const;
 
+/** What is said when there is nothing to list. */
+const nothing = (host: Host, sprint: Sprint | null) => (sprint ? `No ${WORDS[host].many} in this ${WORDS[host].sprint}.` : `No open ${WORDS[host].many}.`);
+
 function Dates({ sprint }: { sprint: Sprint }) {
   if (!sprint.end) return null;
   return (
@@ -133,7 +136,7 @@ export function BacklogCard({ state, nav, page = false }: { state: BacklogState;
         <>
           {ready.sprint && <Dates sprint={ready.sprint} />}
           {ready.inScope === 0 ? (
-            <p className="muted">{ready.sprint ? `No ${words.many} in this ${words.sprint}.` : `No open ${words.many}.`}</p>
+            <p className="muted">{nothing(host, ready.sprint)}</p>
           ) : (
             <>
               <p className="metric">
@@ -177,6 +180,7 @@ export function BacklogList({ state, nav }: { state: Ready; nav: BacklogNav }) {
         <Refresh state={state} type="backlog.refresh" act={nav.act} />
         <Choice act={nav.act} />
       </div>
+      {state.inScope === 0 && <p className="muted">{nothing(nav.host, state.sprint)}</p>}
       {state.byCategory.map(({ category, count }) => (
         <div key={category}>
           <h3>

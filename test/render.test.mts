@@ -318,6 +318,40 @@ test('render: the list and an item are text, reachable by buttons, and give way 
   assert.equal(ui.savedScreens([home, { kind: 'item', id: 'x' }]), undefined);
 });
 
+test('render: a backlog on GitHub speaks of issues, open or closed, and the page can change or remove it', () => {
+  const issue = (id: number, title: string, state: string, category: 'proposed' | 'completed') => ({ id, type: 'Issue', title, state, category, assignedTo: null });
+  const sprint = { name: 'Sprint 12', start: null, end: '2026-12-16' };
+  const page = { sprint, items: [issue(21, 'Book a visit', 'Open', 'proposed'), issue(23, 'Read the log', 'Closed as completed', 'completed'), issue(26, 'Tidy up', 'Closed', 'completed')], more: false };
+  const ready = (p: typeof page | { sprint: null; items: []; more: false }) => ({ status: 'ready', source: 'GitHub, example-org/tools', observedAt: '2026-12-15T12:00:00.000Z', refreshing: false, outOfDate: null, ...counted(p) }) as const;
+  const project = (backlog: 'azure' | 'github' | null) => ({ status: 'ready', name: 'Project Atlas', classification: 'internal', backlog }) as const;
+  const view = (saved: unknown[], backlog: BacklogState, on: 'azure' | 'github' | null = 'github', initialItem?: ItemState) =>
+    render(ui.App, { saved: ui.savedScreens(saved), initialItem, initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', project: project(on), backlog }) });
+  const home = { kind: 'overview' };
+
+  const card = view([home], ready(page));
+  for (const text of ['Sprint 12', 'Due ', '<span class="metric-value">2</span><span class="metric-label">of 3 issues closed</span>', '1</span> open', '2</span> closed', 'See the 3 issues', 'open milestone due next']) assert.ok(card.includes(text), text);
+  assert.ok(!/not started|in progress|done</.test(card) && !card.includes('Change the backlog'), 'Azure’s words, or the choice on the Overview');
+  const list = view([home, { kind: 'backlog' }], ready(page));
+  assert.ok(list.includes('>Change the backlog</button>') && list.includes('>Remove it</button>') && list.includes('2 closed'));
+  const detail = { ...issue(21, 'Book a visit', 'Open', 'proposed'), iteration: 'Sprint 12', area: '', tags: ['bug'], parent: null, changedAt: null, description: 'What it needs', criteria: '', cut: false };
+  const one = view([home, { kind: 'backlog' }, { kind: 'item', id: 21 }], ready(page), 'github', { id: 21, detail, problem: null });
+  for (const text of ['Issue 21: Book a visit', '<span aria-current="page">Issue 21</span>', 'Milestone', 'Labels', 'Open on GitHub']) assert.ok(one.includes(text), text);
+  assert.ok(!/Area|Acceptance criteria|Open in Azure DevOps/.test(one));
+
+  // Nothing to list is said, on the card and on the page, in each host's words.
+  const empty = ready({ sprint: null, items: [], more: false });
+  assert.ok(view([home], empty).includes('No open issues.') && view([home, { kind: 'backlog' }], empty).includes('No open issues.'));
+  assert.ok(view([home, { kind: 'backlog' }], ready({ ...page, items: [] } as never)).includes('No issues in this milestone.'));
+  assert.ok(view([home, { kind: 'backlog' }], { ...empty, source: 'Azure DevOps, Atlas' }, 'azure').includes('No open items.'));
+
+  // Signed out, the page offers GitHub's own sign-in and the choice; with none named, only the way to choose one.
+  const out = view([home, { kind: 'backlog' }], { status: 'signedOut', source: 'GitHub, example-org/tools', note: null });
+  assert.ok(out.includes('Connect to GitHub') && out.includes('no read-only choice') && out.includes('>Change the backlog</button>'));
+  assert.ok(!view([home], { status: 'signedOut', source: 'GitHub, example-org/tools', note: null }).includes('Change the backlog'));
+  const none = view([home, { kind: 'backlog' }], { status: 'absent', why: 'notListed' }, null);
+  assert.ok(none.includes('>Choose a backlog</button>') && !none.includes('Change the backlog'));
+});
+
 const PULL: Pull = { key: 'p0-41', host: 'azure', number: 41, repository: 'web', title: 'Add <script> bookings', status: 'open', draft: false, conflicts: true, review: 'awaiting', author: 'Developer A', from: 'feature/one', into: 'main', openedAt: '2026-12-14T09:00:00.000Z', mergedAt: null };
 
 test('render: pull requests show counts with their meaning, what was not read, and one in full', () => {

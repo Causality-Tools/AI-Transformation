@@ -65,9 +65,9 @@ export interface Origin {
 
 /** The skills library on GitHub, as it was last read: when, and whether it could be. Nothing of it is a secret, and
  *  none of it names a folder. */
-export const LIBRARY_STATES = ['off', 'signedOut', 'reading', 'ready', 'failed'] as const;
+export const LIBRARY_STATES = ['off', 'reading', 'ready', 'failed'] as const;
 export interface LibraryView {
-  /** Off for a project that is not set up or is restricted; signed out until the person connects to GitHub. */
+  /** Off for a project that is not set up or is restricted; otherwise read with no sign-in, as it is public. */
   status: (typeof LIBRARY_STATES)[number];
   /** When it was last read, or when reading it last failed. */
   at: string | null;

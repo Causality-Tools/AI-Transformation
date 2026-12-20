@@ -132,7 +132,7 @@ page. You cannot approve, merge or comment from here.
 - **Each has its own sign-in.** Azure DevOps uses your Microsoft work account. GitHub uses your GitHub account, through VS Code.
   Connect one or both; the card says which repositories are not read.
 - **GitHub will ask you to allow more than this needs.** It has no read-only choice that covers private repositories, so its
-  page says that repositories can be changed too. This extension sends GitHub two fixed questions and nothing else.
+  page says that repositories can be changed too. This extension asks GitHub, as you, only fixed questions that read.
 
 - **"Awaiting review"** means open, not a draft, with nobody asking for changes and an approval still missing. More may be
   asked for before it can merge.
@@ -180,7 +180,7 @@ you could give it, in tables: **Directly installed** first, then one for each ca
 |---|---|---|
 | This workspace | `.claude/skills` in the project's folder | Edit |
 | Your own | `.claude/skills` in your home folder. Claude Code uses yours when the project has one of the same name | Edit |
-| Skills library | The `skills` folder of the GitHub repository `Causality-Tools/Agentic-Skills-Library`, read with your own GitHub account | Read, or switch on |
+| Skills library | The `skills` folder of the GitHub repository `Causality-Tools/Agentic-Skills-Library`, which is public: read with no sign-in | Read, or switch on |
 | AI Transformation | Skills that come with this extension | Read, or switch on |
 
 What is in the workspace without having come from a source, and your own, are **Directly installed**. A skill copied from the
@@ -191,9 +191,12 @@ library or from this extension stands in its category's table.
   (why a run failed). Each reads first and asks before it changes anything. They are in [`skills/`](skills).
 - **Every skill has one switch.** Switching on one the project does not have copies its folder into the project's
   `.claude/skills` first; you are asked the first time in a project. Nothing there is replaced.
-- **The skills library is read from GitHub** once you press **Connect to GitHub**: read only, at the time the page shows, and
-  again when you ask. Switching one of its skills on fetches its text files at the commit that was read; a picture or a link in
-  it is left out, and a name that could lead out of its folder refuses the skill.
+- **The skills library is read from GitHub with no sign-in**, because it is public: every skill in it is listed, when the
+  Studio first shows a project and again when you ask. A read is two questions of GitHub's API, which answers 60 an hour from
+  a computer with no sign-in, then each `SKILL.md`, kept so that reading again fetches only what changed. Only if GitHub will
+  not answer that way, and you have connected to GitHub, is it read with your own account. Switching one of its skills on
+  fetches its text files at the commit that was read; a picture or a link in it is left out, and a name that could lead out
+  of its folder refuses the skill.
 - **A copy remembers where it came from**, in `.skill-origin.json` beside its `SKILL.md`: the source and a fingerprint of its
   files, and for the library the repository and commit, never a folder on your computer. The table says when it is newer there or changed here. **Update** makes an unchanged
   copy the same as its source; one you changed is never written over, and **Compare with Claude** asks Claude to show the differences.
@@ -432,7 +435,7 @@ checked with the packed extension installed in a spare profile (`--user-data-dir
 
 No test signs in to Microsoft or GitHub, or contacts Azure DevOps or GitHub. The unit tests give the readers made-up answers
 (`test/fakeAzure.mts`, `test/fakeGitHub.mts`), the skills library included, and the host suite checks that nothing is asked
-for before **Connect**.
+for before **Connect** but the public skills library, with no sign-in.
 
 A script cannot click, so after a change also check by hand:
 

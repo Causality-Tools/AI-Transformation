@@ -8,9 +8,9 @@ import { test } from 'node:test';
 import type { Access } from '../src/studio/http.mts';
 import { ProviderError } from '../src/studio/provider.mts';
 import { copySkill, hashSkill, replaceSkill, stageSkill } from '../src/studio/skillFiles.mts';
-import { LIBRARY, SkillLibrary, filesOf, type Where } from '../src/studio/skillLibrary.mts';
-import { ORIGIN_FILE, driftOf, readOrigin, skillRows } from '../src/studio/skills.mts';
-import { fakeGitHub, type Asked } from './fakeGitHub.mts';
+import { LIBRARY, OpenLibrary, SkillLibrary, choose, filesOf, treeOf, type Entry, type Where } from '../src/studio/skillLibrary.mts';
+import { MAX_SKILL_BYTES, MAX_SKILL_CHARS, ORIGIN_FILE, driftOf, readOrigin, skillRows } from '../src/studio/skills.mts';
+import { fakeGitHub, fakeOpenGitHub, type Asked, type Files } from './fakeGitHub.mts';
 
 const WHERE: Where = { owner: 'example-org', name: 'made-up-skills', branch: 'main', folder: 'skills' };
 const COMMIT = 'a1'.repeat(20);
@@ -168,4 +168,110 @@ test('skill library: a fetched skill is written to a folder of its own, copied w
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+// The library is public, so it is read as anyone may read it: no sign-in, two questions of GitHub's API, then files.
+const OPEN_FILES = (): Files => ({
+  'forecast/SKILL.md': SKILL,
+  'forecast/scripts/run.py': 'print("made up")\r\n',
+  'forecast/scripts/logo.png': new Uint8Array([137, 80, 78, 71, 0, 1]),
+  'forecast/.DS_Store': 'x',
+  'chart/SKILL.md': SKILL.replace('forecast', 'chart'),
+  'README.md': 'Not a skill.',
+  'notes/readme.md': 'A folder with no SKILL.md.',
+});
+const made = (n: number) => `${n}`.padStart(40, 'b');
+const EXTRA = [
+  { path: 'linked', mode: '040000', type: 'tree', sha: made(1) },
+  { path: 'linked/SKILL.md', mode: '120000', type: 'blob', sha: made(2), size: 9 },
+  { path: 'bad name', mode: '040000', type: 'tree', sha: made(3) },
+  { path: 'bad name/SKILL.md', mode: '100644', type: 'blob', sha: made(4), size: 9 },
+  { path: 'huge', mode: '040000', type: 'tree', sha: made(5) },
+  { path: 'huge/SKILL.md', mode: '100644', type: 'blob', sha: made(6), size: MAX_SKILL_CHARS + 1 },
+  { path: 'forecast/shortcut', mode: '120000', type: 'blob', sha: made(7), size: 8 },
+  { path: 'forecast/vendor', mode: '160000', type: 'commit', sha: made(8) },
+];
+
+function openLibrary(files: () => Files | null = OPEN_FILES, answer?: (url: string) => { status?: number; headers?: Record<string, string>; body?: unknown } | Error | undefined) {
+  const texts = new Map<string, string | null>();
+  const { fetch, asked } = fakeOpenGitHub(WHERE, files, { extra: EXTRA, answer: answer && ((a) => answer(a.url)) });
+  return { lib: new OpenLibrary(fetch, texts, WHERE), asked, texts };
+}
+
+test('skill library, with no sign-in: every skill at one commit, with its SKILL.md and Git’s name for its folder; reading again fetches only what changed', async () => {
+  let files = OPEN_FILES();
+  const { lib, asked } = openLibrary(() => files);
+  const listing = await lib.list(signal());
+  assert.equal(lib.repo, 'example-org/made-up-skills');
+  assert.match(listing.commit, /^[0-9a-f]{40}$/);
+  // A folder holding a SKILL.md that is a file, with a name a skill may have; one too large to show is listed without its text.
+  assert.deepEqual(listing.skills.map((k) => [k.id, k.text?.split('\n')[1] ?? null]), [['chart', 'name: chart'], ['forecast', 'name: forecast'], ['huge', null]]);
+  assert.ok(listing.skills.every((k) => /^[0-9a-f]{40}$/.test(k.tree)));
+  // Two questions of GitHub's API, then each SKILL.md from where GitHub serves files. Never a sign-in.
+  const api = `https://api.github.com/repos/example-org/made-up-skills/`;
+  const raw = `https://raw.githubusercontent.com/example-org/made-up-skills/${listing.commit}/skills/`;
+  assert.deepEqual(asked.map((a) => a.url), [`${api}commits/main`, `${api}git/trees/${listing.commit}:skills?recursive=1`, `${raw}chart/SKILL.md`, `${raw}forecast/SKILL.md`]);
+  assert.ok(asked.every((a) => a.headers['User-Agent'] === 'AI-Transformation' && !Object.keys(a.headers).some((h) => /authori[sz]ation|cookie/i.test(h))));
+  // Read again: nothing changed, so no file is fetched; one changed, so only it is.
+  asked.length = 0;
+  await lib.list(signal());
+  assert.equal(asked.length, 2);
+  files = { ...files, 'chart/SKILL.md': `${files['chart/SKILL.md']}\nMore.\n` };
+  asked.length = 0;
+  const again = await lib.list(signal());
+  assert.deepEqual(asked.map((a) => a.url.split('/').slice(-2).join('/')), ['commits/main', `trees/${again.commit}:skills?recursive=1`, 'chart/SKILL.md']);
+  assert.notEqual(again.commit, listing.commit);
+  assert.notEqual(again.skills[0]!.tree, listing.skills[0]!.tree);
+  assert.equal(again.skills[1]!.tree, listing.skills[1]!.tree);
+});
+
+test('skill library, with no sign-in: one skill’s text files are fetched at its commit with no more of GitHub’s API; the rest is named, not taken', async () => {
+  const { lib, asked } = openLibrary();
+  const listing = await lib.list(signal());
+  asked.length = 0;
+  const { files, left } = await lib.skill(listing, 'forecast', signal());
+  assert.deepEqual(files, [
+    { path: 'SKILL.md', text: SKILL },
+    { path: 'scripts/run.py', text: 'print("made up")\r\n' },
+  ]);
+  assert.deepEqual(left.sort(), ['scripts/logo.png', 'shortcut (a link)', 'vendor (another repository)']);
+  assert.ok(asked.every((a) => a.url.startsWith(`https://raw.githubusercontent.com/example-org/made-up-skills/${listing.commit}/skills/forecast/`)));
+  await assert.rejects(lib.skill(listing, 'nothing', signal()), /not one the library can be asked for/);
+  await assert.rejects(lib.skill({ ...listing, commit: 'main' }, 'forecast', signal()), /not one the library can be asked for/);
+});
+
+test('skill library, with no sign-in: a name that could lead out, a skill far too large, a file other than Git names, or a list cut short refuses it', async () => {
+  const entry = (path: string, size = 10, more: Partial<Entry> = {}): Entry => ({ path, mode: '100644', type: 'blob', sha: made(9), size, ...more });
+  for (const bad of ['../x', 'a/../../x', 'C:x', 'a\\b']) assert.throws(() => choose([entry('SKILL.md'), entry(bad)], 'forecast'), /could lead out of its folder/, bad);
+  assert.throws(() => choose([entry('SKILL.md'), entry('data.bin', MAX_SKILL_BYTES)], 'forecast'), /far larger than expected/);
+  assert.throws(() => choose([entry('SKILL.md', 10, { size: null } as Partial<Entry>)], 'forecast'), /far larger than expected/);
+  assert.throws(() => choose([entry('run.py')], 'forecast'), /has no SKILL.md/);
+  assert.throws(() => choose([entry('SKILL.md'), entry('odd', 1, { type: 'tag' })], 'forecast'), /something unexpected/);
+  assert.throws(() => treeOf({ tree: [], truncated: true }), /far larger than expected/);
+  assert.throws(() => treeOf({ message: 'Not Found' }), /does not understand/);
+  // What GitHub serves must be the file Git names, or nothing is taken.
+  const { lib } = openLibrary(OPEN_FILES, (url) => (url.endsWith('/chart/SKILL.md') ? { body: 'Something else.' } : undefined));
+  await assert.rejects(lib.list(signal()), /GitHub sent something other than chart\/SKILL.md/);
+});
+
+test('skill library, with no sign-in: too many requests, a library no longer public, no connection or a redirect each say why', async () => {
+  const fails = async (answer: Parameters<typeof openLibrary>[1], files: () => Files | null = OPEN_FILES) => {
+    const { lib } = openLibrary(files, answer);
+    try {
+      await lib.list(signal());
+    } catch (err) {
+      assert.ok(err instanceof ProviderError);
+      return [err.failure, err.message];
+    }
+    assert.fail('it was read');
+  };
+  const [busy, why] = await fails(() => ({ status: 403, headers: { 'x-ratelimit-remaining': '0' } }));
+  assert.equal(busy, 'busy');
+  assert.match(why!, /too many requests from this computer without a sign-in.*connect to GitHub/);
+  assert.equal((await fails((url) => (url.startsWith('https://raw') ? { status: 429 } : undefined)))[0], 'busy');
+  assert.deepEqual(await fails(undefined, () => null), ['notFound', 'The skills library is not public on GitHub now, or has moved.']);
+  assert.equal((await fails(() => ({ status: 401 })))[0], 'notFound');
+  assert.equal((await fails(() => new TypeError('fetch failed')))[0], 'offline');
+  assert.equal((await fails(() => ({ status: 302, headers: { location: 'https://example.com/' } })))[0], 'unexpected');
+  assert.equal((await fails((url) => (url.endsWith('/commits/main') ? { body: 'not a commit' } : undefined)))[0], 'unexpected');
 });

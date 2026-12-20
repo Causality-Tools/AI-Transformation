@@ -47,6 +47,14 @@ exports.run = async function run() {
     }
   };
 
+  // The suite shares this process with the extension, so it sees anything the extension would ask the network for, and
+  // nothing reaches it: the public skills library would otherwise be read from the real GitHub.
+  const realFetch = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = (url, init) => {
+    asked.push({ url: String(url), headers: (init && init.headers) || {} });
+    return Promise.reject(new TypeError('not in a test'));
+  };
   try {
     await check('the extension activates and returns its markdown-it hook', async () => {
       const ext = vscode.extensions.getExtension(ID);
@@ -229,13 +237,7 @@ exports.run = async function run() {
       project.repositories[1].path = 'backend';
       project.repositories.push({ ...project.repositories[0], id: 'later', remote: `${project.repositories[0].remote}2`, path: 'clones/later' });
       fs.writeFileSync(file, JSON.stringify(project));
-      // The suite shares this process with the extension, so it sees anything the extension would ask the network for.
-      const realFetch = globalThis.fetch;
-      const asked = [];
-      globalThis.fetch = (url) => {
-        asked.push(String(url));
-        return Promise.reject(new TypeError('not in a test'));
-      };
+      const before = asked.length;
       try {
         const s = await wait((x) => x.project.status === 'ready' && x.repositories.items.filter((r) => r.status === 'ready').length === 2);
         assert.equal(s.project.name, project.displayName);
@@ -256,9 +258,13 @@ exports.run = async function run() {
         assert.deepEqual([s.pipelines.status, s.hosts.azure.connected, s.hosts.github.connected], ['signedOut', false, false]);
         for (const open of ['openBacklog', 'openPulls', 'openPipelines', 'openSkills']) await vscode.commands.executeCommand(`aiTransformation.${open}`);
         await sleep(500);
-        assert.deepEqual(asked, []);
-        // The skills library is on GitHub: offered, and not read until the person connects.
-        assert.equal((await wait((x) => x.skills.library.status === 'signedOut')).skills.library.problem, null);
+        // Nothing asked of Azure DevOps or GitHub as the person before they connect. Only the skills library, which is
+        // public, is read: from its two fixed places, with no sign-in. The network is closed here, so it says why not.
+        const now = asked.slice(before);
+        const LIB = ['https://api.github.com/repos/Causality-Tools/Agentic-Skills-Library/', 'https://raw.githubusercontent.com/Causality-Tools/Agentic-Skills-Library/'];
+        assert.ok(now.length && now.every((a) => LIB.some((at) => a.url.startsWith(at))), JSON.stringify(now.map((a) => a.url)));
+        assert.ok(now.every((a) => !Object.keys(a.headers).some((h) => /authori[sz]ation|cookie/i.test(h))), 'a sign-in was sent');
+        assert.match((await wait((x) => x.skills.library.status === 'failed')).skills.library.problem, /GitHub could not be reached/);
         // What Claude Code would need is worked out, and nothing is written until the person says so.
         const { claude } = await wait((x) => x.claude.status === 'ready' && x.claude.sights[0].reach === 'partly');
         assert.deepEqual(claude.sights.map((x) => [x.what, x.reach]).slice(0, 2), [['repositories', 'partly'], ['wikis', 'no']]);
@@ -277,7 +283,6 @@ exports.run = async function run() {
         fs.writeFileSync(file, '{}');
         await wait((x) => x.project.status === 'invalid' && x.repositories.from === 'window' && x.backlog.why === 'noProject' && x.pulls.why === 'noProject' && x.pipelines.why === 'noProject');
       } finally {
-        globalThis.fetch = realFetch;
         fs.rmSync(file, { force: true });
       }
       await wait((x) => x.project.status === 'none');
@@ -552,6 +557,7 @@ exports.run = async function run() {
       }
     });
   } finally {
+    globalThis.fetch = realFetch;
     fs.writeFileSync(path.join(ws, '..', 'result.json'), JSON.stringify({ checks }, null, 2));
   }
 

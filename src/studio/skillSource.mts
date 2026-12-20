@@ -1,18 +1,20 @@
 // Agent Skills: reads the skills Claude Code would find for the open project, the person's own, the team's, the skills
 // library's on GitHub and ours, and keeps the tables up to date as they change. Switching on a skill the project does
 // not have copies its folder into the project, after a yes the first time.
-// The skills library is read through the person's own GitHub sign-in, only once they have connected, and only with
-// the fixed questions in githubClient.mts; nothing else here contacts anything or sends a request.
+// The skills library is public on GitHub, so it is read with no sign-in, from GitHub's API and where GitHub serves its
+// files (OpenLibrary). Only if GitHub will not answer that way, and the person has connected to GitHub, is it read
+// through their own sign-in, with the fixed questions in githubClient.mts. Nothing else here contacts anything.
 
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
 import { plain, teamDir } from './claudeSource.mts';
+import { network } from './accounts.mts';
 import { GITHUB_PLACE, type GitHubAccounts } from './githubAccounts.mts';
 import { ProviderError } from './provider.mts';
 import { copySkill, hashSkill, replaceSkill, stageSkill } from './skillFiles.mts';
-import { SkillLibrary, type Listing } from './skillLibrary.mts';
+import { OpenLibrary, SkillLibrary, type Fetched, type Listing } from './skillLibrary.mts';
 import type { ProjectSource } from './projectSource.mts';
 import {
   LIBRARY_DIR,
@@ -85,10 +87,12 @@ export class SkillSource implements vscode.Disposable {
   readonly #github: GitHubAccounts;
   /** The extension's own folder for this person, where a skill to compare is put. */
   readonly #storage: string;
-  /** The skills library as last read, kept until the person signs out or reads it again. */
+  /** The skills library as last read, kept until it is read again or the project may not read it. */
   #listing: (Listing & { repo: string }) | undefined;
   #library: LibraryView = NO_LIBRARY;
-  /** The GitHub sign-in last seen, so that a new one reads the library again. */
+  /** What was read of each SKILL.md in the library, by Git's name for it, so reading again fetches only what changed. */
+  readonly #texts = new Map<string, string | null>();
+  /** The GitHub sign-in last seen, so that connecting reads again a library that could not be read without it. */
   #signedIn = '';
   /** The project the library was last allowed for, and whether it was. */
   #allowed = '';
@@ -131,10 +135,8 @@ export class SkillSource implements vscode.Disposable {
     const folder = found.status === 'ready' ? found.folder : undefined;
     // The library is read again only for another project, or one whose restriction changed.
     const allowed = `${folder ?? ''}:${this.#mayRead()}`;
-    if (allowed !== this.#allowed) {
-      this.#allowed = allowed;
-      this.#signedIn = '';
-    }
+    const again = allowed !== this.#allowed;
+    this.#allowed = allowed;
     if (folder !== this.#folder) {
       for (const w of this.#watchers.splice(0)) w.dispose();
       this.#folder = folder;
@@ -156,7 +158,7 @@ export class SkillSource implements vscode.Disposable {
         this.#teamWatchers = [watcher, watcher.onDidCreate(soon), watcher.onDidChange(soon), watcher.onDidDelete(soon)];
       }
     }
-    this.#signIn();
+    if (again) this.#readLibrary();
     void this.#read();
   }
 
@@ -166,40 +168,34 @@ export class SkillSource implements vscode.Disposable {
     return found.status === 'ready' && found.project.classification !== 'restricted';
   }
 
-  /** Reads the library when the person signs in, or in with another account; forgets it when they sign out. */
+  /** Reads the library for a project that may read it, with no sign-in; forgets it for one that may not. */
+  #readLibrary(): void {
+    if (this.#mayRead()) return void this.refresh();
+    this.#reading?.abort();
+    this.#listing = undefined;
+    this.#library = NO_LIBRARY;
+  }
+
+  /** Connecting to GitHub reads again a library that could not be read without a sign-in. */
   #signIn(): void {
-    if (!this.#mayRead()) {
-      this.#reading?.abort();
-      this.#listing = undefined;
-      this.#library = NO_LIBRARY;
-      return;
-    }
-    const { status, turn, note } = this.#github.state(GITHUB_PLACE);
+    const { status, turn } = this.#github.state(GITHUB_PLACE);
     const now = `${status}:${turn}`;
     if (now === this.#signedIn) return;
     this.#signedIn = now;
-    if (status === 'in') void this.refresh();
-    else {
-      this.#reading?.abort();
-      this.#listing = undefined;
-      this.#library = status === 'checking' ? { status: 'reading', at: null, problem: null } : { status: 'signedOut', at: null, problem: note };
-      void this.#read();
-    }
+    if (status === 'in' && this.#library.status === 'failed') void this.refresh();
   }
 
   /** Reads the skills library again. What was read before stays shown if this fails, with when and why it failed. */
   async refresh(): Promise<void> {
-    const access = this.#mayRead() ? this.#github.access(GITHUB_PLACE) : undefined;
-    if (!access) return;
+    if (!this.#mayRead()) return;
     this.#reading?.abort();
     const reading = (this.#reading = new AbortController());
     this.#library = { status: 'reading', at: null, problem: null };
     void this.#read();
-    const library = new SkillLibrary(access);
     try {
-      const listing = await library.list(reading.signal);
+      const listing = await this.#list(reading.signal);
       if (reading.signal.aborted) return;
-      this.#listing = { ...listing, repo: library.repo };
+      this.#listing = listing;
       this.#library = { status: 'ready', at: new Date().toISOString(), problem: null };
     } catch (err) {
       if (reading.signal.aborted) return;
@@ -208,6 +204,27 @@ export class SkillSource implements vscode.Disposable {
       this.#library = { status: 'failed', at: new Date().toISOString(), problem };
     }
     await this.#read();
+  }
+
+  /** The library with no sign-in; through the person's own only if GitHub will not answer without one and they have
+   *  connected to GitHub. */
+  async #list(signal: AbortSignal): Promise<Listing & { repo: string }> {
+    const open = new OpenLibrary(network, this.#texts);
+    try {
+      return { ...(await open.list(signal)), repo: open.repo };
+    } catch (err) {
+      const access = this.#viaSignIn(err);
+      if (!access) throw err;
+      const library = new SkillLibrary(access);
+      return { ...(await library.list(signal)), repo: library.repo };
+    }
+  }
+
+  /** The person's GitHub sign-in, for a read GitHub would not answer without one: too many from this computer, or a
+   *  library no longer public. */
+  #viaSignIn(err: unknown) {
+    const asks = err instanceof ProviderError && (err.failure === 'busy' || err.failure === 'notFound');
+    return asks ? this.#github.access(GITHUB_PLACE) : undefined;
   }
 
   #soon(): void {
@@ -299,10 +316,18 @@ export class SkillSource implements vscode.Disposable {
    *  computer's temporary folder. */
   async #fetch(id: string, into?: string): Promise<Staged> {
     const listing = this.#listing;
-    const access = this.#github.access(GITHUB_PLACE);
     const tree = listing?.skills.find((k) => k.id === id)?.tree;
-    if (!listing || !access || !tree) throw new Error('The skills library is not read now. Connect to GitHub, or read it again.');
-    const { files, left } = await new SkillLibrary(access).skill(listing.commit, id, AbortSignal.timeout(60_000));
+    if (!listing || !tree) throw new Error('The skills library is not read now. Read it again.');
+    const signal = AbortSignal.timeout(60_000);
+    // A library read through the sign-in is fetched through it too; one read without, through it only if GitHub asks.
+    const viaSignIn = async (err: unknown): Promise<Fetched> => {
+      const access = listing.files ? this.#viaSignIn(err) : this.#github.access(GITHUB_PLACE);
+      if (!access) throw err;
+      return new SkillLibrary(access).skill(listing.commit, id, signal);
+    };
+    const { files, left } = listing.files
+      ? await new OpenLibrary(network, this.#texts).skill(listing, id, signal).catch(viaSignIn)
+      : await viaSignIn(new Error('The skills library was read with a GitHub sign-in. Connect to GitHub again, or read it again.'));
     const root = into ?? (await mkdtemp(join(tmpdir(), 'ai-transformation-skill-')));
     if (into) await rm(into, { recursive: true, force: true });
     const dir = join(root, id);

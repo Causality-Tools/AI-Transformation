@@ -487,7 +487,7 @@ test('render: Agent Skills counts what Claude Code finds, and shows a table for 
     status: 'ready',
     installed: true,
     problem: null,
-    library: { status: 'signedOut', at: null, problem: null },
+    library: { status: 'reading', at: null, problem: null },
     rows: [
       { place: 'project', id: 'review', name: 'review', description: 'Reviews <b>a</b> change.', category: 'Delivery', state: 'on', setting: null, usedInstead: true, copied: null, drift: null },
       { place: 'project', id: 'deploy', name: 'deploy', description: null, category: null, state: 'off', setting: null, usedInstead: false, copied: null, drift: null },
@@ -537,8 +537,9 @@ test('render: Agent Skills counts what Claude Code finds, and shows a table for 
   assert.ok(copy('newer').includes('Newer in the skills library.') && copy('newer').includes('>Update<span'));
   assert.ok(copy('changed').includes('Changed here since it was copied.') && !copy('changed').includes('>Update<'));
   assert.ok(copy('both').includes('Changed here, and newer in the skills library.') && copy('both').includes('>Compare with Claude<span') && !copy('both').includes('>Update<'));
-  // The skills library on GitHub: the way to connect, when it was read, or when and why it could not be.
-  assert.ok(list.includes('The skills library is on GitHub') && list.includes('>Connect to GitHub</button>'));
+  // The skills library on GitHub is public: read with no sign-in, so nothing asks to connect. When it was read, or
+  // when and why it could not be.
+  assert.ok(list.includes('Reading the skills library on GitHub') && !list.includes('Connect to GitHub'));
   const at = '2026-12-20T09:00:00.000Z';
   const read = view([{ kind: 'skills' }], { library: { status: 'ready', at, problem: null } });
   assert.ok(read.includes('The skills library was read from GitHub at <time') && read.includes('>Read it again</button>') && !read.includes('Connect to GitHub'));

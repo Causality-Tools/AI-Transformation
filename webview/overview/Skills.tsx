@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { matches, shortly, type LibraryView, type SkillRow, type SkillState, type SkillsState, type Source } from '../../src/studio/skills.mts';
 import type { SkillAction } from '../../src/studio/protocol.mts';
 import { Time, plural } from '../shared.tsx';
-import { Connect, type Act } from './Live.tsx';
+import type { Act } from './Live.tsx';
 
 export interface SkillsNav {
   act: Act;
@@ -107,22 +107,11 @@ function About({ row }: { row: SkillRow }) {
   );
 }
 
-/** Where the skills library on GitHub stands: read when, or why not, and the way to sign in or read it again. */
+/** Where the skills library on GitHub stands: read when, or why not, and the way to read it again. */
 function Library({ library, act }: { library: LibraryView; act: Act }) {
   switch (library.status) {
     case 'off':
       return null;
-    case 'signedOut':
-      return (
-        <div className="notice" role="note">
-          <p>
-            The skills library is on GitHub, read with your own GitHub account. Connect to see its skills here. GitHub has no read-only choice, so its
-            page will ask for more than this needs; nothing there is ever changed from here.
-          </p>
-          {library.problem && <p>{library.problem}</p>}
-          <Connect host="github" named act={act} />
-        </div>
-      );
     case 'reading':
       return (
         <p className="muted" aria-busy="true">

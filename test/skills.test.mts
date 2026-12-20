@@ -79,10 +79,10 @@ test('protocol: the Overview accepts the skills table and nothing that strays fr
   assert.equal(parseToWebview(state({ status: 'ready', installed: true, rows: [{ ...rowsNow[0], path: '/x' }], problem: null, library })), undefined);
   // The skills library says when it was read, or why not, and names no folder or address.
   const at = '2026-12-20T09:00:00.000Z';
-  for (const ok of [{ status: 'signedOut', at: null, problem: 'Signing in was cancelled.' }, { status: 'ready', at, problem: null }, { status: 'failed', at, problem: 'No access.' }]) {
+  for (const ok of [{ status: 'reading', at: null, problem: null }, { status: 'ready', at, problem: null }, { status: 'failed', at, problem: 'No access.' }]) {
     assert.ok(parseToWebview(state({ status: 'ready', installed: true, rows: rowsNow, problem: null, library: ok })), JSON.stringify(ok));
   }
-  for (const bad of [{ status: 'lost', at: null, problem: null }, { status: 'ready', at: 'yesterday', problem: null }, { status: 'ready', at, problem: null, url: 'https://x' }, undefined]) {
+  for (const bad of [{ status: 'lost', at: null, problem: null }, { status: 'signedOut', at: null, problem: null }, { status: 'ready', at: 'yesterday', problem: null }, { status: 'ready', at, problem: null, url: 'https://x' }, undefined]) {
     assert.equal(parseToWebview(state({ status: 'ready', installed: true, rows: rowsNow, problem: null, library: bad })), undefined, JSON.stringify(bad));
   }
   assert.ok(parseToWebview(state({ status: 'ready', installed: true, rows: [{ ...rowsNow[1], place: 'github', copied: null }], problem: null, library })));

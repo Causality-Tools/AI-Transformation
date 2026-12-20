@@ -101,6 +101,9 @@ body {
 }
 
 h1 {
+  /* As wide as its words, so its focus ring is too. */
+  width: fit-content;
+  max-width: 100%;
   margin: 0;
   font-size: 2.2rem;
   font-weight: 600;

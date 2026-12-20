@@ -118,7 +118,8 @@ export class OverviewPanel {
     });
     panel.iconPath = tabIcon(extensionUri);
     OverviewPanel.current = new OverviewPanel(panel, root, sources);
-    OverviewPanel.current.go(screen);
+    // A new editor starts at the Overview, so it is told only of another page.
+    if (screen !== 'overview') OverviewPanel.current.go(screen);
   }
 
   private constructor(panel: vscode.WebviewPanel, root: vscode.Uri, sources: Sources) {

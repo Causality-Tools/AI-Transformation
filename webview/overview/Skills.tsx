@@ -74,14 +74,14 @@ export function SkillsCard({ state, nav }: { state: SkillsState; nav: SkillsNav 
             <span className="metric-value">{on}</span>
             <span className="metric-label">of {plural(used.length, 'skill', 'skills')} Claude Code finds here switched on</span>
           </p>
-          {offered > 0 && <p className="muted">{plural(offered, 'more skill', 'more skills')} to switch on, from your team, a skills library or AI Transformation.</p>}
+          {offered > 0 && <p className="muted">{plural(offered, 'more skill', 'more skills')} to switch on, from the skills library or AI Transformation.</p>}
           {state.problem && <p className="result-warn">{state.problem}</p>}
           <button type="button" className="button button-quiet" onClick={nav.list}>
             Show all skills
           </button>
         </>
       )}
-      <footer className="card-foot">Source: skill folders in this project, your own and your team’s, and the files that switch them</footer>
+      <footer className="card-foot">Source: skill folders in this workspace and your own, the skills library on GitHub, and the files that switch them</footer>
     </section>
   );
 }
@@ -316,7 +316,7 @@ export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav 
           </p>
         </>
       )}
-      <footer className="card-foot">Source: skill folders in this project, your own and your team’s, and the files that switch them</footer>
+      <footer className="card-foot">Source: skill folders in this workspace and your own, the skills library on GitHub, and the files that switch them</footer>
     </section>
   );
 }

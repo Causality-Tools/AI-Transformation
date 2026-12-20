@@ -359,7 +359,8 @@
             "type": "string",
             "default": "",
             "scope": "machine",
-            "markdownDescription": "A folder on this computer with your team’s own `ORG_BRIEFING.md` and `.claude/skills`, such as a clone of your team’s template: **Set Up Claude** copies them into each project. It can also be a skills library, which keeps each skill in a top-level `skills` folder: those are offered in **Agent Skills**, and copied only when switched on."
+            "markdownDescription": "A folder on this computer with your team’s own `ORG_BRIEFING.md` and `.claude/skills`, such as a clone of your team’s template: **Set Up Claude** copies them into each project. It can also be a skills library, which keeps each skill in a top-level `skills` folder: those are offered in **Agent Skills**, and copied only when switched on.",
+            "markdownDeprecationMessage": "Not used for now: everything AI Transformation sets up is the workspace’s own, and the skills library is read from GitHub. A folder named here is ignored, and this setting is left as it is."
           }
         }
       }

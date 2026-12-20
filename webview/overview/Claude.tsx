@@ -1,6 +1,6 @@
 // What Claude Code can see of the project, and what is still to set up for it.
 
-import type { ClaudeState, Part, PartState, Sight } from '../../src/studio/claude.mts';
+import { TEAM_FOLDER, type ClaudeState, type Part, type PartState, type Sight } from '../../src/studio/claude.mts';
 import type { OverviewAction } from '../../src/studio/protocol.mts';
 import { plural } from '../shared.tsx';
 
@@ -114,11 +114,13 @@ export function ClaudeCard({ state, act }: { state: ClaudeState; act: (type: Ove
                 Show Claude Code
               </button>
             )}
-            <button type="button" className="button button-quiet" onClick={() => act('claude.team')}>
-              {state.team ? 'Change the team folder' : 'Use a team folder'}
-            </button>
+            {TEAM_FOLDER && (
+              <button type="button" className="button button-quiet" onClick={() => act('claude.team')}>
+                {state.team ? 'Change the team folder' : 'Use a team folder'}
+              </button>
+            )}
           </div>
-          {!state.team && <p className="definition">A team folder holds your team’s own briefing and skills, to copy into each project. A skills library can be named here too: its skills are offered in Agent Skills, and copied only when switched on.</p>}
+          {TEAM_FOLDER && !state.team && <p className="definition">A team folder holds your team’s own briefing and skills, to copy into each project. A skills library can be named here too: its skills are offered in Agent Skills, and copied only when switched on.</p>}
         </>
       )}
       <footer className="card-foot">Source: files in this folder. Whether Claude Code has approved the connection cannot be seen from here.</footer>

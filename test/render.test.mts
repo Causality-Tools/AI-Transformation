@@ -332,8 +332,8 @@ test('render: pull requests show counts with their meaning, what was not read, a
   const card = view(ready);
   for (const text of ['<span class="metric-value">2</span><span class="metric-label">open</span>', '1 awaiting review · 1 merged in the last 14 days', 'Not read:', '<strong>api</strong>. No such repository.', 'See the 3 pull requests', 'Connected to Azure DevOps<button type="button" class="link">Disconnect', 'from anyone, and from each required reviewer']) assert.ok(card.includes(text), text);
   assert.equal(count(card, '>Disconnect<'), 1);
-  // The notice about there being no project file names GitHub; no sign-in to it is shown.
-  assert.ok(!card.replace(/<div class="notice".*?<\/div>/, '').includes('GitHub'));
+  // No repository of the project is on GitHub, so no sign-in to it is shown for pull requests.
+  assert.ok(!card.includes('Connect to GitHub') && !card.includes('on GitHub.'));
   assert.ok(view({ status: 'absent', why: 'notListed' }).includes('The project file lists no repository.'));
   assert.ok(view({ status: 'signedOut', source: 'x', note: null }).includes('One sign-in covers every card'));
 
@@ -470,7 +470,9 @@ test('the Overview: Claude’s card says what it can see, what is still to do, a
   };
   const base: ClaudeState = { status: 'ready', installed: true, team: false, sights: [{ what: 'backlog', reach: 'no', detail: 'No connection <yet>.' }], steps: [{ part: 'connection', state: 'missing', detail: 'Adds it.' }] };
   const fresh = card(base);
-  for (const text of ['Not set up', 'Set up Claude', 'Cannot see', 'No connection &lt;yet&gt;.', 'cannot be seen from here', 'Use a team folder']) assert.ok(fresh.includes(text), text);
+  for (const text of ['Not set up', 'Set up Claude', 'Cannot see', 'No connection &lt;yet&gt;.', 'cannot be seen from here']) assert.ok(fresh.includes(text), text);
+  // The team folder is parked: nothing on the card names one.
+  assert.ok(!/team folder|team’s/i.test(fresh) && !card({ ...base, team: true }).includes('team folder'));
   assert.ok(!fresh.includes('Check it in Claude Code'));
   const half = card({ ...base, steps: [{ part: 'map', state: 'old', detail: 'Again.' }, { part: 'ask', state: 'ready', detail: 'Asks.' }] });
   for (const text of ['Setup not finished', 'Update 1 part', 'Check it in Claude Code']) assert.ok(half.includes(text), text);
@@ -543,7 +545,7 @@ test('render: Agent Skills counts what Claude Code finds, and shows a table for 
   const failed = view([{ kind: 'skills' }], { library: { status: 'failed', at, problem: 'This account may not read this repository on GitHub.' } });
   assert.ok(failed.includes(`could not be read at <time dateTime="${at}"`) && failed.includes('may not read this repository') && failed.includes('>Try again</button>'));
   assert.ok(view([{ kind: 'skills' }], { library: { status: 'reading', at: null, problem: null } }).includes('Reading the skills library on GitHub'));
-  assert.ok(!view([{ kind: 'skills' }], { library: { status: 'off', at: null, problem: null } }).includes('skills library'));
+  assert.ok(!/The skills library|Reading the skills library|Connect to GitHub/.test(view([{ kind: 'skills' }], { library: { status: 'off', at: null, problem: null } })));
   // The switch for a whole category is parked.
   assert.ok(!list.includes('Switch on all') && !many.includes('Switch on all'));
   assert.ok(view([{ kind: 'skills' }], { status: 'restricted', rows: [] }).includes('marked restricted'));

@@ -449,6 +449,11 @@ export interface ClaudeState {
 }
 export const NO_CLAUDE: ClaudeState = { status: 'reading', installed: false, sights: [], steps: [], team: false };
 
+/** Parked: a team folder, whose briefing and skills Set Up Claude copied into each project, and whose top-level skills
+ *  folder was offered in Agent Skills. Kept, switched off: everything is the workspace's own, and a setting that names
+ *  one is ignored, never deleted. */
+export const TEAM_FOLDER = false;
+
 /** What Claude can see now, by what is on this computer and what the connection in place offers. */
 export function sights(project: ProjectFile, connection: Now, here: ReadonlySet<string>): Sight[] {
   const json = readJson(connection, {});

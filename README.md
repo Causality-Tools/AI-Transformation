@@ -61,6 +61,8 @@ The **AI Transformation** icon in the activity bar opens the Studio side bar, wh
 - **Studio** lists the sections. Overview, Living Wiki, Backlog, Pull Requests, Pipelines, Repositories, Claude, Status and Agent Skills
   work today. The rest are listed as "Not available yet" until they have a data source.
 - **Living Wiki** shows the same page tree as the Explorer's Wiki view.
+- **One Studio editor.** Every other row switches it to that row's page alone, and the editor's title names the page. A
+  card's **Show all** switches it too, and the way back from an item, a pull request or a run leads to its feature's page.
 
 **AI Transformation: Open Overview** opens a dashboard in the editor area. It shows only what it has read: the
 wikis in this workspace, their page counts and when they were read, with a button to open each one, and the project's
@@ -166,38 +168,39 @@ project is, from the [project file](#the-project-file). It writes these into you
 - **What you already have stays.** It adds only what is missing, and leaves alone a file it cannot read or that is a link.
 - **The Claude card** says what Claude can and cannot see: repositories, wikis, backlog, pull requests and pipelines.
 - **GitHub:** Claude reads code, wikis and history from your clones. It has no connection for pull requests and issues yet.
-- **Your team's own rules and skills.** **Use a team folder** names a folder with an `ORG_BRIEFING.md` and `.claude/skills`, such as a
-  clone of your team's template. They are copied into each project you set up. A skills library, which keeps each skill in a
-  top-level `skills` folder, can be named here too: its skills are offered in Agent Skills and copied only when switched on.
 - **Off for `restricted` projects.** Claude Code sends what it reads to Anthropic, through your own Claude account.
 
 ### Agent Skills
 
 A [skill](https://code.claude.com/docs/en/skills) teaches Claude Code one kind of task: a folder holding a `SKILL.md`, whose
-description Claude reads to know when to use it. **Agent Skills** lists every skill Claude Code finds for the project, and those
-you could give it:
+description Claude reads to know when to use it. **Agent Skills** lists every skill Claude Code finds for the workspace, and those
+you could give it, in tables: **Directly installed** first, then one for each category, each row with one switch.
 
 | From | Where | What you can do |
 |---|---|---|
-| This project | `.claude/skills` in the project's folder | Edit |
+| This workspace | `.claude/skills` in the project's folder | Edit |
 | Your own | `.claude/skills` in your home folder. Claude Code uses yours when the project has one of the same name | Edit |
-| Your team's folder | `.claude/skills` in the [team folder](#claude), if you named one | Read, or switch on |
-| Skills library | The team folder's own top-level `skills` folder, if it has one | Read, or switch on |
+| Skills library | The `skills` folder of the GitHub repository `Causality-Tools/Agentic-Skills-Library`, read with your own GitHub account | Read, or switch on |
 | AI Transformation | Skills that come with this extension | Read, or switch on |
+
+What is in the workspace without having come from a source, and your own, are **Directly installed**. A skill copied from the
+library or from this extension stands in its category's table.
 
 - **AI Transformation offers five**, written for projects set up here: **project-map** (where everything is), **wiki-page** (a
   page in the wiki's own conventions), **backlog** (the sprint and work items), **pull-request-review** and **pipeline-failure**
   (why a run failed). Each reads first and asks before it changes anything. They are in [`skills/`](skills).
 - **Every skill has one switch.** Switching on one the project does not have copies its folder into the project's
   `.claude/skills` first; you are asked the first time in a project. Nothing there is replaced.
+- **The skills library is read from GitHub** once you press **Connect to GitHub**: read only, at the time the page shows, and
+  again when you ask. Switching one of its skills on fetches its text files at the commit that was read; a picture or a link in
+  it is left out, and a name that could lead out of its folder refuses the skill.
 - **A copy remembers where it came from**, in `.skill-origin.json` beside its `SKILL.md`: the source and a fingerprint of its
-  files, never a folder on your computer. The table says when it is newer there or changed here. **Update** makes an unchanged
+  files, and for the library the repository and commit, never a folder on your computer. The table says when it is newer there or changed here. **Update** makes an unchanged
   copy the same as its source; one you changed is never written over, and **Compare with Claude** asks Claude to show the differences.
 - **Categories.** A skill's category comes from the top of its `SKILL.md`, as `metadata:` then `category: <name>` on the next line,
-  indented (or a plain `category:`). The table has a column for it and a list to show one category, with a switch for the whole
-  category. One with none is "Uncategorised". **Find** narrows a long table by a name or a word, and a long description shows
-  its first sentence, with **More** for the rest.
-- **Switch off** and **Switch on** are yours, for this project only. They are kept in `.claude/settings.local.json` in the
+  indented (or a plain `category:`). One with none is "Uncategorised", the last table. **Find** narrows every table by a name or a
+  word, and a long description shows its first sentence, with **More** for the rest.
+- **Switch off** and **Switch on** are yours, for this workspace only. They are kept in `.claude/settings.local.json` in the
   project's folder, as `skillOverrides`, where Claude Code's own `/skills` menu keeps them; Claude Code takes them up at once.
   Switching back on writes `"on"` only when the project's shared `.claude/settings.json` would otherwise keep the skill off.
 - **Improve with Claude** and **New skill with Claude** open Claude Code with a request filled in, as [Status](#status) does. You
@@ -412,7 +415,8 @@ Extension Development Host, with its own empty profile, and closes it when the c
 - that Home opens in an empty window, makes way for a page, returns, and stays closed once closed by hand;
 - that the look is there by default, that Complete Setup and Undo Setup change only the settings they should, and that
   the light and dark command changes the theme;
-- the Studio's views and commands, and that Open Overview opens the dashboard;
+- the Studio's views and commands, that Open Overview opens the dashboard, and that each Studio row leaves one Studio
+  editor, titled with its page;
 - that Open Demo Project opens the demo in its own tab, titled as a demo; that a demo wiki page opens in the
   preview with working links and contents; that a demo source file cannot be typed into or saved; and that the
   demo opens nothing it did not offer;
@@ -426,8 +430,9 @@ read-only check types into an editor, and typing does not reach a window behind 
 VS Code always draws the theme of an extension under development, so the theme a person really sees can only be
 checked with the packed extension installed in a spare profile (`--user-data-dir` and `--extensions-dir`).
 
-No test signs in to Microsoft or contacts Azure DevOps. The unit tests give the Azure DevOps reader made-up answers
-(`test/fakeAzure.mts`), and the host suite checks that nothing is asked for before **Connect**.
+No test signs in to Microsoft or GitHub, or contacts Azure DevOps or GitHub. The unit tests give the readers made-up answers
+(`test/fakeAzure.mts`, `test/fakeGitHub.mts`), the skills library included, and the host suite checks that nothing is asked
+for before **Connect**.
 
 A script cannot click, so after a change also check by hand:
 

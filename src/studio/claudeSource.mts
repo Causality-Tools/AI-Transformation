@@ -4,7 +4,7 @@
 import { lstat, mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import * as vscode from 'vscode';
-import { FILES, MAX_FILE_CHARS, NO_CLAUDE, SKILLS, TRY_IT, sights, steps, type ClaudeState, type Now, type Part, type Step, type TeamFolder } from './claude.mts';
+import { FILES, MAX_FILE_CHARS, NO_CLAUDE, SKILLS, TEAM_FOLDER, TRY_IT, sights, steps, type ClaudeState, type Now, type Part, type Step, type TeamFolder } from './claude.mts';
 import type { ProjectSource } from './projectSource.mts';
 import { copySkill } from './skillFiles.mts';
 import { CLAUDE_EXTENSION, claudeLink } from './teamBrief.mts';
@@ -242,6 +242,7 @@ export class ClaudeSource implements vscode.Disposable {
 
   /** Chooses the folder with the team's own briefing and skills, or stops using one. It is kept in the person's settings. */
   async chooseTeam(): Promise<void> {
+    if (!TEAM_FOLDER) return;
     const config = vscode.workspace.getConfiguration('aiTransformation');
     if (teamDir()) {
       const other = 'Choose Another';
@@ -280,6 +281,7 @@ const real = (path: string) => realpath(path).catch(() => undefined);
 const exists = (path: string) => lstat(path).then(() => true, () => false);
 /** Only the person's own settings can name it: a folder someone else made must not. */
 export function teamDir(): string | undefined {
+  if (!TEAM_FOLDER) return undefined;
   const value = vscode.workspace.getConfiguration('aiTransformation').inspect<string>(SETTING)?.globalValue;
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }

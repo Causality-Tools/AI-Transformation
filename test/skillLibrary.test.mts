@@ -83,6 +83,16 @@ test('skill library: read at one commit, each skill with its SKILL.md and Git’
   assert.equal(skillRows({ project: [{ id: 'forecast', text: SKILL }], personal: [], team: [], library: [], github: listing.skills, offered: [], overrides: {} }).filter((r) => r.place === 'github').length, 1);
 });
 
+test('skill library: a skill switched on from a team folder before 0.14.0 shows once, in its category, and is not offered again from GitHub', () => {
+  const [a, b] = ['a', 'b'].map((x) => x.repeat(64)) as [string, string];
+  const before = JSON.stringify({ from: 'library', id: 'forecast', hash: a });
+  for (const [hash, drift] of [[a, 'same'], [b, 'changed']] as const) {
+    const rows = skillRows({ project: [{ id: 'forecast', text: SKILL, origin: before, hash }], personal: [], team: [], library: [], github: [{ id: 'forecast', text: SKILL }], offered: [], overrides: {} });
+    // Copied, so not Directly installed; the team folder is no longer read, so it is never newer, and GitHub's is not offered beside it.
+    assert.deepEqual(rows.map((r) => [r.place, r.id, r.category, r.copied, r.drift, r.state]), [['project', 'forecast', 'Analyse', 'library', drift, 'on']]);
+  }
+});
+
 test('skill library: none at all is no failure, and a branch it does not have, a refusal or no sign-in each say why', async () => {
   assert.deepEqual((await library({ skills: null }).lib.list(signal())).skills, []);
   await assert.rejects(library({ head: null }).lib.list(signal()), (e: unknown) => e instanceof ProviderError && e.failure === 'notFound' && /has no branch “main”/.test(e.message));

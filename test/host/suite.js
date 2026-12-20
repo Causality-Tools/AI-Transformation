@@ -271,6 +271,10 @@ exports.run = async function run() {
         assert.deepEqual(claude.sights.map((x) => [x.what, x.reach]).slice(0, 2), [['repositories', 'partly'], ['wikis', 'no']]);
         assert.deepEqual(claude.steps.map((x) => [x.part, x.state]), [['map', 'missing'], ['connection', 'missing'], ['ask', 'missing'], ['guide', 'missing']]);
         for (const f of ['CLAUDE.md', '.mcp.json', '.claude']) assert.ok(!fs.existsSync(path.join(ws, f)), `${f} was written`);
+        // What Claude is told: the made-up Claude folder's CLAUDE.md, named but never by its path.
+        const { told } = await wait((x) => x.told.status === 'ready' && x.told.files.length > 0);
+        assert.deepEqual(told.files.map((f) => [f.group, f.kind, f.name, f.canDelete]), [['personal', 'instructions', 'CLAUDE.md', true]]);
+        assert.ok(!JSON.stringify(told.files).includes(process.env.CLAUDE_CONFIG_DIR), 'a path reached the page');
         fs.writeFileSync(path.join(ws, '.mcp.json'), '{ not json');
         await wait((x) => x.claude.steps.find((p) => p.part === 'connection').state === 'blocked');
         fs.rmSync(path.join(ws, '.mcp.json'));

@@ -6,6 +6,7 @@ import { AzureAccounts } from './azureAccounts.mts';
 import { BacklogChooser } from './backlogChooser.mts';
 import { BacklogSource } from './backlogSource.mts';
 import { ClaudeSource } from './claudeSource.mts';
+import { ToldSource } from './toldSource.mts';
 import { CloneSource } from './cloneSource.mts';
 import { GitHubAccounts } from './githubAccounts.mts';
 import { DEMO_SCHEME, DemoData, DemoFiles, DemoPanel, openDemoTarget } from './demoPanel.mts';
@@ -47,6 +48,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
   const pipelines = new PipelineSource(project, azure, repositories);
   const team = new TeamSource(project, repositories);
   const claude = new ClaudeSource(project, repositories);
+  const told = new ToldSource(project);
   const skills = new SkillSource(project, context.extensionUri, context.workspaceState, github, context.globalStorageUri);
   const clones = new CloneSource(project, repositories);
   const newProject = new NewProject(context.globalState, project, azure, clones, claude);
@@ -62,6 +64,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     pipelines,
     team,
     claude,
+    told,
     skills,
     clones,
     checkProject: () => void project.open().then(() => checks.run()),
@@ -78,6 +81,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     pipelines,
     team,
     claude,
+    told,
     skills,
     clones,
     nav,

@@ -71,6 +71,10 @@ function main() {
   // Started from a VS Code terminal, this variable would make the editor run as plain Node.
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
+  // A made-up Claude Code folder, so no real instructions or memories of the person are read.
+  env.CLAUDE_CONFIG_DIR = path.join(scratch, 'claude');
+  fs.mkdirSync(env.CLAUDE_CONFIG_DIR);
+  fs.writeFileSync(path.join(env.CLAUDE_CONFIG_DIR, 'CLAUDE.md'), 'Made up: answer in plain words.\n');
 
   return new Promise((resolve) => {
     const child = spawn(bin, args, { env, stdio: ['ignore', 'ignore', 'pipe'] });

@@ -19,6 +19,7 @@ import { PipelinesCard, PipelinesList, RunScreen, type PipelinesNav } from './Pi
 import { PullScreen, PullsCard, PullsList, type PullsNav } from './Pulls.tsx';
 import { mark } from './mark.mts';
 import { SkillsCard, SkillsList, type Folds, type SkillsNav } from './Skills.tsx';
+import { ToldList, type ToldNav } from './Told.tsx';
 import { PersonScreen, ReportScreen, TeamCard, type TeamNav } from './Team.tsx';
 
 type Post = (message: ToExtension) => void;
@@ -561,6 +562,12 @@ export function App({
     all: (on, category) => post({ ...stamp(), type: on ? 'skills.allOn' : 'skills.allOff', payload: { category: category ?? '' } }),
     create: () => act('skills.create'),
   };
+  const told: ToldNav = {
+    open: (id) => post({ ...stamp(), type: 'told.open', payload: { id } }),
+    remove: (id) => post({ ...stamp(), type: 'told.delete', payload: { id } }),
+    refresh: () => act('told.refresh'),
+    skills: () => go([{ kind: 'skills' }]),
+  };
 
   return (
     <div className="page">
@@ -631,7 +638,12 @@ export function App({
             />
           )}
           {view.kind === 'repositories' && <RepositoriesCard state={state.repositories} act={act} />}
-          {view.kind === 'claude' && <ClaudeCard state={state.claude} act={act} />}
+          {view.kind === 'claude' && (
+            <>
+              <ClaudeCard state={state.claude} act={act} />
+              <ToldList state={state.told} nav={told} />
+            </>
+          )}
           {view.kind === 'skills' && <SkillsList state={state.skills} nav={skills} folds={folds} fold={fold} />}
           {view.kind === 'team' && <TeamCard state={state.team} nav={team} />}
           {row && view.kind === 'report' && <ReportScreen row={row} found={read} nav={team} />}

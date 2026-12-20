@@ -554,6 +554,15 @@ h2:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* What Claude is told: the same table, with room for when Claude Code reads each file in place of a switch. */
+.table-told th:nth-child(2) {
+  width: 26%;
+}
+
+.told-group + .told-group {
+  margin-top: 16px;
+}
+
 /* A switch: on or off. The thumb's side and the word beside it say which, so it does not rest on colour. */
 .switch-cell {
   display: inline-flex;

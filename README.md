@@ -182,6 +182,23 @@ project is, from the [project file](#the-project-file). It writes these into you
 - **GitHub:** Claude reads code, wikis and history from your clones. It has no connection for pull requests and issues yet.
 - **Off for `restricted` projects.** Claude Code sends what it reads to Anthropic, through your own Claude account.
 
+**What Claude is told**, on the Claude page, lists every file Claude Code reads as instructions or memory when it works in
+this folder, where [its own pages](https://code.claude.com/docs/en/memory) say it reads them:
+
+- **Your organisation:** the `CLAUDE.md` an administrator sets for everyone on the computer. It can be opened, not deleted.
+- **You, in every project:** your `CLAUDE.md`, rules, subagents, commands and output styles in `~/.claude` (or the folder
+  `CLAUDE_CONFIG_DIR` names).
+- **Folders above this one:** each one's `CLAUDE.md` and `CLAUDE.local.md`.
+- **This workspace:** its `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, rules, subagents, commands and output styles,
+  and the `CLAUDE.md` of a folder in it, read when Claude works there.
+- **Every file pulled in with `@path`**, four steps deep, beside the file that pulls it in.
+- **Claude's memory** of this folder and of each clone in the project file: `MEMORY.md` and the memories it lists.
+
+Each row says when Claude Code reads the file. **Open** opens it in VS Code's own editor. **Delete** asks first, then moves it
+to the Trash (or deletes it for good when VS Code's `files.enableTrash` is off). Deleting a memory takes its line out of
+`MEMORY.md` too. Shown for every project, restricted ones too: it reads files on this computer and sends nothing. Skills are on
+the Agent Skills page.
+
 ### Agent Skills
 
 A [skill](https://code.claude.com/docs/en/skills) teaches Claude Code one kind of task: a folder holding a `SKILL.md`, whose

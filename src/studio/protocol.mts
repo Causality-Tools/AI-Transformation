@@ -40,6 +40,7 @@ import { MAX_PIPELINES, MAX_RUNS, MAX_STAGES, OUTCOMES, REASONS, type RunState }
 import { GIT_STATUSES, MAX_REPOSITORIES, REPO_STATUSES, type RepositoriesState } from './repositories.mts';
 import { LOOKS, type Look, type SetupState } from './setup.mts';
 import { ASSESS, MAX, MAX_REPORTS, MOST, REPORT_ID, REPORT_STATUSES, reportId, teamReport, type ReportState, type TeamState } from './team.mts';
+import { MAX_TOLD, MAX_TOLD_DESCRIPTION, MAX_TOLD_NAME, TOLD_GROUPS, TOLD_ID, TOLD_KINDS, TOLD_WHEN, type ToldState } from './told.mts';
 import { DRIFTS, LIBRARY_STATES, MAX_CATEGORY, MAX_DESCRIPTION, MAX_PER_PLACE, PLACES, SKILL_ID, SKILL_SETUPS, SKILL_STATES, SOURCES, type Place, type SkillsState } from './skills.mts';
 
 export const PROTOCOL_VERSION = 1;
@@ -83,6 +84,7 @@ const OVERVIEW_ACTIONS = [
   'claude.team',
   'skills.create',
   'skills.refresh',
+  'told.refresh',
 ] as const;
 export type OverviewAction = (typeof OVERVIEW_ACTIONS)[number];
 
@@ -101,6 +103,11 @@ export type SkillAction = (typeof SKILL_ACTIONS)[number];
 const CATEGORY_ACTIONS = ['skills.allOn', 'skills.allOff'] as const;
 export type CategoryAction = (typeof CATEGORY_ACTIONS)[number];
 
+/** One file of what Claude is told: open it in VS Code's own editor, or delete it to the Trash after a yes. It is named
+ *  by an id the extension gave it, never by its path. */
+const TOLD_ACTIONS = ['told.open', 'told.delete'] as const;
+export type ToldAction = (typeof TOLD_ACTIONS)[number];
+
 /** What can be done with one row of a list: read what is behind it, open its own page in the browser, or open the file
  *  in the person's clone that describes a run's pipeline. */
 const ROW_ACTIONS = ['pulls.pull', 'pulls.browse', 'pipelines.run', 'pipelines.browse', 'pipelines.file'] as const;
@@ -115,6 +122,7 @@ export type ToExtension =
   | (Envelope<ReportAction> & { payload: { report: string } })
   | (Envelope<SkillAction> & { payload: { place: Place; id: string } })
   | (Envelope<CategoryAction> & { payload: { category: string } })
+  | (Envelope<ToldAction> & { payload: { id: string } })
   | (Envelope<'look.pick'> & { payload: { look: Look } })
   | (Envelope<'wiki.open'> & { payload: { wikiId: string } })
   /** The page now shown, so the editor's title can name it. */
@@ -213,6 +221,13 @@ export function parseToExtension(raw: unknown): ToExtension | undefined {
     const p = raw.payload;
     if (!isObj(p) || !hasOnly(p, ['category']) || typeof p.category !== 'string' || p.category.length > MAX_CATEGORY || /[\u0000-\u001f\u007f]/.test(p.category)) return undefined;
     return { v: PROTOCOL_VERSION, requestId: raw.requestId, type: onCategory, payload: { category: p.category } };
+  }
+  const onTold = TOLD_ACTIONS.find((a) => a === raw.type);
+  if (onTold) {
+    if (!envelope(raw, true)) return undefined;
+    const p = raw.payload;
+    if (!isObj(p) || !hasOnly(p, ['id']) || typeof p.id !== 'string' || !TOLD_ID.test(p.id)) return undefined;
+    return { v: PROTOCOL_VERSION, requestId: raw.requestId, type: onTold, payload: { id: p.id } };
   }
   const onRow = ROW_ACTIONS.find((a) => a === raw.type);
   if (onRow) {
@@ -600,6 +615,26 @@ const skills = (x: unknown): x is SkillsState =>
     });
   });
 
+const told = (x: unknown): x is ToldState =>
+  passes(() => {
+    const o = fields(x, 'told', ['status', 'open', 'files', 'cut']);
+    oneOf(o.status, 'status', ['reading', 'ready'] as const);
+    bool(o.open, 'open');
+    bool(o.cut, 'cut');
+    list(o.files, 'files', MAX_TOLD, (v, at) => {
+      const f = fields(v, at, ['id', 'group', 'kind', 'name', 'description', 'when', 'by', 'of', 'canDelete']);
+      token(f.id, `${at}.id`, TOLD_ID);
+      oneOf(f.group, `${at}.group`, TOLD_GROUPS);
+      oneOf(f.kind, `${at}.kind`, TOLD_KINDS);
+      words(f.name, `${at}.name`, MAX_TOLD_NAME);
+      nullable(f.description, `${at}.description`, (t, a) => words(t, a, MAX_TOLD_DESCRIPTION));
+      oneOf(f.when, `${at}.when`, TOLD_WHEN);
+      nullable(f.by, `${at}.by`, (t, a) => words(t, a, MAX_TOLD_NAME));
+      nullable(f.of, `${at}.of`, (t, a) => words(t, a, 200));
+      bool(f.canDelete, `${at}.canDelete`);
+    });
+  });
+
 const reportState = (x: unknown): x is ReportState =>
   passes(() => {
     const o = fields(x, 'report', ['id', 'report', 'problem']);
@@ -623,13 +658,14 @@ const hosts = (x: unknown) =>
 function state(x: unknown): x is OverviewState {
   return (
     isObj(x) &&
-    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'pulls', 'pipelines', 'team', 'claude', 'skills', 'missing', 'sections', 'look', 'hosts']) &&
+    hasOnly(x, ['observedAt', 'workspace', 'wikis', 'project', 'repositories', 'backlog', 'pulls', 'pipelines', 'team', 'claude', 'told', 'skills', 'missing', 'sections', 'look', 'hosts']) &&
     backlog(x.backlog) &&
     pulls(x.pulls) &&
     pipelines(x.pipelines) &&
     hosts(x.hosts) &&
     team(x.team) &&
     claude(x.claude) &&
+    told(x.told) &&
     skills(x.skills) &&
     isCount(x.missing) &&
     project(x.project) &&

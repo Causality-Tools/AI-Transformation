@@ -160,6 +160,45 @@ test('render: each page of the Studio shows its feature alone, and the Overviewâ
   assert.ok(render(ui.App, { initial: out, saved: ui.savedScreens([{ kind: 'backlog' }]) }).includes('>Connect</button>'));
 });
 
+test('render: the Claude page lists what Claude is told, by where it comes from, each to open and most to delete', () => {
+  const f = (id: string, group: string, kind: string, name: string, more: Record<string, unknown> = {}) => ({ id: id.repeat(16), group, kind, name, description: null, when: 'always', by: null, of: null, canDelete: true, ...more });
+  const told = {
+    status: 'ready' as const,
+    open: true,
+    cut: false,
+    files: [
+      f('a', 'organisation', 'instructions', 'CLAUDE.md', { canDelete: false }),
+      f('b', 'workspace', 'instructions', 'CLAUDE.md'),
+      f('c', 'workspace', 'imported', 'docs/guide.md', { by: 'CLAUDE.md' }),
+      f('d', 'workspace', 'instructions', 'backend/CLAUDE.md', { when: 'folder' }),
+      f('e', 'memory', 'index', 'MEMORY.md'),
+      f('f', 'memory', 'memory', 'role.md', { when: 'needed', description: 'The person is a product owner.' }),
+    ],
+  };
+  const state = overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', told: told as never });
+  const html = render(ui.App, { initial: state, saved: ui.savedScreens([{ kind: 'claude' }]) });
+  for (const text of [
+    'What Claude is told',
+    'Your organisation (1)',
+    'You, in every project (0)',
+    'None of your own.',
+    'Folders above this one (0)',
+    'This workspace (3)',
+    'Claudeâ€™s memory of this workspace (2)',
+    'Pulled in by CLAUDE.md',
+    'When it works in that folder',
+    'Always: the first 200 lines',
+    'The person is a product owner.',
+    'Show Agent Skills',
+  ])
+    assert.ok(html.includes(text), text);
+  assert.equal(count(html, '>Open<'), 6);
+  assert.equal(count(html, '>Delete<'), 5);
+  assert.ok(!html.includes('/made/up'));
+  // Only on the Claude page: the Overview's card stays as it was.
+  assert.ok(!render(ui.App, { initial: state, saved: ui.savedScreens([{ kind: 'overview' }]) }).includes('What Claude is told'));
+});
+
 test('render: a trail starts at a page and stays inside it, so the way back leads to the feature and not the cards', () => {
   const at = { kind: 'overview' };
   const item = { kind: 'item', id: 11 };

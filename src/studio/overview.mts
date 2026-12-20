@@ -9,6 +9,7 @@ import type { Host, PullsState } from './pulls.mts';
 import { SECTIONS, type Availability } from './sections.mts';
 import type { Look } from './setup.mts';
 import { NO_SKILLS, type SkillsState } from './skills.mts';
+import { NO_TOLD, type ToldState } from './told.mts';
 import { NO_TEAM, type TeamState } from './team.mts';
 
 export type WikiKind = 'github' | 'ado';
@@ -70,6 +71,8 @@ export interface OverviewState {
   pipelines: PipelinesState;
   team: TeamState;
   claude: ClaudeState;
+  /** Every file Claude Code reads as instructions or memory here. */
+  told: ToldState;
   skills: SkillsState;
   /** How many of the project's wikis and repositories are not on this computer. */
   missing: number;
@@ -103,6 +106,7 @@ export function overviewState(input: {
   pipelines?: PipelinesState;
   team?: TeamState;
   claude?: ClaudeState;
+  told?: ToldState;
   skills?: SkillsState;
   missing?: number;
   hosts?: Partial<Record<Host, HostView>>;
@@ -118,6 +122,7 @@ export function overviewState(input: {
     pipelines: input.pipelines ?? { status: 'absent', why: 'noProject' },
     team: input.team ?? NO_TEAM,
     claude: input.claude ?? NO_CLAUDE,
+    told: input.told ?? NO_TOLD,
     skills: input.skills ?? NO_SKILLS,
     missing: input.missing ?? 0,
     sections: SECTIONS.filter((s) => s.availability === 'unavailable').map(({ id, label, availability, detail }) => ({

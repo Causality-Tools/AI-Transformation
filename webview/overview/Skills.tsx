@@ -1,7 +1,8 @@
-// Agent Skills on the Overview: its card, and the table of every skill Claude Code would find or could be given.
+// Agent Skills: its card on the Overview, and its page: the skills installed directly first, then a table for each
+// category of the rest, every skill with one switch.
 
 import { useState } from 'react';
-import { matches, shortly, type Place, type SkillRow, type SkillState, type SkillsState, type Source } from '../../src/studio/skills.mts';
+import { matches, shortly, type SkillRow, type SkillState, type SkillsState, type Source } from '../../src/studio/skills.mts';
 import type { SkillAction } from '../../src/studio/protocol.mts';
 import { plural } from '../shared.tsx';
 
@@ -13,16 +14,9 @@ export interface SkillsNav {
   create: () => void;
 }
 
-const FROM: Record<Place, string> = {
-  project: 'This project',
-  personal: 'Your own',
-  team: 'Your team’s folder',
-  library: 'Skills library',
-  offered: 'AI Transformation',
-};
 /** Where a copy came from, in words that follow "from" or "in". */
 const SOURCE: Record<Source, string> = { team: 'your team’s folder', library: 'the skills library', offered: 'AI Transformation' };
-/** The filter's name for skills whose SKILL.md gives no category. */
+/** The table for skills whose SKILL.md gives no category. */
 const NONE = 'Uncategorised';
 
 /** Skills Claude Code finds now; the rest are offered, and switching one on copies it into the project. */
@@ -111,84 +105,113 @@ function About({ row }: { row: SkillRow }) {
   );
 }
 
-function Table({ rows, nav }: { rows: SkillRow[]; nav: SkillsNav }) {
-  if (!rows.length) return null;
+/** Parked: one switch for every skill of a category. Kept, switched off, for when it is wanted again. */
+const CATEGORY_SWITCH = false;
+
+function SwitchAll({ category, rows, nav }: { category: string; rows: SkillRow[]; nav: SkillsNav }) {
+  const toOn = rows.filter((r) => r.state === 'off' || r.state === 'notAdded').length;
+  const toOff = rows.filter((r) => found(r) && r.state === 'on').length;
   return (
-    <div className="table-scroll" tabIndex={0} role="region" aria-label="Skills">
-      <table className="table table-skills">
-        <thead>
-          <tr>
-            <th scope="col">Skill</th>
-            <th scope="col">Category</th>
-            <th scope="col">From</th>
-            <th scope="col">Use</th>
-            <th scope="col">
-              <span className="visually-hidden">What you can do</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={`${r.place}/${r.id}`}>
-              <td>
-                <strong>{r.name}</strong>
-                <About row={r} />
-                {r.usedInstead && <span className="row-detail result-warn">Your own skill of this name is used instead.</span>}
-                {r.copied && r.drift === 'newer' && <span className="row-detail result-warn">Newer in {SOURCE[r.copied]}.</span>}
-                {r.copied && r.drift === 'changed' && <span className="row-detail">Changed here since it was copied.</span>}
-                {r.copied && r.drift === 'both' && <span className="row-detail result-warn">Changed here, and newer in {SOURCE[r.copied]}.</span>}
-              </td>
-              <td>{r.category ?? <span className="muted">None given</span>}</td>
-              <td>
-                {FROM[r.place]}
-                {r.copied && <span className="row-detail">Copied from {SOURCE[r.copied]}</span>}
-              </td>
-              <td>
-                <Switch row={r} nav={nav} />
-              </td>
-              <td>
-                <div className="actions">
-                  <button type="button" className="button button-quiet button-small" onClick={() => nav.on('skills.open', r)}>
-                    {found(r) ? 'Edit' : 'Read'}
-                    <span className="visually-hidden"> {r.name}</span>
-                  </button>
-                  {r.drift === 'newer' && (
-                    <button type="button" className="button button-small" onClick={() => nav.on('skills.update', r)}>
-                      Update<span className="visually-hidden"> {r.name}</span>
-                    </button>
-                  )}
-                  {r.drift === 'both' && (
-                    <button type="button" className="button button-quiet button-small" onClick={() => nav.on('skills.compare', r)}>
-                      Compare with Claude<span className="visually-hidden"> {r.name}</span>
-                    </button>
-                  )}
-                  {found(r) && (
-                    <button type="button" className="button button-quiet button-small" onClick={() => nav.on('skills.improve', r)}>
-                      Improve with Claude<span className="visually-hidden"> {r.name}</span>
-                    </button>
-                  )}
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="actions switch-all" role="group" aria-label={`Every skill of ${category}`}>
+      <span>
+        {plural(rows.filter((r) => r.state === 'on').length, 'skill', 'skills')} of {rows.length} on in {category}
+      </span>
+      {toOn > 0 && (
+        <button type="button" className="button button-quiet button-small" onClick={() => nav.all(true, category === NONE ? null : category)}>
+          Switch on all {toOn}
+        </button>
+      )}
+      {toOff > 0 && (
+        <button type="button" className="button button-quiet button-small" onClick={() => nav.all(false, category === NONE ? null : category)}>
+          Switch off all {toOff}
+        </button>
+      )}
     </div>
   );
 }
 
+/** One table: its title and how many it shows, then a row a skill, each with one switch. */
+function Table({ index, title, rows, empty, nav }: { index: number; title: string; rows: SkillRow[]; empty?: string; nav: SkillsNav }) {
+  const id = `skills-table-${index}`;
+  return (
+    <>
+      <h3 id={id}>
+        {title} ({rows.length})
+      </h3>
+      {!rows.length ? (
+        <p className="muted">{empty}</p>
+      ) : (
+        <div className="table-scroll" tabIndex={0} role="region" aria-labelledby={id}>
+          <table className="table table-skills">
+            <thead>
+              <tr>
+                <th scope="col">Skill</th>
+                <th scope="col">Use</th>
+                <th scope="col">
+                  <span className="visually-hidden">What you can do</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={`${r.place}/${r.id}`}>
+                  <td>
+                    <strong>{r.name}</strong>
+                    {r.place === 'personal' && <span className="row-detail">Yours, in every workspace</span>}
+                    <About row={r} />
+                    {r.usedInstead && <span className="row-detail result-warn">Your own skill of this name is used instead.</span>}
+                    {r.copied && r.drift === 'newer' && <span className="row-detail result-warn">Newer in {SOURCE[r.copied]}.</span>}
+                    {r.copied && r.drift === 'changed' && <span className="row-detail">Changed here since it was copied.</span>}
+                    {r.copied && r.drift === 'both' && <span className="row-detail result-warn">Changed here, and newer in {SOURCE[r.copied]}.</span>}
+                  </td>
+                  <td>
+                    <Switch row={r} nav={nav} />
+                  </td>
+                  <td>
+                    <div className="actions">
+                      <button type="button" className="button button-quiet button-small" onClick={() => nav.on('skills.open', r)}>
+                        {found(r) ? 'Edit' : 'Read'}
+                        <span className="visually-hidden"> {r.name}</span>
+                      </button>
+                      {r.drift === 'newer' && (
+                        <button type="button" className="button button-small" onClick={() => nav.on('skills.update', r)}>
+                          Update<span className="visually-hidden"> {r.name}</span>
+                        </button>
+                      )}
+                      {r.drift === 'both' && (
+                        <button type="button" className="button button-quiet button-small" onClick={() => nav.on('skills.compare', r)}>
+                          Compare with Claude<span className="visually-hidden"> {r.name}</span>
+                        </button>
+                      )}
+                      {found(r) && (
+                        <button type="button" className="button button-quiet button-small" onClick={() => nav.on('skills.improve', r)}>
+                          Improve with Claude<span className="visually-hidden"> {r.name}</span>
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The first table: the skills in this workspace's own folder that were not taken from a source, and the person's own. */
+const direct = (r: SkillRow) => r.place === 'personal' || (r.place === 'project' && r.copied === null);
+const byName = (a: SkillRow, b: SkillRow) => a.name.localeCompare(b.name);
+const categoryOf = (r: SkillRow) => r.category ?? NONE;
+
 export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav }) {
-  const [only, setOnly] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
-  const categories = [...new Set(state.rows.map((r) => r.category ?? NONE))].sort((a, b) => (a === NONE ? 1 : b === NONE ? -1 : a.localeCompare(b)));
-  const chosen = only !== null && categories.includes(only) ? only : null;
-  const of = (c: string) => state.rows.filter((r) => (r.category ?? NONE) === c);
-  // The whole category, whatever is typed: its switch changes all of it.
-  const inCategory = chosen === null ? state.rows : of(chosen);
-  const shown = inCategory.filter((r) => matches(r, typed));
-  const used = shown.filter(found);
-  const toOn = inCategory.filter((r) => r.state === 'off' || r.state === 'notAdded').length;
-  const toOff = inCategory.filter((r) => found(r) && r.state === 'on').length;
+  const finding = typed.trim() !== '';
+  const shown = state.rows.filter((r) => matches(r, typed));
+  const mine = shown.filter(direct).sort(byName);
+  const rest = shown.filter((r) => !direct(r));
+  const categories = [...new Set(rest.map(categoryOf))].sort((a, b) => (a === NONE ? 1 : b === NONE ? -1 : a.localeCompare(b)));
   return (
     <section className="card detail" aria-labelledby="screen-title">
       <header className="card-head">
@@ -205,64 +228,35 @@ export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav 
             typing / and its name.
           </p>
           {state.problem && <p className="result-warn">{state.problem}</p>}
-          <div className="filters">
-            {categories.length > 1 && (
-              <label className="field">
-                <span>Category</span>
-                <select value={chosen ?? ''} onChange={(e) => setOnly(e.target.value || null)}>
-                  <option value="">All ({state.rows.length})</option>
-                  {categories.map((c) => (
-                    <option key={c} value={c}>
-                      {c} ({of(c).length})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {state.rows.length > 8 && (
+          {state.rows.length > 8 && (
+            <div className="filters">
               <label className="field">
                 <span>Find</span>
                 <input type="search" value={typed} maxLength={80} placeholder="A name or a word" onChange={(e) => setTyped(e.target.value)} />
               </label>
-            )}
-            {shown.length < state.rows.length && (
-              <span className="muted" role="status">
-                {shown.length} of {plural(state.rows.length, 'skill', 'skills')} shown
-              </span>
-            )}
-          </div>
-          {chosen !== null && (
-            <div className="actions switch-all" role="group" aria-label={`Every skill of ${chosen}`}>
-              <span>
-                {plural(inCategory.filter((r) => r.state === 'on').length, 'skill', 'skills')} of {inCategory.length} on in {chosen}
-              </span>
-              {toOn > 0 && (
-                <button type="button" className="button button-quiet button-small" onClick={() => nav.all(true, chosen === NONE ? null : chosen)}>
-                  Switch on all {toOn}
-                </button>
-              )}
-              {toOff > 0 && (
-                <button type="button" className="button button-quiet button-small" onClick={() => nav.all(false, chosen === NONE ? null : chosen)}>
-                  Switch off all {toOff}
-                </button>
+              {finding && (
+                <span className="muted" role="status">
+                  {shown.length} of {plural(state.rows.length, 'skill', 'skills')} shown
+                </span>
               )}
             </div>
           )}
-          {used.length === 0 && (
-            <p className="muted">
-              {typed.trim() ? 'Claude Code finds none here that match.' : chosen === null ? 'Claude Code finds no skills for this project yet.' : 'Claude Code finds none of this category here.'}
-            </p>
+          {(!finding || mine.length > 0) && (
+            <Table index={0} title="Directly installed" rows={mine} empty="No skill was put straight into this workspace, and you have none of your own." nav={nav} />
           )}
-          <Table rows={shown} nav={nav} />
-          {shown.length > 0 && (
-            <p className="definition">
-              A switch is yours, for this project only: it is kept in <code>.claude/settings.local.json</code> in the project’s folder, where Claude
-              Code’s own /skills menu keeps it too. Claude Code takes it up at once. Switching on a skill the project does not have copies it into the
-              project’s own skills first, where everyone who opens the project’s folder gets it; you are asked the first time. A copy
-              remembers where it came from: one that is newer there can be updated while it is unchanged here, and is never written over once it
-              has changed.
-            </p>
-          )}
+          {categories.map((c, i) => (
+            <div key={c}>
+              <Table index={i + 1} title={c} rows={rest.filter((r) => categoryOf(r) === c).sort(byName)} nav={nav} />
+              {CATEGORY_SWITCH && <SwitchAll category={c} rows={state.rows.filter((r) => !direct(r) && categoryOf(r) === c)} nav={nav} />}
+            </div>
+          ))}
+          {finding && !shown.length && <p className="muted">No skill matches.</p>}
+          <p className="definition">
+            A switch is yours, for this workspace only: it is kept in <code>.claude/settings.local.json</code> in the workspace’s folder, where Claude
+            Code’s own /skills menu keeps it too. Claude Code takes it up at once. Switching on a skill the workspace does not have copies it into the
+            workspace’s own skills first; you are asked the first time. A copy remembers where it came from: one that is newer there can be updated
+            while it is unchanged here, and is never written over once it has changed.
+          </p>
           <div className="actions">
             <button type="button" className="button" onClick={nav.create}>
               New skill with Claude

@@ -480,7 +480,7 @@ test('the Overview: Claude’s card says what it can see, what is still to do, a
   assert.ok(!card({ ...base, status: 'noProject', sights: [], steps: [] }).includes('<button'));
 });
 
-test('render: Agent Skills counts what Claude Code finds, and lists the rest to add, with no folder named', () => {
+test('render: Agent Skills counts what Claude Code finds, and shows a table for what is installed directly and one for each category', () => {
   const skills: SkillsState = {
     status: 'ready',
     installed: true,
@@ -496,8 +496,12 @@ test('render: Agent Skills counts what Claude Code finds, and lists the rest to 
     render(ui.App, { saved: saved && ui.savedScreens(saved), initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', skills: { ...skills, ...over } }) });
   const card = view();
   for (const text of ['Agent Skills', '<span class="metric-value">1</span>', 'of 3 skills Claude Code finds here switched on', '1 more skill to switch on', 'Show all skills']) assert.ok(card.includes(text), text);
-  const list = view([{ kind: 'overview' }, { kind: 'skills' }]);
-  for (const text of ['Your own skill of this name is used instead.', 'Set to “name-only” in Claude Code', 'AI Transformation', 'Reviews &lt;b&gt;a&lt;/b&gt; change.']) assert.ok(list.includes(text), text);
+  const list = view([{ kind: 'skills' }]);
+  for (const text of ['Your own skill of this name is used instead.', 'Set to “name-only” in Claude Code', 'Yours, in every workspace', 'Reviews &lt;b&gt;a&lt;/b&gt; change.']) assert.ok(list.includes(text), text);
+  // What was put straight into the workspace, and the person's own, first; then a table for each category of the rest.
+  const tables = (html: string) => [...html.matchAll(/<h3 id="skills-table-\d+">([^<]+)</g)].map((m) => m[1]!.replace(/&amp;/g, '&'));
+  assert.deepEqual(tables(list), ['Directly installed (3)', 'Delivery (1)']);
+  assert.ok(!list.includes('<select') && !list.includes('>From</th>') && !list.includes('>Category</th>'));
   // One switch a skill, named for it: on for the two in use, off for the one switched off and the one not copied in yet.
   assert.equal(list.match(/role="switch"/g)?.length, 4);
   assert.equal(list.match(/role="switch" aria-checked="true"/g)?.length, 2);
@@ -505,29 +509,32 @@ test('render: Agent Skills counts what Claude Code finds, and lists the rest to 
   assert.ok(!list.includes('>Add<'));
   assert.equal(list.match(/>Edit<span/g)?.length, 3);
   assert.equal(list.match(/>Read<span/g)?.length, 1);
-  assert.ok(list.includes('A switch is yours, for this project only'));
+  assert.ok(list.includes('A switch is yours, for this workspace only'));
   assert.equal(list.match(/>Improve with Claude<span/g)?.length, 3);
   assert.ok(list.includes('New skill with Claude'));
-  assert.ok(list.includes('None given'));
-  // One list of categories, each with how many skills it has; nothing to type into until the table is long.
-  assert.deepEqual([...list.matchAll(/<option[^>]*>([^<]+)</g)].map((m) => m[1]!.replace(/<!-- -->/g, '')), ['All (4)', 'Delivery (2)', 'Review &amp; assure (1)', 'Uncategorised (1)']);
+  // Nothing to type into until the tables are long.
   assert.ok(!list.includes('type="search"'));
-  const many = view([{ kind: 'overview' }, { kind: 'skills' }], {
-    rows: Array.from({ length: 60 }, (_, i) => ({ ...skills.rows[3]!, id: `made-up-${i}`, name: `made-up-${i}`, description: `Does made-up thing ${i}. ${'Use when asked for it, and for a good deal more besides. '.repeat(4)}` })),
+  const many = view([{ kind: 'skills' }], {
+    rows: Array.from({ length: 60 }, (_, i) => ({ ...skills.rows[3]!, id: `made-up-${i}`, name: `made-up-${i}`, category: i % 2 ? 'Zeta' : null, description: `Does made-up thing ${i}. ${'Use when asked for it, and for a good deal more besides. '.repeat(4)}` })),
   });
   assert.equal(many.match(/role="switch"/g)?.length, 60);
   assert.ok(many.includes('type="search"'));
+  assert.deepEqual(tables(many), ['Directly installed (0)', 'Zeta (30)', 'Uncategorised (30)']);
+  assert.ok(many.includes('No skill was put straight into this workspace'));
+  // Alphabetical inside a table.
+  assert.ok(many.indexOf('>made-up-1<') < many.indexOf('>made-up-11<') && many.indexOf('>made-up-11<') < many.indexOf('>made-up-3<'));
   // A long description shows its first sentence, and the rest when asked.
   assert.ok(many.includes('Does made-up thing 7.') && !many.includes('and for a good deal more besides') && many.includes('aria-expanded="false"'));
   assert.ok(!list.includes('.claude/skills'), 'a skill folder reaches the page');
   // A copy says where it came from, and what can be done about it: updated while unchanged here, compared once changed.
-  const copy = (drift: SkillsState['rows'][number]['drift']) =>
-    view([{ kind: 'overview' }, { kind: 'skills' }], { rows: [{ ...skills.rows[0]!, usedInstead: false, copied: 'library', drift }] });
-  assert.ok(copy('same').includes('Copied from the skills library') && !copy('same').includes('>Update<') && !copy('same').includes('Compare with Claude<span'));
+  const copy = (drift: SkillsState['rows'][number]['drift']) => view([{ kind: 'skills' }], { rows: [{ ...skills.rows[0]!, usedInstead: false, copied: 'library', drift }] });
+  // A copy taken from a source stands in its category's table, not with what was installed directly.
+  assert.deepEqual(tables(copy('same')), ['Directly installed (0)', 'Delivery (1)']);
+  assert.ok(!copy('same').includes('>Update<') && !copy('same').includes('Compare with Claude<span'));
   assert.ok(copy('newer').includes('Newer in the skills library.') && copy('newer').includes('>Update<span'));
   assert.ok(copy('changed').includes('Changed here since it was copied.') && !copy('changed').includes('>Update<'));
   assert.ok(copy('both').includes('Changed here, and newer in the skills library.') && copy('both').includes('>Compare with Claude<span') && !copy('both').includes('>Update<'));
-  // The switch for a whole category shows once one is chosen, and counts what it would change.
-  assert.ok(!list.includes('Switch on all'));
-  assert.ok(view([{ kind: 'overview' }, { kind: 'skills' }], { status: 'restricted', rows: [] }).includes('marked restricted'));
+  // The switch for a whole category is parked.
+  assert.ok(!list.includes('Switch on all') && !many.includes('Switch on all'));
+  assert.ok(view([{ kind: 'skills' }], { status: 'restricted', rows: [] }).includes('marked restricted'));
 });

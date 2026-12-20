@@ -533,21 +533,17 @@ h2:focus-visible {
   table-layout: fixed;
 }
 
+/* Every skills table has the same columns at the same widths, so they line up down the page. */
 .table-skills {
   table-layout: fixed;
 }
 
-.table-skills th:nth-child(2),
+.table-skills th:nth-child(2) {
+  width: 12%;
+}
+
 .table-skills th:nth-child(3) {
-  width: 13%;
-}
-
-.table-skills th:nth-child(4) {
-  width: 10%;
-}
-
-.table-skills th:nth-child(5) {
-  width: 26%;
+  width: 32%;
 }
 
 .table-skills td {

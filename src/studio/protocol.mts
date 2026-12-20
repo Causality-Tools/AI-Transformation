@@ -113,9 +113,11 @@ export type ToExtension =
   | (Envelope<SkillAction> & { payload: { place: Place; id: string } })
   | (Envelope<CategoryAction> & { payload: { category: string } })
   | (Envelope<'look.pick'> & { payload: { look: Look } })
-  | (Envelope<'wiki.open'> & { payload: { wikiId: string } });
+  | (Envelope<'wiki.open'> & { payload: { wikiId: string } })
+  /** The page now shown, so the editor's title can name it. */
+  | (Envelope<'screen.shown'> & { payload: { screen: Screen } });
 
-/** The parts of the Overview the side bar can open it at. */
+/** The Studio's pages, one for each row of the side bar that opens the Studio editor. */
 export const SCREENS = ['overview', 'repositories', 'backlog', 'pulls', 'pipelines', 'claude', 'skills', 'team'] as const;
 export type Screen = (typeof SCREENS)[number];
 
@@ -225,6 +227,12 @@ export function parseToExtension(raw: unknown): ToExtension | undefined {
       const p = raw.payload;
       if (!isObj(p) || !hasOnly(p, ['id']) || !isItemId(p.id)) return undefined;
       return { v: PROTOCOL_VERSION, requestId: raw.requestId, type: raw.type as 'backlog.item' | 'backlog.browse', payload: { id: p.id } };
+    }
+    case 'screen.shown': {
+      if (!envelope(raw, true)) return undefined;
+      const p = raw.payload;
+      const screen = isObj(p) && hasOnly(p, ['screen']) ? SCREENS.find((x) => x === p.screen) : undefined;
+      return screen && { v: PROTOCOL_VERSION, requestId: raw.requestId, type: 'screen.shown', payload: { screen } };
     }
     case 'look.pick': {
       if (!envelope(raw, true)) return undefined;

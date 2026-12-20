@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { OverviewState, ProjectView, WikiSummary } from '../../src/studio/overview.mts';
-import { PROTOCOL_VERSION, ROW_KEY, parseToWebview, type OverviewAction, type RowAction, type Screen, type ToExtension } from '../../src/studio/protocol.mts';
+import { PROTOCOL_VERSION, ROW_KEY, SCREENS, parseToWebview, type OverviewAction, type RowAction, type Screen, type ToExtension } from '../../src/studio/protocol.mts';
 import type { RepoRow, RepositoriesState } from '../../src/studio/repositories.mts';
 import type { Look } from '../../src/studio/setup.mts';
 import type { ItemState } from '../../src/studio/backlog.mts';
@@ -276,17 +276,27 @@ export const PLACES: Places<CardId> = {
   ],
 };
 
-export type View =
-  | { kind: 'overview' }
-  | { kind: 'backlog' }
+/** A page of its own, one for each row of the side bar: the Overview's cards, or one feature alone. */
+type Page = { kind: Screen };
+/** One thing inside a feature, reached from its page. */
+type Inside =
   | { kind: 'item'; id: number }
-  | { kind: 'pulls' }
   | { kind: 'pull'; key: string }
-  | { kind: 'pipelines' }
   | { kind: 'run'; key: string }
-  | { kind: 'skills' }
   | { kind: 'report'; report: string }
   | { kind: 'person'; report: string; person: number };
+export type View = Page | Inside;
+
+/** The feature each thing inside one belongs to, and so where its way back leads. */
+const HOME: Record<Inside['kind'], Screen> = { item: 'backlog', pull: 'pulls', run: 'pipelines', report: 'team', person: 'team' };
+
+const isPage = (v: View): v is Page => SCREENS.some((s) => s === v.kind);
+
+/** A trail always starts at a page and goes on only inside it. Opened from the Overview's cards, a thing is shown
+ *  inside the feature it belongs to, so that the way back leads there and not to the cards. */
+export function deeper(trail: View[], next: Inside): View[] {
+  return trail[0]?.kind === 'overview' || !trail.length ? [{ kind: HOME[next.kind] }, next] : [...trail, next];
+}
 
 /** The screens kept while the tab was hidden, if they are well formed. */
 export function savedTrail(raw: unknown): View[] | undefined {
@@ -295,14 +305,18 @@ export function savedTrail(raw: unknown): View[] | undefined {
   for (const v of raw) {
     if (typeof v !== 'object' || v === null) return undefined;
     const { kind, id, key, report, person } = v as Record<string, unknown>;
-    if (kind === 'overview' || kind === 'backlog' || kind === 'pulls' || kind === 'pipelines' || kind === 'skills') trail.push({ kind });
+    const page = SCREENS.find((s) => s === kind);
+    if (page) trail.push({ kind: page });
     else if (kind === 'item' && Number.isInteger(id)) trail.push({ kind, id: id as number });
     else if ((kind === 'pull' || kind === 'run') && typeof key === 'string' && ROW_KEY.test(key)) trail.push({ kind, key });
     else if (kind === 'report' && typeof report === 'string' && REPORT_ID.test(report)) trail.push({ kind, report });
     else if (kind === 'person' && typeof report === 'string' && REPORT_ID.test(report) && Number.isInteger(person)) trail.push({ kind, report, person: person as number });
     else return undefined;
   }
-  return trail[0]?.kind === 'overview' ? trail : undefined;
+  // A trail kept before each feature had its own page started at the Overview's cards.
+  const [first, second] = trail;
+  if (first?.kind === 'overview' && second) trail.splice(0, 1, ...(isPage(second) ? [] : [{ kind: HOME[second.kind] }]));
+  return trail[0] && isPage(trail[0]) && !trail.slice(1).some(isPage) ? trail : undefined;
 }
 
 function Crumbs({ trail, pull, back }: { trail: View[]; pull: (key: string) => string; back: (to: number) => void }) {
@@ -310,6 +324,12 @@ function Crumbs({ trail, pull, back }: { trail: View[]; pull: (key: string) => s
     switch (v.kind) {
       case 'overview':
         return 'Overview';
+      case 'repositories':
+        return 'Repositories';
+      case 'claude':
+        return 'Claude';
+      case 'team':
+        return 'Status';
       case 'backlog':
         return 'Backlog';
       case 'item':
@@ -325,7 +345,7 @@ function Crumbs({ trail, pull, back }: { trail: View[]; pull: (key: string) => s
       case 'skills':
         return 'Agent Skills';
       case 'report':
-        return 'Status';
+        return 'Report';
       case 'person':
         return 'Profile';
     }
@@ -376,8 +396,8 @@ export function App({
   const [runFound, setRun] = useState<RunState | undefined>(initialRun);
   const [report, setReport] = useState<ReportState | undefined>(initialReport);
   const [trail, setTrail] = useState<View[]>(saved ?? [{ kind: 'overview' }]);
-  /** The part to move to, once there is something to show. */
-  const [target, setTarget] = useState<Screen | 'screen'>();
+  /** Whether the page has just changed, so it is shown from its top, with its title in focus. */
+  const [moved, setMoved] = useState(false);
   const counter = useRef(0);
 
   const stamp = () => ({ v: PROTOCOL_VERSION, requestId: `req-${++counter.current}` }) as const;
@@ -396,27 +416,14 @@ export function App({
       else if (message?.type === 'run.state') setRun(message.payload);
       else if (message?.type === 'report.state') setReport(message.payload);
       else if (message?.type === 'screen.show') {
-        setTrail([{ kind: 'overview' }]);
-        setTarget(message.payload.screen);
+        setTrail([{ kind: message.payload.screen }]);
+        setMoved(true);
       }
     };
     window.addEventListener('message', onMessage);
     act('overview.ready');
     return () => window.removeEventListener('message', onMessage);
   }, []);
-
-  useEffect(() => {
-    if (!state || !target) return;
-    setTarget(undefined);
-    if (target === 'screen') {
-      document.getElementById(trail.length > 1 ? 'screen-title' : 'title')?.focus({ preventScroll: true });
-      window.scrollTo(0, 0);
-      return;
-    }
-    const heading = document.getElementById(target === 'overview' ? 'title' : `card-${target}`);
-    heading?.focus({ preventScroll: true });
-    heading?.scrollIntoView({ block: 'center' });
-  }, [state, target, trail]);
 
   useEffect(() => {
     remember?.(trail);
@@ -428,16 +435,30 @@ export function App({
   const pipelines = state?.pipelines;
   const pipelineOf = (key: string) => (pipelines?.status === 'ready' ? pipelines.items.find((p) => p.runs.some((r) => r.key === key)) : undefined);
   const reportRow = (id: string) => state?.team.reports.find((r) => r.id === id && r.status === 'ready');
+  // A page always stands: without its data it shows what its card shows, such as the way to sign in.
   const stands = (v: View) => {
-    if (v.kind === 'overview' || v.kind === 'skills') return true;
+    if (isPage(v)) return true;
     if (v.kind === 'report' || v.kind === 'person') return !!reportRow(v.report);
-    if (v.kind === 'pulls' || v.kind === 'pull') return pulls?.status === 'ready' && (v.kind === 'pulls' || pulls.items.some((p) => p.key === v.key));
-    if (v.kind === 'pipelines') return pipelines?.status === 'ready';
+    if (v.kind === 'pull') return pulls?.status === 'ready' && pulls.items.some((p) => p.key === v.key);
     if (v.kind === 'run') return !!pipelineOf(v.key);
-    return backlog?.status === 'ready' && (v.kind === 'backlog' || backlog.items.some((w) => w.id === v.id));
+    return backlog?.status === 'ready' && backlog.items.some((w) => w.id === v.id);
   };
   const shown = trail.filter(stands);
   const view = shown.at(-1) ?? { kind: 'overview' };
+  const page = shown[0]?.kind ?? 'overview';
+
+  useEffect(() => {
+    if (!state || !moved) return;
+    setMoved(false);
+    const heading = page === 'overview' ? null : (document.getElementById('screen-title') ?? document.querySelector<HTMLElement>('main h2'));
+    (heading ?? document.getElementById('title'))?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [state, moved, trail]);
+
+  // The editor's title names the page, however it was reached.
+  useEffect(() => {
+    post({ ...stamp(), type: 'screen.shown', payload: { screen: page as Screen } });
+  }, [page]);
   const viewed = view.kind === 'item' ? backlog?.status === 'ready' && backlog.items.find((w) => w.id === view.id) : undefined;
 
   // Read when the item is opened, when its tab comes back, and after a refresh.
@@ -471,26 +492,27 @@ export function App({
 
   const go = (to: View[]) => {
     setTrail(to.slice(0, 1).concat(to.slice(1).slice(-20)));
-    setTarget('screen');
+    setMoved(true);
   };
+  const into = (next: Inside) => go(deeper(shown, next));
   const nav: BacklogNav = {
     act,
-    list: () => go([{ kind: 'overview' }, { kind: 'backlog' }]),
-    item: (id) => go([...shown, { kind: 'item', id }]),
+    list: () => go([{ kind: 'backlog' }]),
+    item: (id) => into({ kind: 'item', id }),
     browse: (id) => post({ ...stamp(), type: 'backlog.browse', payload: { id } }),
   };
 
   const pullsNav: PullsNav = {
     act,
-    list: () => go([{ kind: 'overview' }, { kind: 'pulls' }]),
-    pull: (key) => go([...shown, { kind: 'pull', key }]),
+    list: () => go([{ kind: 'pulls' }]),
+    pull: (key) => into({ kind: 'pull', key }),
     browse: (key) => onRow('pulls.browse', key),
     item: nav.item,
-    run: (key) => go([...shown, { kind: 'run', key }]),
+    run: (key) => into({ kind: 'run', key }),
   };
   const pipelinesNav: PipelinesNav = {
     act,
-    list: () => go([{ kind: 'overview' }, { kind: 'pipelines' }]),
+    list: () => go([{ kind: 'pipelines' }]),
     run: pullsNav.run,
     browse: (key) => onRow('pipelines.browse', key),
     file: (key) => onRow('pipelines.file', key),
@@ -505,12 +527,12 @@ export function App({
   const team: TeamNav = {
     act,
     on: onReport,
-    report: (id) => go([{ kind: 'overview' }, { kind: 'report', report: id }]),
-    person: (id, person) => go([...shown, { kind: 'person', report: id, person }]),
+    report: (id) => into({ kind: 'report', report: id }),
+    person: (id, person) => into({ kind: 'person', report: id, person }),
   };
   const read = report && report.id === row?.id ? report : undefined;
   const skills: SkillsNav = {
-    list: () => go([{ kind: 'overview' }, { kind: 'skills' }]),
+    list: () => go([{ kind: 'skills' }]),
     on: (type, r) => post({ ...stamp(), type, payload: { place: r.place, id: r.id } }),
     all: (on, category) => post({ ...stamp(), type: on ? 'skills.allOn' : 'skills.allOff', payload: { category: category ?? '' } }),
     create: () => act('skills.create'),
@@ -545,45 +567,51 @@ export function App({
         {state && <Accounts hosts={state.hosts} act={act} />}
       </header>
       {shown.length > 1 && <Crumbs trail={shown} pull={pullName} back={(to) => go(shown.slice(0, to + 1))} />}
-      {backlog?.status === 'ready' && view.kind === 'backlog' && <BacklogList state={backlog} nav={nav} />}
-      {backlog?.status === 'ready' && viewed && (
-        <BacklogItem state={backlog} item={viewed} found={found?.id === viewed.id ? found : undefined} nav={nav} />
-      )}
-      {state && pulls?.status === 'ready' && view.kind === 'pulls' && <PullsList state={pulls} hosts={state.hosts} nav={pullsNav} />}
-      {pulls?.status === 'ready' && pull && (
-        <PullScreen state={pulls} pull={pull} found={pullFound?.key === pull.key ? pullFound : undefined} known={known} pipelines={pipelines?.status === 'ready' ? pipelines.items : []} nav={pullsNav} />
-      )}
-      {pipelines?.status === 'ready' && view.kind === 'pipelines' && <PipelinesList state={pipelines} nav={pipelinesNav} />}
-      {pipelines?.status === 'ready' && pipeline && run && (
-        <RunScreen
-          state={pipelines}
-          pipeline={pipeline}
-          run={run}
-          found={runFound?.key === run.key ? runFound : undefined}
-          pulls={pulls?.status === 'ready' ? pulls.items : []}
-          nav={pipelinesNav}
-        />
-      )}
-      {state && view.kind === 'skills' && <SkillsList state={state.skills} nav={skills} />}
-      {row && view.kind === 'report' && <ReportScreen row={row} found={read} nav={team} />}
-      {row && view.kind === 'person' && <PersonScreen row={row} index={view.person} found={read} />}
       {state && view.kind === 'overview' && <ProjectNotice project={state.project} missing={state.missing} act={act} />}
-      {state && view.kind === 'overview' && (
+      {state && (
         <main>
-          <Columns
-            places={PLACES}
-            cards={{
-              backlog: <BacklogCard state={state.backlog} nav={nav} />,
-              pulls: <PullsCard state={state.pulls} hosts={state.hosts} nav={pullsNav} />,
-              pipelines: <PipelinesCard state={state.pipelines} nav={pipelinesNav} />,
-              wiki: <WikiCard state={state} act={act} openWiki={openWiki} />,
-              repositories: <RepositoriesCard state={state.repositories} act={act} />,
-              claude: <ClaudeCard state={state.claude} act={act} />,
-              skills: <SkillsCard state={state.skills} nav={skills} />,
-              team: <TeamCard state={state.team} nav={team} />,
-              planned: <ToCome sections={state.sections} foot="No data source connected." />,
-            }}
-          />
+          {view.kind === 'overview' && (
+            <Columns
+              places={PLACES}
+              cards={{
+                backlog: <BacklogCard state={state.backlog} nav={nav} />,
+                pulls: <PullsCard state={state.pulls} hosts={state.hosts} nav={pullsNav} />,
+                pipelines: <PipelinesCard state={state.pipelines} nav={pipelinesNav} />,
+                wiki: <WikiCard state={state} act={act} openWiki={openWiki} />,
+                repositories: <RepositoriesCard state={state.repositories} act={act} />,
+                claude: <ClaudeCard state={state.claude} act={act} />,
+                skills: <SkillsCard state={state.skills} nav={skills} />,
+                team: <TeamCard state={state.team} nav={team} />,
+                planned: <ToCome sections={state.sections} foot="No data source connected." />,
+              }}
+            />
+          )}
+          {view.kind === 'backlog' && (backlog?.status === 'ready' ? <BacklogList state={backlog} nav={nav} /> : <BacklogCard state={state.backlog} nav={nav} />)}
+          {backlog?.status === 'ready' && viewed && (
+            <BacklogItem state={backlog} item={viewed} found={found?.id === viewed.id ? found : undefined} nav={nav} />
+          )}
+          {view.kind === 'pulls' &&
+            (pulls?.status === 'ready' ? <PullsList state={pulls} hosts={state.hosts} nav={pullsNav} /> : <PullsCard state={state.pulls} hosts={state.hosts} nav={pullsNav} />)}
+          {pulls?.status === 'ready' && pull && (
+            <PullScreen state={pulls} pull={pull} found={pullFound?.key === pull.key ? pullFound : undefined} known={known} pipelines={pipelines?.status === 'ready' ? pipelines.items : []} nav={pullsNav} />
+          )}
+          {view.kind === 'pipelines' && (pipelines?.status === 'ready' ? <PipelinesList state={pipelines} nav={pipelinesNav} /> : <PipelinesCard state={state.pipelines} nav={pipelinesNav} />)}
+          {pipelines?.status === 'ready' && pipeline && run && (
+            <RunScreen
+              state={pipelines}
+              pipeline={pipeline}
+              run={run}
+              found={runFound?.key === run.key ? runFound : undefined}
+              pulls={pulls?.status === 'ready' ? pulls.items : []}
+              nav={pipelinesNav}
+            />
+          )}
+          {view.kind === 'repositories' && <RepositoriesCard state={state.repositories} act={act} />}
+          {view.kind === 'claude' && <ClaudeCard state={state.claude} act={act} />}
+          {view.kind === 'skills' && <SkillsList state={state.skills} nav={skills} />}
+          {view.kind === 'team' && <TeamCard state={state.team} nav={team} />}
+          {row && view.kind === 'report' && <ReportScreen row={row} found={read} nav={team} />}
+          {row && view.kind === 'person' && <PersonScreen row={row} index={view.person} found={read} />}
         </main>
       )}
     </div>

@@ -194,6 +194,16 @@ exports.run = async function run() {
       assert.ok(shown, 'the Overview tab did not open');
     });
 
+    await check('each Studio row switches the one Studio editor to its own page, titled with its name', async () => {
+      const studio = () => tabs().filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('aiTransformation.overview'));
+      const rows = [['openSkills', 'Agent Skills'], ['openBacklog', 'Backlog'], ['openPulls', 'Pull Requests'], ['openPipelines', 'Pipelines'], ['openRepositories', 'Repositories'], ['openClaude', 'Claude'], ['openTeam', 'Status'], ['openOverview', 'Overview']];
+      for (const [command, title] of rows) {
+        await vscode.commands.executeCommand(`aiTransformation.${command}`);
+        const shown = await until(() => studio().length === 1 && studio()[0].label === title);
+        assert.ok(shown, `${command} left ${studio().map((t) => t.label).join(', ') || 'no Studio editor'}`);
+      }
+    });
+
     await check('Open Demo Project shows the made-up project in its own panel, titled as a demo', async () => {
       await vscode.commands.executeCommand('aiTransformation.openDemo');
       const shown = await until(() => {

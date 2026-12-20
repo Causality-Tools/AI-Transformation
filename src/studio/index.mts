@@ -80,7 +80,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     clones,
     nav,
     vscode.window.createTreeView('aiTransformation.nav', { treeDataProvider: nav }),
-    vscode.commands.registerCommand('aiTransformation.openOverview', () => OverviewPanel.show(context.extensionUri, sources)),
+    vscode.commands.registerCommand('aiTransformation.openOverview', () => OverviewPanel.show(context.extensionUri, sources, 'overview')),
     vscode.commands.registerCommand('aiTransformation.openBacklog', () => OverviewPanel.show(context.extensionUri, sources, 'backlog')),
     vscode.commands.registerCommand('aiTransformation.openPulls', () => OverviewPanel.show(context.extensionUri, sources, 'pulls')),
     vscode.commands.registerCommand('aiTransformation.openPipelines', () => OverviewPanel.show(context.extensionUri, sources, 'pipelines')),

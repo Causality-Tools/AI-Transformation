@@ -1,6 +1,8 @@
 // The Studio's sections, in the order the navigation shows them. A section that is not built yet stays visible,
 // labelled unavailable, so nobody mistakes it for live data.
 
+import type { Screen } from './protocol.mts';
+
 export type Availability = 'live' | 'unavailable';
 
 export interface Section {
@@ -103,3 +105,6 @@ export const SECTIONS: readonly Section[] = [
     detail: 'How requirements, decisions, code and builds link up.',
   },
 ];
+
+/** The Studio editor's title for one of its pages: the name the page's row has in the side bar. */
+export const pageTitle = (screen: Screen): string => SECTIONS.find((s) => s.id === screen)?.label ?? 'Overview';

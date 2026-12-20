@@ -29,7 +29,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 const bundled = await build({
   stdin: {
     contents: [
-      "export { App, PLACES as overviewPlaces, savedTrail as savedScreens } from './webview/overview/App.tsx';",
+      "export { App, PLACES as overviewPlaces, deeper, savedTrail as savedScreens } from './webview/overview/App.tsx';",
       "export { Demo, PLACES as demoPlaces, savedTrail } from './webview/demo/Demo.tsx';",
       "export { Home } from './webview/home/Home.tsx';",
       "export { createElement } from 'react';",
@@ -142,6 +142,37 @@ test('render: cards stand in fixed columns, and each is shown once however many 
   // The order on the page, which is the keyboard's too: down one column, then the next.
   const shown = [...html.matchAll(/<section class="card[^"]*" aria-labelledby="card-(\w+)"/g)].map((m) => m[1]);
   assert.deepEqual(shown, ui.overviewPlaces.three.flat());
+});
+
+test('render: each page of the Studio shows its feature alone, and the Overview’s cards only on the Overview', () => {
+  const state = overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark' });
+  const cards = (html: string) => [...html.matchAll(/aria-labelledby="(card-\w+|screen-title)"/g)].map((m) => m[1]);
+  const page = (kind: string) => render(ui.App, { initial: state, saved: ui.savedScreens([{ kind }]) });
+  assert.deepEqual(cards(page('overview')), ui.overviewPlaces.three.flat().map((c: string) => `card-${c}`));
+  // Signed out, a feature's page shows what its card shows, such as the way to sign in; the rest is never there.
+  for (const kind of ['repositories', 'backlog', 'pulls', 'pipelines', 'claude', 'team']) {
+    const html = page(kind);
+    assert.deepEqual(cards(html), [`card-${kind}`], kind);
+    assert.ok(!html.includes('class="column"') && !html.includes('class="notice"') && !html.includes('class="crumbs"'), kind);
+  }
+  assert.deepEqual(cards(page('skills')), ['screen-title']);
+  const out = overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', backlog: { status: 'signedOut', source: 'made up', note: null } });
+  assert.ok(render(ui.App, { initial: out, saved: ui.savedScreens([{ kind: 'backlog' }]) }).includes('>Connect</button>'));
+});
+
+test('render: a trail starts at a page and stays inside it, so the way back leads to the feature and not the cards', () => {
+  const at = { kind: 'overview' };
+  const item = { kind: 'item', id: 11 };
+  const pull = { kind: 'pull', key: 'p0-41' };
+  // Opened from a card on the Overview, a thing is shown inside its own feature.
+  assert.deepEqual(ui.deeper([at], item), [{ kind: 'backlog' }, item]);
+  assert.deepEqual(ui.deeper([at], { kind: 'report', report: '2026-12-15-2105' }), [{ kind: 'team' }, { kind: 'report', report: '2026-12-15-2105' }]);
+  assert.deepEqual(ui.deeper([{ kind: 'pulls' }, pull], item), [{ kind: 'pulls' }, pull, item]);
+  // Kept from before, when every trail started at the Overview's cards.
+  assert.deepEqual(ui.savedScreens([at, { kind: 'skills' }]), [{ kind: 'skills' }]);
+  assert.deepEqual(ui.savedScreens([at, pull]), [{ kind: 'pulls' }, pull]);
+  assert.deepEqual(ui.savedScreens([at]), [at]);
+  for (const bad of [[item], [{ kind: 'backlog' }, { kind: 'pulls' }], [{ kind: 'wiki' }]]) assert.equal(ui.savedScreens(bad), undefined, JSON.stringify(bad));
 });
 
 test('render: the workspace Overview shows no demo data, only the way to it', () => {
@@ -276,7 +307,7 @@ test('render: the list and an item are text, reachable by buttons, and give way 
   const home = { kind: 'overview' };
   const list = view([home, { kind: 'backlog' }]);
   for (const w of SPRINT.items.filter((x) => x.category !== 'removed')) assert.ok(list.includes(`>${w.id}</td>`), w.title);
-  assert.ok(list.includes('Add &lt;script&gt; bookings') && !list.includes('<script>') && list.includes('aria-current="page">Backlog'));
+  assert.ok(list.includes('Add &lt;script&gt; bookings') && !list.includes('<script>') && !list.includes('class="column"') && !list.includes('class="crumbs"'));
   const item = view([home, { kind: 'backlog' }, { kind: 'item', id: 11 }], ready, { id: 11, detail: DETAIL, problem: null });
   assert.ok(item.includes('First line\nSecond &lt;b&gt;line&lt;/b&gt;') && item.includes('None written.') && item.includes('Open in Azure DevOps'));
   assert.ok(view([home, { kind: 'item', id: 11 }]).includes('Reading the details'));
@@ -307,7 +338,7 @@ test('render: pull requests show counts with their meaning, what was not read, a
   assert.ok(view({ status: 'signedOut', source: 'x', note: null }).includes('One sign-in covers every card'));
 
   const list = view(ready, [home, { kind: 'pulls' }]);
-  for (const text of ['2 open', '1 merged in the last 14 days', 'Awaiting review, has conflicts', 'Draft, has conflicts', 'Add &lt;script&gt; bookings', 'aria-current="page">Pull requests']) assert.ok(list.includes(text), text);
+  for (const text of ['2 open', '1 merged in the last 14 days', 'Awaiting review, has conflicts', 'Draft, has conflicts', 'Add &lt;script&gt; bookings', 'tabindex="-1">Pull requests</h2>']) assert.ok(list.includes(text), text);
   const linked = { id: 11, type: 'User Story', title: SPRINT.items[0]!.title, state: 'Active' };
   const detail = { reviewers: [{ name: 'Developer B', vote: 'none', required: true }] as const, items: [linked, { ...linked, id: 12, title: 'Elsewhere' }, { id: 13, type: '', title: '', state: '' }], checks: [{ id: 202, pipeline: 'Web checks', number: '20261215.2', outcome: 'failed' }] as const, moreChecks: false, description: 'One\n<b>two</b>', cut: false };
   const one = view(ready, [home, { kind: 'pulls' }, { kind: 'pull', key: 'p0-41' }], { key: 'p0-41', detail: { ...detail, reviewers: [...detail.reviewers], checks: [...detail.checks] }, problem: null });
@@ -368,7 +399,7 @@ test('render: pipelines show what failed, with the run apart from the file that 
   assert.ok(none.includes('No pipeline builds this project’s Azure DevOps repositories') && !none.includes('0 pipelines failed'));
 
   const list = view(ready, [home, { kind: 'pipelines' }]);
-  for (const text of ['Web &lt;checks&gt;<span class="muted-inline"> (web)</span>', 'pull request 41', 'Started by hand', 'No runs yet.', 'aria-current="page">Pipelines']) assert.ok(list.includes(text), text);
+  for (const text of ['Web &lt;checks&gt;<span class="muted-inline"> (web)</span>', 'pull request 41', 'Started by hand', 'No runs yet.', 'tabindex="-1">Pipelines</h2>']) assert.ok(list.includes(text), text);
 
   const detail = { parts: 'stages', steps: [{ name: 'Build', outcome: 'succeeded' }, { name: 'Test', outcome: 'failed' }], definition: { kind: 'file', path: '.azure/ci.yml', repository: 'web', here: true } } as const;
   const at = [home, { kind: 'pipelines' }, { kind: 'run', key: 'b0-202' }];

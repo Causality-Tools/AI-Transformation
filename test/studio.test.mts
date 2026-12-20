@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { overviewState, type WikiInfo } from '../src/studio/overview.mts';
-import { PROTOCOL_VERSION, parseToExtension, parseToWebview } from '../src/studio/protocol.mts';
-import { SECTIONS } from '../src/studio/sections.mts';
+import { PROTOCOL_VERSION, SCREENS, parseToExtension, parseToWebview } from '../src/studio/protocol.mts';
+import { SECTIONS, pageTitle } from '../src/studio/sections.mts';
 
 const WIKIS: WikiInfo[] = [
   { kind: 'ado', dir: '/made/up/ado-wiki', label: 'ado-wiki', pages: 12, home: '/made/up/ado-wiki/Home.md' },
@@ -22,6 +22,21 @@ test('sections: Overview and Living Wiki first; the rest labelled unavailable wi
   for (const s of SECTIONS) {
     if (s.availability === 'live') assert.ok(s.command, `${s.id} has no command`);
     else assert.equal(s.command, undefined, `${s.id} is unavailable but runs a command`);
+  }
+});
+
+test('pages: each of the Studio editor’s pages has a row in the side bar, and the editor is titled with its name', () => {
+  for (const screen of SCREENS) {
+    const row = SECTIONS.find((s) => s.id === screen);
+    assert.ok(row?.command, `${screen} has no row that opens it`);
+    assert.equal(pageTitle(screen), row.label);
+  }
+  assert.deepEqual(SCREENS.map(pageTitle), ['Overview', 'Repositories', 'Backlog', 'Pull Requests', 'Pipelines', 'Claude', 'Agent Skills', 'Status']);
+  // The page says which it is showing, whoever moved it there; nothing else is taken.
+  const v = PROTOCOL_VERSION;
+  assert.deepEqual(parseToExtension({ v, requestId: 'r', type: 'screen.shown', payload: { screen: 'skills' } }), { v, requestId: 'r', type: 'screen.shown', payload: { screen: 'skills' } });
+  for (const payload of [{ screen: 'wiki' }, { screen: 'skills', title: 'Mine' }, {}, 'skills']) {
+    assert.equal(parseToExtension({ v, requestId: 'r', type: 'screen.shown', payload }), undefined, JSON.stringify(payload));
   }
 });
 

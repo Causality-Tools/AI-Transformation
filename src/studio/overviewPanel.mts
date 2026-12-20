@@ -1,5 +1,6 @@
-// The Overview dashboard: a webview panel in the editor area. It loads only the bundled files in dist/webview,
-// under a content security policy with a fresh nonce, and takes only the messages protocol.mts allows.
+// The Studio editor: one webview panel in the editor area, showing one page at a time (the Overview, or one
+// feature), titled with that page's name. It loads only the bundled files in dist/webview, under a content
+// security policy with a fresh nonce, and takes only the messages protocol.mts allows.
 
 import * as vscode from 'vscode';
 import { overviewState, wikiId, type OverviewState, type WikiInfo } from './overview.mts';
@@ -15,6 +16,7 @@ import { PROTOCOL_VERSION, parseToExtension, type Screen, type ToWebview } from 
 import type { PipelineSource } from './pipelineSource.mts';
 import type { PullSource } from './pullSource.mts';
 import type { RepositorySource } from './repositorySource.mts';
+import { pageTitle } from './sections.mts';
 import type { SkillSource } from './skillSource.mts';
 import type { TeamSource } from './teamSource.mts';
 import type { Look } from './setup.mts';
@@ -102,6 +104,7 @@ export class OverviewPanel {
   private waiting: Screen | undefined;
   private ready = false;
 
+  /** With no page named, the Studio editor is shown at the page it was on. */
   static show(extensionUri: vscode.Uri, sources: Sources, screen?: Screen): void {
     if (OverviewPanel.current) {
       OverviewPanel.current.panel.reveal();
@@ -109,7 +112,7 @@ export class OverviewPanel {
       return;
     }
     const root = vscode.Uri.joinPath(extensionUri, 'dist', 'webview');
-    const panel = vscode.window.createWebviewPanel(OVERVIEW_VIEW_TYPE, 'Overview', vscode.ViewColumn.Active, {
+    const panel = vscode.window.createWebviewPanel(OVERVIEW_VIEW_TYPE, pageTitle(screen ?? 'overview'), vscode.ViewColumn.Active, {
       enableScripts: true,
       localResourceRoots: [root],
     });
@@ -137,6 +140,7 @@ export class OverviewPanel {
 
   private go(screen: Screen | undefined): void {
     if (!screen) return;
+    this.panel.title = pageTitle(screen);
     if (this.ready) this.send({ type: 'screen.show', payload: { screen } });
     else this.waiting = screen;
   }
@@ -282,6 +286,9 @@ export class OverviewPanel {
         break;
       case 'look.pick':
         this.sources.look.pick(message.payload.look);
+        break;
+      case 'screen.shown':
+        this.panel.title = pageTitle(message.payload.screen);
         break;
       case 'wiki.open':
         openWiki(this.sources.wiki, message.payload.wikiId);

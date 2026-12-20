@@ -542,7 +542,8 @@ h2:focus-visible {
 }
 
 .table-skills th:nth-child(2) {
-  width: 12%;
+  /* Room for the switch and its longest word, "Limited", however narrow the table: a share of it could be less. */
+  width: 112px;
 }
 
 .table-skills th:nth-child(3) {
@@ -556,8 +557,9 @@ h2:focus-visible {
 /* A switch: on or off. The thumb's side and the word beside it say which, so it does not rest on colour. */
 .switch-cell {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   white-space: nowrap;
 }
 

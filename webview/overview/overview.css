@@ -612,6 +612,7 @@ h2:focus-visible {
 
 /* Each category of Agent Skills is a card of its own: a heading that folds it, its count, and its switch on the right. */
 .skills-category {
+  container-type: inline-size;
   padding: 14px 18px;
   background: var(--at-surface-base);
   border: 1px solid var(--at-border-subtle);
@@ -672,6 +673,43 @@ h2:focus-visible {
 
 .skills-category .table-scroll {
   margin-top: 8px;
+}
+
+/* A narrow card: each skill stacks, its name and words across the card, its switch and buttons on a line beneath,
+   so a name is never squeezed into a few letters. The headings stay for a screen reader. */
+@container (max-width: 560px) {
+  .table-skills thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .table-skills,
+  .table-skills tbody {
+    display: block;
+  }
+
+  .table-skills tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--at-border-subtle);
+  }
+
+  .table-skills td {
+    display: block;
+    padding: 0;
+    border-bottom: none;
+  }
+
+  .table-skills td:first-child {
+    flex: 1 0 100%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

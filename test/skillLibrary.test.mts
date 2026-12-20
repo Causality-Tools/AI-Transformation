@@ -275,3 +275,21 @@ test('skill library, with no sign-in: too many requests, a library no longer pub
   assert.equal((await fails(() => ({ status: 302, headers: { location: 'https://example.com/' } })))[0], 'unexpected');
   assert.equal((await fails((url) => (url.endsWith('/commits/main') ? { body: 'not a commit' } : undefined)))[0], 'unexpected');
 });
+
+test('skill library: a copy of one of AI Transformation’s own skills, from before they moved to the library, is listed under the library’s category, once', () => {
+  const hash = 'a'.repeat(64);
+  const before = JSON.stringify({ from: 'offered', id: 'forecast', hash });
+  const rows = skillRows({
+    project: [{ id: 'forecast', text: SKILL.replace('Analyse', 'Delivery'), origin: before, hash }],
+    personal: [],
+    team: [],
+    library: [],
+    github: [{ id: 'forecast', text: SKILL.replace('Analyse', 'AI Transformation') }],
+    offered: [],
+    overrides: {},
+  });
+  assert.deepEqual(rows.map((r) => [r.place, r.id, r.category, r.copied, r.state]), [['project', 'forecast', 'AI Transformation', 'offered', 'on']]);
+  // With the library not read, it keeps its own.
+  const alone = skillRows({ project: [{ id: 'forecast', text: SKILL.replace('Analyse', 'Delivery'), origin: before, hash }], personal: [], team: [], library: [], offered: [], overrides: {} });
+  assert.equal(alone[0]!.category, 'Delivery');
+});

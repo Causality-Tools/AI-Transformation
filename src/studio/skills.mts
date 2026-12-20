@@ -333,7 +333,22 @@ export function skillRows(input: {
     const origin = readOrigin(f.origin);
     return origin ? { copied: origin.from, drift: driftOf(origin, f.hash ?? null, input.hashes?.[`${origin.from}/${origin.id}`] ?? null) } : none;
   };
-  const project = input.project.map((f) => ({ ...named('project', f), ...copy(f) }));
+  // A copy is listed under its source's category while the source is read: where it came from, or else the skills
+  // library, where AI Transformation's own skills now are.
+  const sourceCategory = (f: Found): string | null => {
+    const origin = readOrigin(f.origin);
+    if (!origin) return null;
+    for (const place of [origin.from, 'github'] as const) {
+      const source = input[place]?.find((s) => s.id === origin.id);
+      const category = source && readSkill(source.text).category;
+      if (category) return category;
+    }
+    return null;
+  };
+  const project = input.project.map((f) => {
+    const row = { ...named('project', f), ...copy(f) };
+    return { ...row, category: sourceCategory(f) ?? row.category };
+  });
   const personal = input.personal.map((f) => named('personal', f));
   const mine = new Set(personal.map((s) => s.name));
   const here = new Set([...input.project.map((f) => f.id), ...project.map((s) => s.name)]);

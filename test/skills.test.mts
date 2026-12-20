@@ -130,19 +130,9 @@ test('skills: the requests to improve or write a skill name the right folder, as
   assert.ok(!project.includes('/Users/'));
 });
 
-test('skills: each one AI Transformation offers is named for its folder, says when to use it, and is offered', () => {
-  const dir = new URL('../skills/', import.meta.url);
-  const ids = readdirSync(dir).filter((n) => !n.startsWith('.')).sort();
-  assert.deepEqual(ids, ['backlog', 'pipeline-failure', 'project-map', 'pull-request-review', 'wiki-page']);
-  const offered = ids.map((id) => found(id, readFileSync(new URL(`${id}/SKILL.md`, dir), 'utf8')));
-  for (const f of offered) {
-    const { name, description } = readSkill(f.text);
-    assert.equal(name, f.id);
-    assert.ok(description && description.length <= 1024, f.id);
-    assert.match(description!, /\bUse when\b/, f.id);
-    assert.ok(f.text!.length < 4096, `${f.id} is long`);
-  }
-  assert.deepEqual(rows({ offered }).map((r) => [r.place, r.state]), ids.map(() => ['offered', 'notAdded']));
+test('skills: the extension ships no skills of its own; AI Transformation’s are in the skills library', () => {
+  assert.ok(!existsSync(new URL('../skills/', import.meta.url)));
+  assert.ok(!readFileSync(new URL('../.vscodeignore', import.meta.url), 'utf8').includes('skills/'));
 });
 
 test('skills: a category comes from metadata at the top of SKILL.md, or a plain category field, and is never guessed', () => {
@@ -150,9 +140,6 @@ test('skills: a category comes from metadata at the top of SKILL.md, or a plain 
   assert.equal(readSkill('---\nname: a\ncategory: "Model & analyse"\n---\n').category, 'Model & analyse');
   assert.equal(readSkill('---\nname: a\ndescription: d\n---\n').category, null);
   assert.equal(readSkill(`---\nmetadata:\n  category: ${'x'.repeat(90)}\n---\n`).category!.length, 40);
-  for (const f of ['backlog', 'pipeline-failure', 'project-map', 'pull-request-review', 'wiki-page']) {
-    assert.equal(readSkill(readFileSync(new URL(`../skills/${f}/SKILL.md`, import.meta.url), 'utf8')).category, 'Delivery', f);
-  }
 });
 
 test('skills: switching off then on again leaves the local settings as they were, whatever the shared ones say', () => {

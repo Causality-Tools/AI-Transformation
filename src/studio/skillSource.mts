@@ -103,6 +103,8 @@ export class SkillSource implements vscode.Disposable {
     this.#kept = kept;
     this.#github = github;
     this.#storage = storage.fsPath;
+    // Parked: the extension ships no skills now, as AI Transformation's own are in the skills library. A copy whose note
+    // says it came from here is still read as one.
     this.#offered = join(extensionUri.fsPath, 'skills');
     const soon = () => this.#started && this.#soon();
     const personal = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(personalDir()), 'skills/**'));

@@ -174,23 +174,29 @@ project is, from the [project file](#the-project-file). It writes these into you
 
 A [skill](https://code.claude.com/docs/en/skills) teaches Claude Code one kind of task: a folder holding a `SKILL.md`, whose
 description Claude reads to know when to use it. **Agent Skills** lists every skill Claude Code finds for the workspace, and those
-you could give it, in tables: **Directly installed** first, then one for each category, each row with one switch.
+you could give it, as cards: **Directly installed** first, then **AI Transformation**, then one for each other category, each
+row with one switch. Each card folds to its heading; the two first are open when the page opens, the rest folded.
 
 | From | Where | What you can do |
 |---|---|---|
 | This workspace | `.claude/skills` in the project's folder | Edit |
 | Your own | `.claude/skills` in your home folder. Claude Code uses yours when the project has one of the same name | Edit |
 | Skills library | The `skills` folder of the GitHub repository `Causality-Tools/Agentic-Skills-Library`, which is public: read with no sign-in | Read, or switch on |
-| AI Transformation | Skills that come with this extension | Read, or switch on |
 
 What is in the workspace without having come from a source, and your own, are **Directly installed**. A skill copied from the
-library or from this extension stands in its category's table.
+library stands in its category's card.
 
-- **AI Transformation offers five**, written for projects set up here: **project-map** (where everything is), **wiki-page** (a
-  page in the wiki's own conventions), **backlog** (the sprint and work items), **pull-request-review** and **pipeline-failure**
-  (why a run failed). Each reads first and asks before it changes anything. They are in [`skills/`](skills).
+- **AI Transformation's own skills are in the library**, in its **AI Transformation** category: **project-map** (where
+  everything is), **backlog** (the sprint and work items), **pull-request-review**, **pipeline-failure** (why a run failed),
+  **wiki-page** (one page in the wiki's own conventions), and a skill that builds a workspace's wiki and keeps it true for
+  each kind of workspace: **software-workspace-wiki**, **rfp-workspace-wiki**, **direct-sales-workspace-wiki** and
+  **marketing-website-workspace-wiki**. Each reads first and asks before it changes anything. The extension no longer ships
+  skills of its own.
 - **Every skill has one switch.** Switching on one the project does not have copies its folder into the project's
   `.claude/skills` first; you are asked the first time in a project. Nothing there is replaced.
+- **Every category has one switch too**, in its card's heading: **On** when all its skills are, **Off** when none are, **Some
+  on** between. On copies in those the workspace lacks, after a yes each time, naming them; off switches each one off. What is
+  installed directly has no such switch.
 - **The skills library is read from GitHub with no sign-in**, because it is public: every skill in it is listed, when the
   Studio first shows a project and again when you ask. A read is two questions of GitHub's API, which answers 60 an hour from
   a computer with no sign-in, then each `SKILL.md`, kept so that reading again fetches only what changed. Only if GitHub will

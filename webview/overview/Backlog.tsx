@@ -10,6 +10,8 @@ export interface BacklogNav {
   act: Act;
   /** Where the backlog is: a team's project on Azure DevOps, or a repository's issues on GitHub. */
   host: Host;
+  /** Whether the project file names a backlog. */
+  named: boolean;
   list: () => void;
   item: (id: number) => void;
   browse: (id: number) => void;
@@ -75,9 +77,25 @@ const SIGN_IN = {
   github: `Sign in with your GitHub account to see the issues. ${WIDE}`,
 };
 
-export function BacklogCard({ state, nav }: { state: BacklogState; nav: BacklogNav }) {
+/** Which backlog the project file names: another, or none. VS Code asks before the file is changed. */
+function Choice({ act }: { act: Act }) {
+  return (
+    <>
+      <button type="button" className="button button-quiet" onClick={() => act('backlog.choose')}>
+        Change the backlog
+      </button>
+      <button type="button" className="button button-quiet" onClick={() => act('backlog.remove')}>
+        Remove it
+      </button>
+    </>
+  );
+}
+
+/** The card, on the Overview and on the Backlog page (`page`) until there is a reading to list. */
+export function BacklogCard({ state, nav, page = false }: { state: BacklogState; nav: BacklogNav; page?: boolean }) {
   const { act, host } = nav;
   const words = WORDS[host];
+  const notListed = state.status === 'absent' && state.why === 'notListed';
   return (
     <LiveCard
       id="backlog"
@@ -85,7 +103,7 @@ export function BacklogCard({ state, nav }: { state: BacklogState; nav: BacklogN
       state={state}
       absent={{
         noProject: 'A project file at the top of this folder says where the backlog is.',
-        notListed: 'The project file names no backlog. Add “backlog” to it to see one here.',
+        notListed: 'The project file names no backlog yet. Choose one to see its sprint here.',
         foot: 'No backlog connected.',
       }}
       signIn={SIGN_IN[host]}
@@ -93,6 +111,23 @@ export function BacklogCard({ state, nav }: { state: BacklogState; nav: BacklogN
       refresh="backlog.refresh"
       {...(host === 'github' ? { hosts: ['github'] as const } : {})}
       act={act}
+      extra={
+        notListed ? (
+          <div className="actions">
+            <button type="button" className="button" onClick={() => act('backlog.choose')}>
+              Choose a backlog
+            </button>
+          </div>
+        ) : (
+          page &&
+          nav.named &&
+          state.status !== 'ready' && (
+            <div className="actions">
+              <Choice act={act} />
+            </div>
+          )
+        )
+      }
     >
       {(ready) => (
         <>
@@ -138,7 +173,10 @@ export function BacklogList({ state, nav }: { state: Ready; nav: BacklogNav }) {
     <LiveScreen title={state.sprint?.name ?? words.open} state={state}>
       {state.sprint && <Dates sprint={state.sprint} />}
       <Definition state={state} host={nav.host} />
-      <Refresh state={state} type="backlog.refresh" act={nav.act} />
+      <div className="actions">
+        <Refresh state={state} type="backlog.refresh" act={nav.act} />
+        <Choice act={nav.act} />
+      </div>
       {state.byCategory.map(({ category, count }) => (
         <div key={category}>
           <h3>

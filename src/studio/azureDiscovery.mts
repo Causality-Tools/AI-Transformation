@@ -43,7 +43,6 @@ export class AzureDiscovery {
       some(`build/definitions?$top=${MANY}`),
       some(`projects/${segment(name)}/teams?$top=${MANY}`, []),
     ]);
-    const first = isObj(whole.defaultTeam) ? str(whole.defaultTeam.name) : '';
     return {
       project: name,
       // One kept in a code repository comes with that repository.
@@ -58,7 +57,20 @@ export class AzureDiscovery {
         .map((r) => ({ name: str(r.name), branch: branchOf(r.defaultBranch, 'main') }))
         .sort(byName),
       pipelines: pipelines.flatMap((p) => (isId(p.id) ? [{ id: p.id, name: str(p.name) }] : [])).sort(byName),
-      teams: teams.map((t) => str(t.name)).sort((a, b) => Number(b === first) - Number(a === first) || a.localeCompare(b)),
+      teams: teamsOf(whole, teams),
     };
   }
+
+  /** A project's teams, its default team first, and its name as Azure DevOps writes it. */
+  async teams(project: string, signal: AbortSignal): Promise<{ project: string; teams: string[] }> {
+    const whole = await this.#client.call([], `projects/${segment(project)}`, signal);
+    const name = str(whole.name) || project;
+    const answer = await this.#client.call([], `projects/${segment(name)}/teams?$top=${MANY}`, signal);
+    return { project: name, teams: teamsOf(whole, named(answer.value)) };
+  }
+}
+
+function teamsOf(project: Obj, teams: Obj[]): string[] {
+  const first = isObj(project.defaultTeam) ? str(project.defaultTeam.name) : '';
+  return teams.map((t) => str(t.name)).sort((a, b) => Number(b === first) - Number(a === first) || a.localeCompare(b));
 }

@@ -3,6 +3,7 @@
 
 import * as vscode from 'vscode';
 import { AzureAccounts } from './azureAccounts.mts';
+import { BacklogChooser } from './backlogChooser.mts';
 import { BacklogSource } from './backlogSource.mts';
 import { ClaudeSource } from './claudeSource.mts';
 import { CloneSource } from './cloneSource.mts';
@@ -41,6 +42,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
   const azure = new AzureAccounts(project, context.globalState);
   const github = new GitHubAccounts(project, context.globalState);
   const backlog = new BacklogSource(project, azure, github);
+  const chooser = new BacklogChooser(project, azure);
   const pulls = new PullSource(project, azure, github);
   const pipelines = new PipelineSource(project, azure, repositories);
   const team = new TeamSource(project, repositories);
@@ -91,6 +93,8 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
     vscode.commands.registerCommand('aiTransformation.setUpClaude', () => claude.setUp()),
     vscode.commands.registerCommand('aiTransformation.openSkills', () => OverviewPanel.show(context.extensionUri, sources, 'skills')),
     vscode.commands.registerCommand('aiTransformation.newProject', () => newProject.run()),
+    vscode.commands.registerCommand('aiTransformation.chooseBacklog', () => chooser.choose()),
+    vscode.commands.registerCommand('aiTransformation.removeBacklog', () => chooser.remove()),
     vscode.commands.registerCommand('aiTransformation.cloneMissing', () => clones.run()),
     vscode.commands.registerCommand('aiTransformation.checkProjectFile', () => checks.run()),
     vscode.commands.registerCommand('aiTransformation.switchLightDark', () => {

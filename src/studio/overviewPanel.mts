@@ -178,6 +178,12 @@ export class OverviewPanel {
       case 'github.disconnect':
         void this.sources.github.disconnect();
         break;
+      case 'backlog.choose':
+        void vscode.commands.executeCommand('aiTransformation.chooseBacklog');
+        break;
+      case 'backlog.remove':
+        void vscode.commands.executeCommand('aiTransformation.removeBacklog');
+        break;
       case 'backlog.refresh':
         this.sources.backlog.refresh();
         break;

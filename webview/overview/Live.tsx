@@ -89,6 +89,7 @@ export function LiveCard<Shown extends object>({
   refresh,
   hosts = AZURE,
   act,
+  extra,
   children,
 }: {
   id: string;
@@ -102,6 +103,8 @@ export function LiveCard<Shown extends object>({
   /** The places this card reads for this project. */
   hosts?: readonly Host[];
   act: Act;
+  /** Shown below, whatever the state. */
+  extra?: ReactNode;
   children: (state: Ready<Shown>) => ReactNode;
 }) {
   const body = () => {
@@ -167,6 +170,7 @@ export function LiveCard<Shown extends object>({
         <Pill state={state} />
       </header>
       {body()}
+      {extra}
       <Foot state={state} absent={absent.foot} />
     </section>
   );

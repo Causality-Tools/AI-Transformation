@@ -327,7 +327,8 @@ export function savedTrail(raw: unknown): View[] | undefined {
   return trail[0] && isPage(trail[0]) && !trail.slice(1).some(isPage) ? trail : undefined;
 }
 
-function Crumbs({ trail, pull, back }: { trail: View[]; pull: (key: string) => string; back: (to: number) => void }) {
+/** `item`: what the backlog calls one of its items, Item or Issue. */
+function Crumbs({ trail, pull, item, back }: { trail: View[]; pull: (key: string) => string; item: string; back: (to: number) => void }) {
   const title = (v: View) => {
     switch (v.kind) {
       case 'overview':
@@ -341,7 +342,7 @@ function Crumbs({ trail, pull, back }: { trail: View[]; pull: (key: string) => s
       case 'backlog':
         return 'Backlog';
       case 'item':
-        return `Item ${v.id}`;
+        return `${item} ${v.id}`;
       case 'pulls':
         return 'Pull requests';
       case 'pull':
@@ -518,6 +519,7 @@ export function App({
   const nav: BacklogNav = {
     act,
     host: (state?.project.status === 'ready' && state.project.backlog) || 'azure',
+    named: state?.project.status === 'ready' && state.project.backlog !== null,
     list: () => go([{ kind: 'backlog' }]),
     item: (id) => into({ kind: 'item', id }),
     browse: (id) => post({ ...stamp(), type: 'backlog.browse', payload: { id } }),
@@ -588,7 +590,7 @@ export function App({
         </p>
         {state && <Accounts hosts={state.hosts} act={act} />}
       </header>
-      {shown.length > 1 && <Crumbs trail={shown} pull={pullName} back={(to) => go(shown.slice(0, to + 1))} />}
+      {shown.length > 1 && <Crumbs trail={shown} pull={pullName} item={nav.host === 'github' ? 'Issue' : 'Item'} back={(to) => go(shown.slice(0, to + 1))} />}
       {state && view.kind === 'overview' && <ProjectNotice project={state.project} missing={state.missing} act={act} />}
       {state && (
         <main>
@@ -608,7 +610,7 @@ export function App({
               }}
             />
           )}
-          {view.kind === 'backlog' && (backlog?.status === 'ready' ? <BacklogList state={backlog} nav={nav} /> : <BacklogCard state={state.backlog} nav={nav} />)}
+          {view.kind === 'backlog' && (backlog?.status === 'ready' ? <BacklogList state={backlog} nav={nav} /> : <BacklogCard state={state.backlog} nav={nav} page />)}
           {backlog?.status === 'ready' && viewed && (
             <BacklogItem state={backlog} item={viewed} found={found?.id === viewed.id ? found : undefined} nav={nav} />
           )}

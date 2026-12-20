@@ -185,7 +185,7 @@ exports.run = async function run() {
 
     await check('the Studio views and commands are registered', async () => {
       const known = new Set(await vscode.commands.getCommands(true));
-      for (const name of ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup', 'switchLightDark', 'checkProjectFile', 'openRepositories', 'openBacklog', 'openTeam', 'assessTeam', 'openClaude', 'setUpClaude', 'newProject', 'cloneMissing']) {
+      for (const name of ['openHome', 'openOverview', 'openDemo', 'completeSetup', 'undoSetup', 'switchLightDark', 'checkProjectFile', 'openRepositories', 'openBacklog', 'openTeam', 'assessTeam', 'openClaude', 'setUpClaude', 'newProject', 'chooseBacklog', 'removeBacklog', 'cloneMissing']) {
         assert.ok(known.has(`aiTransformation.${name}`), `${name} is missing`);
       }
       await vscode.commands.executeCommand('aiTransformation.nav.focus');

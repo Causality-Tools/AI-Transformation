@@ -155,6 +155,17 @@
         "icon": "$(new-folder)"
       },
       {
+        "command": "aiTransformation.chooseBacklog",
+        "title": "Choose a Backlog",
+        "category": "AI Transformation",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "aiTransformation.removeBacklog",
+        "title": "Remove the Backlog",
+        "category": "AI Transformation"
+      },
+      {
         "command": "aiTransformation.cloneMissing",
         "title": "Clone What Is Missing",
         "category": "AI Transformation",

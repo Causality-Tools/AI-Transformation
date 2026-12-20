@@ -72,6 +72,8 @@ const OVERVIEW_ACTIONS = [
   'github.otherAccount',
   'github.disconnect',
   'backlog.refresh',
+  'backlog.choose',
+  'backlog.remove',
   'pulls.refresh',
   'pipelines.refresh',
   'team.assess',

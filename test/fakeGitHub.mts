@@ -117,7 +117,8 @@ export function fakeGitHub(answer: (asked: Asked) => Answer | undefined = () => 
       pulls: () => ({ open: page(GITHUB_PULLS.open), merged: page(GITHUB_PULLS.merged) }),
       pull: () => ({ nameWithOwner: 'example-org/tools', pullRequest: GITHUB_PULLS.open.some((p) => p.number === about.number) ? DETAIL : null }),
       issues: () => ({ hasIssuesEnabled: true, milestones: { nodes: GITHUB_ISSUES.milestones }, issues: page(GITHUB_ISSUES.open) }),
-      milestone: () => ({ milestone: about.number === 2 ? { issues: page(GITHUB_ISSUES.sprint) } : null }),
+      // Any of them, so that a look on another day still has a sprint.
+      milestone: () => ({ milestone: GITHUB_ISSUES.milestones.some((m) => m.number === about.number) ? { issues: page(GITHUB_ISSUES.sprint) } : null }),
       issue: () => ({ issue: about.number === 21 ? GITHUB_ISSUES.detail : null }),
     };
     const repository = about.name !== only ? null : asks[question!]!();

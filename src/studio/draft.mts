@@ -50,7 +50,7 @@ function folderName(name: string, fallback: string): string {
 }
 
 /** The first of `name`, `name-2`, `name-3`… that is free. Capitals do not make a name different. */
-function free(name: string, taken: Set<string>): string {
+export function free(name: string, taken: Set<string>): string {
   let one = name;
   for (let i = 2; taken.has(one.toLowerCase()); i++) one = `${name}-${i}`;
   taken.add(one.toLowerCase());

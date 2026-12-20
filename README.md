@@ -104,7 +104,7 @@ With a [project file](#the-project-file) that names a `backlog`, the Overview's 
 sprint from Azure DevOps: how many items are done, how many are in each kind of state, and a list that opens each item.
 With no sprint now, or when the last one has ended, it shows the project's open items. With no `team` in the file, it uses the project's default team.
 
-Press **Connect** and sign in with your Microsoft work account. Nothing is contacted before that, unless you signed in while making the project. One sign-in covers every
+Press **Connect** and sign in with your Microsoft work account. Azure DevOps is not contacted before that, unless you signed in while making the project. One sign-in covers every
 card that reads from Azure DevOps.
 
 - **It only reads.** Nothing in Azure DevOps can be changed from here. You see what your own account may see.

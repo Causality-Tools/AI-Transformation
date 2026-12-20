@@ -29,7 +29,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 const bundled = await build({
   stdin: {
     contents: [
-      "export { App, PLACES as overviewPlaces, deeper, savedTrail as savedScreens } from './webview/overview/App.tsx';",
+      "export { App, PLACES as overviewPlaces, deeper, savedFolds, savedTrail as savedScreens } from './webview/overview/App.tsx';",
       "export { Demo, PLACES as demoPlaces, savedTrail } from './webview/demo/Demo.tsx';",
       "export { Home } from './webview/home/Home.tsx';",
       "export { createElement } from 'react';",
@@ -482,7 +482,7 @@ test('the Overview: Claude’s card says what it can see, what is still to do, a
   assert.ok(!card({ ...base, status: 'noProject', sights: [], steps: [] }).includes('<button'));
 });
 
-test('render: Agent Skills counts what Claude Code finds, and shows a table for what is installed directly and one for each category', () => {
+test('render: Agent Skills counts what Claude Code finds, and shows a card for what is installed directly and one for each category, AI Transformation first', () => {
   const skills: SkillsState = {
     status: 'ready',
     installed: true,
@@ -492,23 +492,26 @@ test('render: Agent Skills counts what Claude Code finds, and shows a table for 
       { place: 'project', id: 'review', name: 'review', description: 'Reviews <b>a</b> change.', category: 'Delivery', state: 'on', setting: null, usedInstead: true, copied: null, drift: null },
       { place: 'project', id: 'deploy', name: 'deploy', description: null, category: null, state: 'off', setting: null, usedInstead: false, copied: null, drift: null },
       { place: 'personal', id: 'review', name: 'review', description: 'Mine.', category: 'Review & assure', state: 'limited', setting: 'name-only', usedInstead: false, copied: null, drift: null },
-      { place: 'offered', id: 'wiki-page', name: 'wiki-page', description: 'Edits a wiki page.', category: 'Delivery', state: 'notAdded', setting: null, usedInstead: false, copied: null, drift: null },
+      { place: 'github', id: 'wiki-page', name: 'wiki-page', description: 'Edits a wiki page.', category: 'AI Transformation', state: 'notAdded', setting: null, usedInstead: false, copied: null, drift: null },
     ],
   };
-  const view = (saved?: unknown[], over: Partial<SkillsState> = {}) =>
-    render(ui.App, { saved: saved && ui.savedScreens(saved), initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', skills: { ...skills, ...over } }) });
+  const view = (saved?: unknown[], over: Partial<SkillsState> = {}, folds?: Record<string, boolean>) =>
+    render(ui.App, { saved: saved && ui.savedScreens(saved), savedFolds: folds, initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', skills: { ...skills, ...over } }) });
   const card = view();
   for (const text of ['Agent Skills', '<span class="metric-value">1</span>', 'of 3 skills Claude Code finds here switched on', '1 more skill to switch on', 'Show all skills']) assert.ok(card.includes(text), text);
   const list = view([{ kind: 'skills' }]);
   for (const text of ['Your own skill of this name is used instead.', 'Set to “name-only” in Claude Code', 'Yours, in every workspace', 'Reviews &lt;b&gt;a&lt;/b&gt; change.']) assert.ok(list.includes(text), text);
   // What was put straight into the workspace, and the person's own, first; then a table for each category of the rest.
-  const tables = (html: string) => [...html.matchAll(/<h3 id="skills-table-\d+">([^<]+)</g)].map((m) => m[1]!.replace(/&amp;/g, '&'));
-  assert.deepEqual(tables(list), ['Directly installed (3)', 'Delivery (1)']);
+  const tables = (html: string) => [...html.matchAll(/<h3 id="skills-table-\d+"><button[^>]*><span class="fold-mark"[^>]*><\/span>([^<]+)</g)].map((m) => m[1]!.replace(/&amp;/g, '&'));
+  assert.deepEqual(tables(list), ['Directly installed (3)', 'AI Transformation (1)']);
   assert.ok(!list.includes('<select') && !list.includes('>From</th>') && !list.includes('>Category</th>'));
   // One switch a skill, named for it: on for the two in use, off for the one switched off and the one not copied in yet.
   assert.equal(list.match(/role="switch"/g)?.length, 4);
   assert.equal(list.match(/role="switch" aria-checked="true"/g)?.length, 2);
   assert.ok(list.includes('role="switch" aria-checked="false" aria-label="wiki-page"'));
+  // A category has one switch for all of it, off here; Directly installed has none.
+  assert.equal(list.match(/role="checkbox"/g)?.length, 1);
+  assert.ok(list.includes('role="checkbox" aria-checked="false" aria-label="Every skill in AI Transformation"'));
   assert.ok(!list.includes('>Add<'));
   assert.equal(list.match(/>Edit<span/g)?.length, 3);
   assert.equal(list.match(/>Read<span/g)?.length, 1);
@@ -517,15 +520,29 @@ test('render: Agent Skills counts what Claude Code finds, and shows a table for 
   assert.ok(list.includes('New skill with Claude'));
   // Nothing to type into until the tables are long.
   assert.ok(!list.includes('type="search"'));
-  const many = view([{ kind: 'skills' }], {
-    rows: Array.from({ length: 60 }, (_, i) => ({ ...skills.rows[3]!, id: `made-up-${i}`, name: `made-up-${i}`, category: i % 2 ? 'Zeta' : null, description: `Does made-up thing ${i}. ${'Use when asked for it, and for a good deal more besides. '.repeat(4)}` })),
-  });
+  const rowsOf = (i: number) => ({ ...skills.rows[3]!, id: `made-up-${i}`, name: `made-up-${i}`, category: [null, 'Zeta', 'Accessibility', 'AI Transformation'][i % 4]!, description: `Does made-up thing ${i}. ${'Use when asked for it, and for a good deal more besides. '.repeat(4)}` });
+  const manyRows = Array.from({ length: 60 }, (_, i) => rowsOf(i));
+  // Folded at first, but for Directly installed and AI Transformation: a heading, its count and its switch.
+  const folded = view([{ kind: 'skills' }], { rows: manyRows });
+  assert.deepEqual(tables(folded), ['Directly installed (0)', 'AI Transformation (15)', 'Accessibility (15)', 'Zeta (15)', 'Uncategorised (15)']);
+  assert.equal(folded.match(/role="switch"/g)?.length, 15);
+  assert.equal(folded.match(/aria-expanded="true" aria-controls="skills-body/g)?.length, 2);
+  assert.equal(folded.match(/role="checkbox"/g)?.length, 4);
+  // What was unfolded is kept, and a fold kept for one is folded.
+  const many = view([{ kind: 'skills' }], { rows: manyRows }, { Zeta: true, Accessibility: true, Uncategorised: true, 'Directly installed': false });
   assert.equal(many.match(/role="switch"/g)?.length, 60);
   assert.ok(many.includes('type="search"'));
-  assert.deepEqual(tables(many), ['Directly installed (0)', 'Zeta (30)', 'Uncategorised (30)']);
-  assert.ok(many.includes('No skill was put straight into this workspace'));
+  assert.deepEqual(tables(many), ['Directly installed (0)', 'AI Transformation (15)', 'Accessibility (15)', 'Zeta (15)', 'Uncategorised (15)']);
+  assert.ok(!many.includes('No skill was put straight into this workspace'));
+  assert.deepEqual(ui.savedFolds({ Zeta: true, x: 'yes', [`${'y'.repeat(81)}`]: true }), { Zeta: true });
+  assert.equal(ui.savedFolds(['Zeta']), undefined);
+  // Its switch says On, Off or Some on, from every skill in it.
+  const mixed = view([{ kind: 'skills' }], { rows: manyRows.map((r, i) => (i === 3 ? { ...r, state: 'on' as const } : i === 2 ? { ...r, state: 'limited' as const } : r)) });
+  assert.ok(mixed.includes('aria-checked="mixed" aria-label="Every skill in AI Transformation"') && mixed.includes('>Some on<'));
+  assert.ok(view([{ kind: 'skills' }], { rows: [{ ...rowsOf(3), state: 'on' }] }).includes('aria-checked="true" aria-label="Every skill in AI Transformation"'));
+  assert.ok(folded.includes('No skill was put straight into this workspace'));
   // Alphabetical inside a table.
-  assert.ok(many.indexOf('>made-up-1<') < many.indexOf('>made-up-11<') && many.indexOf('>made-up-11<') < many.indexOf('>made-up-3<'));
+  assert.ok(many.indexOf('>made-up-11<') < many.indexOf('>made-up-15<') && many.indexOf('>made-up-15<') < many.indexOf('>made-up-3<'));
   // A long description shows its first sentence, and the rest when asked.
   assert.ok(many.includes('Does made-up thing 7.') && !many.includes('and for a good deal more besides') && many.includes('aria-expanded="false"'));
   assert.ok(!list.includes('.claude/skills'), 'a skill folder reaches the page');
@@ -533,10 +550,11 @@ test('render: Agent Skills counts what Claude Code finds, and shows a table for 
   const copy = (drift: SkillsState['rows'][number]['drift']) => view([{ kind: 'skills' }], { rows: [{ ...skills.rows[0]!, usedInstead: false, copied: 'library', drift }] });
   // A copy taken from a source stands in its category's table, not with what was installed directly.
   assert.deepEqual(tables(copy('same')), ['Directly installed (0)', 'Delivery (1)']);
-  assert.ok(!copy('same').includes('>Update<') && !copy('same').includes('Compare with Claude<span'));
-  assert.ok(copy('newer').includes('Newer in the skills library.') && copy('newer').includes('>Update<span'));
-  assert.ok(copy('changed').includes('Changed here since it was copied.') && !copy('changed').includes('>Update<'));
-  assert.ok(copy('both').includes('Changed here, and newer in the skills library.') && copy('both').includes('>Compare with Claude<span') && !copy('both').includes('>Update<'));
+  const copyOpen = (drift: SkillsState['rows'][number]['drift']) => view([{ kind: 'skills' }], { rows: [{ ...skills.rows[0]!, usedInstead: false, copied: 'library', drift }] }, { Delivery: true });
+  assert.ok(!copyOpen('same').includes('>Update<') && !copyOpen('same').includes('Compare with Claude<span'));
+  assert.ok(copyOpen('newer').includes('Newer in the skills library.') && copyOpen('newer').includes('>Update<span'));
+  assert.ok(copyOpen('changed').includes('Changed here since it was copied.') && !copyOpen('changed').includes('>Update<'));
+  assert.ok(copyOpen('both').includes('Changed here, and newer in the skills library.') && copyOpen('both').includes('>Compare with Claude<span') && !copyOpen('both').includes('>Update<'));
   // The skills library on GitHub is public: read with no sign-in, so nothing asks to connect. When it was read, or
   // when and why it could not be.
   assert.ok(list.includes('Reading the skills library on GitHub') && !list.includes('Connect to GitHub'));
@@ -547,7 +565,5 @@ test('render: Agent Skills counts what Claude Code finds, and shows a table for 
   assert.ok(failed.includes(`could not be read at <time dateTime="${at}"`) && failed.includes('may not read this repository') && failed.includes('>Try again</button>'));
   assert.ok(view([{ kind: 'skills' }], { library: { status: 'reading', at: null, problem: null } }).includes('Reading the skills library on GitHub'));
   assert.ok(!/The skills library|Reading the skills library|Connect to GitHub/.test(view([{ kind: 'skills' }], { library: { status: 'off', at: null, problem: null } })));
-  // The switch for a whole category is parked.
-  assert.ok(!list.includes('Switch on all') && !many.includes('Switch on all'));
   assert.ok(view([{ kind: 'skills' }], { status: 'restricted', rows: [] }).includes('marked restricted'));
 });

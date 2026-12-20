@@ -472,12 +472,14 @@ export class SkillSource implements vscode.Disposable {
   }
 
   /** Switches every skill of one category off or on, as one change to the local settings. On copies in those the
-   *  project does not have, after a yes each time. A skill set to another of Claude Code's choices is left as it is. */
+   *  project does not have, after a yes each time. A skill set to another of Claude Code's choices is left as it is, and
+   *  so is one installed directly, which is in a table of its own. */
   async switchAll(category: string, off: boolean): Promise<boolean> {
     const { found } = this.#project;
     if (found.status !== 'ready' || found.project.classification === 'restricted') return false;
     const { folder } = found;
-    const rows = this.#state.rows.filter((r) => (r.category ?? '') === category);
+    const direct = (r: SkillRow) => r.place === 'personal' || (r.place === 'project' && r.copied === null);
+    const rows = this.#state.rows.filter((r) => (r.category ?? '') === category && !direct(r));
     const mine = rows.filter((r) => r.place === 'project' || r.place === 'personal');
     const names = new Set(mine.filter((r) => r.state === (off ? 'on' : 'off')).map((r) => r.name));
     const copies = off ? [] : rows.filter((r) => r.state === 'notAdded');

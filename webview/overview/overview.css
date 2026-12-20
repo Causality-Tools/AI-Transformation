@@ -600,6 +600,86 @@ h2:focus-visible {
   outline-offset: 2px;
 }
 
+/* Some of a category on: the thumb in the middle, the track half lit. */
+.switch[aria-checked='mixed'] {
+  border-color: var(--at-brand-accent);
+}
+
+.switch[aria-checked='mixed'] .switch-thumb {
+  left: 10px;
+  background: var(--at-brand-accent);
+}
+
+/* Each category of Agent Skills is a card of its own: a heading that folds it, its count, and its switch on the right. */
+.skills-category {
+  padding: 14px 18px;
+  background: var(--at-surface-base);
+  border: 1px solid var(--at-border-subtle);
+  border-radius: 10px;
+}
+
+.skills-category + .skills-category {
+  margin-top: 12px;
+}
+
+.skills-category-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.card .skills-category h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  color: var(--at-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.fold:disabled {
+  cursor: default;
+}
+
+.fold:focus-visible {
+  outline: 2px solid var(--at-brand-accent);
+  outline-offset: 2px;
+}
+
+/* An arrow drawn with two borders: pointing right when folded, down when open. */
+.fold-mark {
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--at-text-secondary);
+  border-bottom: 2px solid var(--at-text-secondary);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.fold[aria-expanded='true'] .fold-mark {
+  transform: rotate(45deg);
+}
+
+.skills-category .table-scroll {
+  margin-top: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold-mark {
+    transition: none;
+  }
+}
+
 /* What narrows a long table: a category and a few typed words. */
 .filters {
   display: flex;

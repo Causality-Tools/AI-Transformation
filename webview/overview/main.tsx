@@ -1,17 +1,21 @@
 import { createRoot } from 'react-dom/client';
-import { App, savedTrail } from './App.tsx';
+import { App, savedFolds, savedTrail } from './App.tsx';
 import './overview.css';
 
 const vscode = acquireVsCodeApi();
 const root = document.getElementById('root');
-// VS Code rebuilds a hidden tab's page when it is shown again. Only which screen it was is kept, never what it showed.
+// VS Code rebuilds a hidden tab's page when it is shown again. Only which screen it was, and which skill categories
+// were unfolded, are kept, never what it showed.
 const saved = vscode.getState();
+let kept = (saved && typeof saved === 'object' ? saved : {}) as { trail?: unknown; folds?: unknown };
 if (root) {
   createRoot(root).render(
     <App
       post={(message) => vscode.postMessage(message)}
-      saved={savedTrail(saved && typeof saved === 'object' ? (saved as { trail?: unknown }).trail : undefined)}
-      remember={(trail) => vscode.setState({ trail })}
+      saved={savedTrail(kept.trail)}
+      remember={(trail) => vscode.setState((kept = { ...kept, trail }))}
+      savedFolds={savedFolds(kept.folds)}
+      rememberFolds={(folds) => vscode.setState((kept = { ...kept, folds }))}
     />,
   );
 }

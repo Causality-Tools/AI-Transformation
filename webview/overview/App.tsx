@@ -18,7 +18,7 @@ import { HOST } from './Live.tsx';
 import { PipelinesCard, PipelinesList, RunScreen, type PipelinesNav } from './Pipelines.tsx';
 import { PullScreen, PullsCard, PullsList, type PullsNav } from './Pulls.tsx';
 import { mark } from './mark.mts';
-import { SkillsCard, SkillsList, type SkillsNav } from './Skills.tsx';
+import { SkillsCard, SkillsList, type Folds, type SkillsNav } from './Skills.tsx';
 import { PersonScreen, ReportScreen, TeamCard, type TeamNav } from './Team.tsx';
 
 type Post = (message: ToExtension) => void;
@@ -299,6 +299,14 @@ export function deeper(trail: View[], next: Inside): View[] {
 }
 
 /** The screens kept while the tab was hidden, if they are well formed. */
+/** Which skill categories were unfolded, from what the page saved: names to true or false, and nothing else. */
+export function savedFolds(raw: unknown): Folds | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const folds: Folds = {};
+  for (const [key, open] of Object.entries(raw).slice(0, 100)) if (typeof open === 'boolean' && key.length <= 80) folds[key] = open;
+  return folds;
+}
+
 export function savedTrail(raw: unknown): View[] | undefined {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 50) return undefined;
   const trail: View[] = [];
@@ -380,6 +388,8 @@ export function App({
   initialReport,
   saved,
   remember,
+  savedFolds,
+  rememberFolds,
 }: {
   post: Post;
   initial?: OverviewState;
@@ -389,6 +399,9 @@ export function App({
   initialReport?: ReportState;
   saved?: View[];
   remember?: (trail: View[]) => void;
+  /** Which Agent Skills categories are unfolded, kept as the trail is. */
+  savedFolds?: Folds;
+  rememberFolds?: (folds: Folds) => void;
 }) {
   const [state, setState] = useState<OverviewState | undefined>(initial);
   const [found, setFound] = useState<ItemState | undefined>(initialItem);
@@ -396,6 +409,13 @@ export function App({
   const [runFound, setRun] = useState<RunState | undefined>(initialRun);
   const [report, setReport] = useState<ReportState | undefined>(initialReport);
   const [trail, setTrail] = useState<View[]>(saved ?? [{ kind: 'overview' }]);
+  const [folds, setFolds] = useState<Folds>(savedFolds ?? {});
+  const fold = (key: string, open: boolean) =>
+    setFolds((now) => {
+      const next = { ...now, [key]: open };
+      rememberFolds?.(next);
+      return next;
+    });
   /** Whether the page has just changed, so it is shown from its top, with its title in focus. */
   const [moved, setMoved] = useState(false);
   const counter = useRef(0);
@@ -609,7 +629,7 @@ export function App({
           )}
           {view.kind === 'repositories' && <RepositoriesCard state={state.repositories} act={act} />}
           {view.kind === 'claude' && <ClaudeCard state={state.claude} act={act} />}
-          {view.kind === 'skills' && <SkillsList state={state.skills} nav={skills} />}
+          {view.kind === 'skills' && <SkillsList state={state.skills} nav={skills} folds={folds} fold={fold} />}
           {view.kind === 'team' && <TeamCard state={state.team} nav={team} />}
           {row && view.kind === 'report' && <ReportScreen row={row} found={read} nav={team} />}
           {row && view.kind === 'person' && <PersonScreen row={row} index={view.person} found={read} />}

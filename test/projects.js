@@ -88,7 +88,12 @@ const BAD = {
   },
   'a provider that is not there': { at: 'wikis[0].provider', schema: false, change: (p) => (p.wikis[0].provider = 'other') },
   'a provider named like a built-in': { at: 'wikis[0].provider', schema: false, change: (p) => (p.wikis[0].provider = 'constructor') },
-  'a backlog on GitHub': { at: 'backlog.provider', schema: false, change: (p) => (p.backlog = { provider: 'gh' }) },
+  'a backlog on GitHub that names no repository': { at: 'backlog', schema: false, change: (p) => (p.backlog = { provider: 'gh' }) },
+  'a backlog on GitHub with a team': { at: 'backlog.team', schema: false, change: (p) => (p.backlog = { provider: 'gh', repository: 'backend', team: 'Atlas Team' }) },
+  'a backlog on GitHub in a repository not listed': { at: 'backlog.repository', schema: false, change: (p) => (p.backlog = { provider: 'gh', repository: 'mobile' }) },
+  'a backlog on GitHub in a repository on Azure DevOps': { at: 'backlog.repository', schema: false, change: (p) => (p.backlog = { provider: 'gh', repository: 'frontend' }) },
+  'a backlog on Azure DevOps that names a repository': { at: 'backlog.repository', schema: false, change: (p) => (p.backlog.repository = 'frontend') },
+  'a backlog repository that is no id': { at: 'backlog.repository', schema: true, change: (p) => (p.backlog = { provider: 'gh', repository: 'Back End' }) },
   'the same pipeline twice': { at: 'pipelines[1].definitionId', schema: false, change: (p) => (p.pipelines[1].definitionId = 11) },
 };
 

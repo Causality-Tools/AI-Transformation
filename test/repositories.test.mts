@@ -78,7 +78,7 @@ test('protocol: the Overview accepts the project and repositories the extension 
         workspace: 'made-up',
         observedAt: AT,
         look: 'dark',
-        project: { status: 'ready', name: 'Project Atlas', classification: 'internal' },
+        project: { status: 'ready', name: 'Project Atlas', classification: 'internal', backlog: null },
         repositories: state([seen()], [listed()]),
       }),
       ...over,
@@ -90,7 +90,8 @@ test('protocol: the Overview accepts the project and repositories the extension 
   const repositories = good.payload.repositories;
   const row = repositories.items[0]!;
   const bad = [
-    { project: { status: 'ready', name: 'x', classification: 'secret' } },
+    { project: { status: 'ready', name: 'x', classification: 'secret', backlog: null } },
+    { project: { status: 'ready', name: 'x', classification: 'internal', backlog: 'gitlab' } },
     { project: { status: 'ready', name: 'x', classification: 'internal', folder: '/made/up' } },
     { project: { status: 'lost' } },
     { repositories: { ...repositories, status: 'maybe' } },

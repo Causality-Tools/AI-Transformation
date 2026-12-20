@@ -9,6 +9,12 @@ import { MAX_CHECKS, MAX_LINKED, MAX_PULLS_EACH, MAX_REVIEWERS } from './pulls.m
 
 export const GITHUB_API = 'https://api.github.com/graphql';
 
+/** GitHub gives at most a hundred of anything at once. */
+export const MAX_ISSUES = 100;
+const MAX_MILESTONES = 100;
+const MAX_ASSIGNEES = 3;
+const MAX_LABELS = 100;
+
 export const QUESTIONS = {
   /** The newest open pull requests, and the merged ones that changed last. */
   pulls: `query ($owner: String!, $name: String!) {
@@ -43,6 +49,41 @@ export const QUESTIONS = {
           nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } }
         }
       }
+    }
+  }
+}`,
+  /** The open milestones, the ones due soonest first, and the open issues that changed last. */
+  issues: `query ($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    hasIssuesEnabled
+    milestones(states: OPEN, first: ${MAX_MILESTONES}, orderBy: { field: DUE_DATE, direction: ASC }) { nodes { number title dueOn } }
+    issues(states: OPEN, first: ${MAX_ISSUES}, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      pageInfo { hasNextPage }
+      nodes { ...Issue }
+    }
+  }
+}
+fragment Issue on Issue { number title state stateReason assignees(first: ${MAX_ASSIGNEES}) { nodes { login } } }`,
+  /** One milestone's issues, open and closed, the ones that changed last first. */
+  milestone: `query ($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    milestone(number: $number) {
+      issues(first: ${MAX_ISSUES}, orderBy: { field: UPDATED_AT, direction: DESC }) {
+        pageInfo { hasNextPage }
+        nodes { ...Issue }
+      }
+    }
+  }
+}
+fragment Issue on Issue { number title state stateReason assignees(first: ${MAX_ASSIGNEES}) { nodes { login } } }`,
+  /** One issue, with its text. */
+  issue: `query ($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      number title state stateReason body updatedAt
+      assignees(first: ${MAX_ASSIGNEES}) { nodes { login } }
+      milestone { title }
+      labels(first: ${MAX_LABELS}) { nodes { name } }
     }
   }
 }`,

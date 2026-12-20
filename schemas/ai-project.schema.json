@@ -261,6 +261,12 @@
           "description": "The Azure DevOps team whose iterations to follow: its name, or its ID. The project’s default team when left out.",
           "pattern": "^(?! )[^\\p{C}]{1,100}(?<! )$",
           "patternErrorMessage": "Use 1 to 100 ordinary characters, with no space at either end."
+        },
+        "repository": {
+          "type": "string",
+          "description": "For a backlog on GitHub: the id of the repository in this file whose issues it is.",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+          "patternErrorMessage": "Use 1 to 40 lower-case letters, digits or dashes, starting with a letter or digit."
         }
       }
     },

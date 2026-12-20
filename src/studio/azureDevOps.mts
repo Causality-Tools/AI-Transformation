@@ -1,7 +1,7 @@
 // Reads a backlog from Azure DevOps. The client it is given can only read.
 
 import { AzureClient, HOST, NoSuchThing, segment } from './azureClient.mts';
-import { isId, isObj, list, str, type Access } from './http.mts';
+import { dayNow, dayOf, isId, isObj, list, str, type Access } from './http.mts';
 import {
   MAX_DETAIL_CHARS,
   MAX_ITEMS,
@@ -25,11 +25,6 @@ export interface Target {
   project: string;
   team?: string;
 }
-
-const dayOf = (x: unknown) => (typeof x === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(x) ? x.slice(0, 10) : null);
-
-/** The day it is where the person is, written as a sprint's days are. */
-const dayNow = (now: Date) => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 
 /** An item's page, for the person's own browser. */
 export const itemUrl = (target: Target, id: number) => `${HOST}/${segment(target.organization)}/${segment(target.project)}/_workitems/edit/${id}`;

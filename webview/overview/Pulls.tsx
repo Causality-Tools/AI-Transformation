@@ -5,7 +5,7 @@ import type { Pipeline, Run } from '../../src/studio/pipelines.mts';
 import type { WorkItem } from '../../src/studio/provider.mts';
 import { HOSTS, MERGED_DAYS, type CheckRun, type Host, type LinkedItem, type Pull, type PullState, type PullsReady as Ready, type PullsState, type ReviewState, type Vote } from '../../src/studio/pulls.mts';
 import { When, plural } from '../shared.tsx';
-import { Arriving, Connect, HOST, LiveCard, LiveScreen, NotRead, Prose, Refresh, type Act } from './Live.tsx';
+import { Arriving, Connect, HOST, LiveCard, LiveScreen, NotRead, Prose, Refresh, WIDE, type Act } from './Live.tsx';
 import { mark } from './mark.mts';
 import { Result } from './Pipelines.tsx';
 
@@ -59,9 +59,6 @@ function Definition({ state, hosts }: { state: Ready; hosts: Hosts }) {
     </p>
   );
 }
-
-/** GitHub asks for more than this needs, so that is said before its own page says it. */
-const WIDE = 'GitHub has no read-only choice, so its page will ask for more than this needs. Nothing there is ever changed from here.';
 
 /** The repositories on a host nobody has signed in to, so that nobody takes the rest for everything. */
 function NotConnected({ hosts, act }: { hosts: Hosts; act: Act }) {

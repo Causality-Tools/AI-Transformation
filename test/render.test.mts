@@ -244,7 +244,7 @@ test('render: the Overview names the project, and each repository says where it 
   const view = (over: Partial<Parameters<typeof overviewState>[0]> = {}) =>
     render(ui.App, { initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', ...over }) });
   const html = view({
-    project: { status: 'ready', name: 'Project Atlas', classification: 'client-confidential' },
+    project: { status: 'ready', name: 'Project Atlas', classification: 'client-confidential', backlog: 'azure' },
     repositories: {
       status: 'ready',
       observedAt: '2026-12-15T12:00:00.000Z',

@@ -13,6 +13,9 @@ export const HOST: Record<Host, string> = { azure: 'Azure DevOps', github: 'GitH
 /** Cards that read one place need not name it on their button. */
 const AZURE: readonly Host[] = ['azure'];
 
+/** GitHub asks for more than this needs, so that is said before its own page says it. */
+export const WIDE = 'GitHub has no read-only choice, so its page will ask for more than this needs. Nothing there is ever changed from here.';
+
 type Any = Live<object>;
 type AnyReady = Ready<object>;
 

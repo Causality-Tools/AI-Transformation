@@ -267,6 +267,7 @@ export function projectMap(project: ProjectFile, fileName: string, connections: 
     return names ? [`${code(r.id)} is repository ${code(names.repository)} in project ${code(names.project)}`] : [];
   });
   const github = [...project.wikis, ...project.repositories].some((c) => project.providers[c.provider]?.type === GITHUB);
+  const issues = project.backlog && project.providers[project.backlog.provider]?.type === GITHUB ? project.backlog.repository : undefined;
   const lines = [
     `<!-- Written by AI Transformation from ${fileName.replace(/--+/g, '-')}. Change that file instead: this one is replaced whenever Claude is set up again. -->`,
     '',
@@ -306,6 +307,9 @@ export function projectMap(project: ProjectFile, fileName: string, connections: 
           'There is no connection to GitHub here. Read its code, wikis and history from the folders above. For its pull requests and issues, ask the',
           'person, who can see pull requests on the AI Transformation Overview. Never ask for a personal access token.',
           '',
+          ...(issues
+            ? [`The backlog is the issues of ${code(issues)}, with the open milestone due next as its sprint. The person sees it on the Overview too.`, '']
+            : []),
         ]
       : []),
     '## Working rules',
@@ -494,7 +498,11 @@ export function sights(project: ProjectFile, connection: Now, here: ReadonlySet<
   return [
     clones('repositories', 'repository'),
     clones('wikis', 'wiki'),
-    project.backlog ? connected('backlog', azure(project.backlog.provider), 'work-items') : { what: 'backlog', reach: 'none', detail: 'The project file names no backlog.' },
+    !project.backlog
+      ? { what: 'backlog', reach: 'none', detail: 'The project file names no backlog.' }
+      : project.providers[project.backlog.provider]?.type === GITHUB
+        ? { what: 'backlog', reach: 'no', detail: 'On GitHub, not yet: Claude has no connection to its issues.' }
+        : connected('backlog', azure(project.backlog.provider), 'work-items'),
     pulls,
     homes.length ? connected('pipelines', homes.every((o) => o && offers(o, 'pipelines')) ? homes[0] : undefined, 'pipelines') : { what: 'pipelines', reach: 'none', detail: 'Nothing in the project file is on Azure DevOps Pipelines.' },
   ];

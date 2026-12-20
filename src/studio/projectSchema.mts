@@ -198,7 +198,11 @@ export const PROJECT_SCHEMA: Schema = {
       description: 'Where the project’s work items are.',
       additionalProperties: false,
       required: ['provider'],
-      properties: { provider, team: name('The Azure DevOps team whose iterations to follow: its name, or its ID. The project’s default team when left out.') },
+      properties: {
+        provider,
+        team: name('The Azure DevOps team whose iterations to follow: its name, or its ID. The project’s default team when left out.'),
+        repository: id('For a backlog on GitHub: the id of the repository in this file whose issues it is.'),
+      },
     },
     pipelines: {
       type: 'array',

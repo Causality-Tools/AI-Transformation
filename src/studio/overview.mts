@@ -44,7 +44,8 @@ export type ProjectView =
   | { status: 'none' }
   | { status: 'several'; count: number }
   | { status: 'invalid'; problems: number }
-  | { status: 'ready'; name: string; classification: (typeof CLASSIFICATIONS)[number] };
+  /** `backlog`: where the project file says the backlog is, if it names one. */
+  | { status: 'ready'; name: string; classification: (typeof CLASSIFICATIONS)[number]; backlog: Host | null };
 
 /** One of the places live data comes from. */
 export interface HostView {

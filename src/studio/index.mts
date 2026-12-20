@@ -40,7 +40,7 @@ export function activate(context: vscode.ExtensionContext, wiki: WikiApi): void 
   const repositories = new RepositorySource(project);
   const azure = new AzureAccounts(project, context.globalState);
   const github = new GitHubAccounts(project, context.globalState);
-  const backlog = new BacklogSource(project, azure);
+  const backlog = new BacklogSource(project, azure, github);
   const pulls = new PullSource(project, azure, github);
   const pipelines = new PipelineSource(project, azure, repositories);
   const team = new TeamSource(project, repositories);

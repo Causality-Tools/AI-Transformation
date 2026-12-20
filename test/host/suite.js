@@ -252,6 +252,7 @@ exports.run = async function run() {
         assert.ok(!JSON.stringify(s).includes(ws) && !JSON.stringify(s).includes('dev.azure.com'), 'a folder or an address reached the page');
         // Listed, and nothing asked of Azure DevOps before the person connects.
         assert.deepEqual(s.backlog, { status: 'signedOut', source: `Azure DevOps, ${project.providers.ado.project}, ${project.backlog.team}`, note: null });
+        assert.equal(s.project.backlog, 'azure');
         assert.deepEqual(s.pulls, { status: 'signedOut', source: `Azure DevOps, ${project.repositories[0].remote.split('/')[4]}; GitHub`, note: null });
         assert.equal(s.missing, project.wikis.length + 1, 'what is not on this computer');
         assert.deepEqual([s.hosts.azure.repositories, s.hosts.github.repositories > 0], [2, true]);
@@ -273,9 +274,18 @@ exports.run = async function run() {
         fs.writeFileSync(path.join(ws, '.mcp.json'), '{ not json');
         await wait((x) => x.claude.steps.find((p) => p.part === 'connection').state === 'blocked');
         fs.rmSync(path.join(ws, '.mcp.json'));
+        // A backlog of a repository's issues on GitHub: named, and nothing asked of GitHub before the person connects.
+        const asking = asked.length;
+        project.backlog = { provider: 'gh', repository: 'backend' };
+        fs.writeFileSync(file, JSON.stringify(project));
+        const onGitHub = await wait((x) => x.project.backlog === 'github' && x.backlog.status === 'signedOut');
+        assert.equal(onGitHub.backlog.source, `GitHub, ${new URL(project.repositories[1].remote).pathname.slice(1).replace(/\.git$/, '')}`);
+        await vscode.commands.executeCommand('aiTransformation.openBacklog');
+        await sleep(300);
+        assert.ok(asked.slice(asking).every((a) => LIB.some((at) => a.url.startsWith(at))), JSON.stringify(asked.slice(asking).map((a) => a.url)));
         delete project.backlog;
         fs.writeFileSync(file, JSON.stringify(project));
-        await wait((x) => x.backlog.status === 'absent' && x.backlog.why === 'notListed');
+        await wait((x) => x.backlog.status === 'absent' && x.backlog.why === 'notListed' && x.project.backlog === null);
         fs.rmSync(path.join(ws, 'clones', 'frontend', 'new.txt'));
         // Git looks again by itself only while the window is in front, which a test window may not be.
         await vscode.extensions.getExtension('vscode.git').exports.getAPI(1).getRepository(vscode.Uri.file(path.join(ws, 'clones', 'frontend'))).status();

@@ -517,6 +517,7 @@ export function App({
   const into = (next: Inside) => go(deeper(shown, next));
   const nav: BacklogNav = {
     act,
+    host: (state?.project.status === 'ready' && state.project.backlog) || 'azure',
     list: () => go([{ kind: 'backlog' }]),
     item: (id) => into({ kind: 'item', id }),
     browse: (id) => post({ ...stamp(), type: 'backlog.browse', payload: { id } }),

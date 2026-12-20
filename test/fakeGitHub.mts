@@ -65,6 +65,41 @@ const DETAIL = {
   },
 };
 
+const issue = (number: number, title: string, state = 'OPEN', stateReason: string | null = null, ...people: string[]) => ({
+  number,
+  title,
+  state,
+  stateReason,
+  assignees: { nodes: people.map(by) },
+});
+
+/** Today is 16 December 2026 in the tests. */
+export const GITHUB_ISSUES = {
+  milestones: [
+    { number: 1, title: 'Sprint 11', dueOn: '2026-12-02T08:00:00Z' },
+    { number: 4, title: 'Someday', dueOn: null },
+    { number: 3, title: 'Sprint 13', dueOn: '2027-01-06T08:00:00Z' },
+    // Due today, so still the one.
+    { number: 2, title: 'Sprint 12', dueOn: '2026-12-16T08:00:00Z' },
+  ],
+  open: [issue(21, 'Book a visit', 'OPEN', 'REOPENED', 'developer-a', 'developer-b'), issue(22, 'Sort the list')],
+  sprint: [
+    issue(21, 'Book a visit', 'OPEN', 'REOPENED', 'developer-a', 'developer-b'),
+    issue(23, 'Read the log', 'CLOSED', 'COMPLETED', 'developer-c'),
+    issue(24, 'An old idea', 'CLOSED', 'NOT_PLANNED'),
+    issue(25, 'Same as 21', 'CLOSED', 'DUPLICATE'),
+    // Closed before GitHub gave reasons.
+    issue(26, 'Tidy up', 'CLOSED'),
+  ],
+  detail: {
+    ...issue(21, 'Book a visit', 'OPEN', 'REOPENED', 'developer-a', 'developer-b'),
+    body: 'What it needs\r\nwith <b>marks</b>',
+    updatedAt: '2026-12-15T09:30:00Z',
+    milestone: { title: 'Sprint 12' },
+    labels: { nodes: [{ name: 'bug' }, { name: 'needs a look' }] },
+  },
+};
+
 export interface Asked {
   question: string | undefined;
   about: Record<string, unknown>;
@@ -78,12 +113,14 @@ export function fakeGitHub(answer: (asked: Asked) => Answer | undefined = () => 
   const asked: Asked[] = [];
   const page = (nodes: object[], hasNextPage = false) => ({ pageInfo: { hasNextPage }, nodes });
   const usual = ({ question, about }: Asked): Answer => {
-    const repository =
-      about.name !== only
-        ? null
-        : question === 'pulls'
-          ? { open: page(GITHUB_PULLS.open), merged: page(GITHUB_PULLS.merged) }
-          : { nameWithOwner: 'example-org/tools', pullRequest: GITHUB_PULLS.open.some((p) => p.number === about.number) ? DETAIL : null };
+    const asks: Record<string, () => object> = {
+      pulls: () => ({ open: page(GITHUB_PULLS.open), merged: page(GITHUB_PULLS.merged) }),
+      pull: () => ({ nameWithOwner: 'example-org/tools', pullRequest: GITHUB_PULLS.open.some((p) => p.number === about.number) ? DETAIL : null }),
+      issues: () => ({ hasIssuesEnabled: true, milestones: { nodes: GITHUB_ISSUES.milestones }, issues: page(GITHUB_ISSUES.open) }),
+      milestone: () => ({ milestone: about.number === 2 ? { issues: page(GITHUB_ISSUES.sprint) } : null }),
+      issue: () => ({ issue: about.number === 21 ? GITHUB_ISSUES.detail : null }),
+    };
+    const repository = about.name !== only ? null : asks[question!]!();
     return { body: repository ? { data: { repository } } : { data: { repository: null }, errors: [{ type: 'NOT_FOUND', path: ['repository'], message: 'Could not resolve' }] } };
   };
   const fetch: Fetch = async (url, init) => {

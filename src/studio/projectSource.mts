@@ -4,6 +4,7 @@
 import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import { MAX_PROJECT_FILE_CHARS, PROJECT_FILE, checkProject, type ProjectFile } from './projectFile.mts';
+import { backlogHost } from './backlogPlace.mts';
 import type { ProjectView } from './overview.mts';
 
 export type Found =
@@ -36,7 +37,7 @@ export class ProjectSource implements vscode.Disposable {
   /** The project as a webview may see it: no path and no address. */
   view(): ProjectView {
     const f = this.#found;
-    if (f.status === 'ready') return { status: 'ready', name: f.project.displayName, classification: f.project.classification };
+    if (f.status === 'ready') return { status: 'ready', name: f.project.displayName, classification: f.project.classification, backlog: backlogHost(f.project) };
     if (f.status === 'invalid') return { status: 'invalid', problems: f.problems };
     if (f.status === 'several') return { status: 'several', count: f.count };
     return { status: 'none' };

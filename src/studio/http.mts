@@ -30,6 +30,12 @@ export const momentOf = (x: unknown): string | null => {
   return Number.isNaN(at) || at < 0 ? null : new Date(at).toISOString();
 };
 
+/** The day of a moment as it was sent, YYYY-MM-DD; null for anything else. */
+export const dayOf = (x: unknown) => (typeof x === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(x) ? x.slice(0, 10) : null);
+
+/** The day it is where the person is, written as a sprint's days are. */
+export const dayNow = (now: Date) => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+
 export function parse(text: string): unknown {
   try {
     return JSON.parse(text);

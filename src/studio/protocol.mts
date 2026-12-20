@@ -298,7 +298,12 @@ function project(x: unknown): x is ProjectView {
     case 'invalid':
       return hasOnly(x, ['status', 'problems']) && isCount(x.problems);
     case 'ready':
-      return hasOnly(x, ['status', 'name', 'classification']) && isText(x.name) && CLASSIFICATIONS.some((c) => c === x.classification);
+      return (
+        hasOnly(x, ['status', 'name', 'classification', 'backlog']) &&
+        isText(x.name) &&
+        CLASSIFICATIONS.some((c) => c === x.classification) &&
+        (x.backlog === null || HOSTS.some((h) => h === x.backlog))
+      );
     default:
       return false;
   }

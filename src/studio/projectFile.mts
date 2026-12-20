@@ -31,7 +31,8 @@ export interface ProjectFile {
   providers: Record<string, Provider>;
   wikis: Checkout[];
   repositories: Checkout[];
-  backlog?: { provider: string; team?: string };
+  /** On Azure DevOps, a project and its team; on GitHub, the issues of one of this file's repositories. */
+  backlog?: { provider: string; team?: string; repository?: string };
   pipelines?: { provider: string; definitionId: number; label: string }[];
 }
 
@@ -138,7 +139,22 @@ function together(raw: Obj): Problem[] {
     }
   }
 
-  if (isObj(raw.backlog)) mustBeAzure(raw.backlog, ['backlog']);
+  if (isObj(raw.backlog)) {
+    const { backlog } = raw;
+    const on = providerOf(backlog, ['backlog'])?.type;
+    if (on === GITHUB) {
+      if (backlog.team !== undefined) wrong(['backlog', 'team'], 'A backlog on GitHub has no team. Leave this out.');
+      if (backlog.repository === undefined) wrong(['backlog'], 'A backlog on GitHub needs "repository": the id of one of this file’s repositories.');
+      else if (matches(backlog.repository, ID)) {
+        const repository = entries(raw.repositories).find((r) => isObj(r) && r.id === backlog.repository);
+        const its = isObj(repository) && typeof repository.provider === 'string' && Object.hasOwn(providers, repository.provider) ? providers[repository.provider] : undefined;
+        if (!repository) wrong(['backlog', 'repository'], 'No repository in this file has that id.');
+        else if (!isObj(its) || its.type !== GITHUB) wrong(['backlog', 'repository'], 'That repository is not on GitHub.');
+      }
+    } else if (on === AZURE_DEVOPS && backlog.repository !== undefined) {
+      wrong(['backlog', 'repository'], 'Only a backlog on GitHub names a repository. Leave this out.');
+    }
+  }
   const pipelines = new Map<string, string>();
   entries(raw.pipelines).forEach((entry, i) => {
     if (!isObj(entry)) return;

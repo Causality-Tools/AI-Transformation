@@ -95,6 +95,9 @@ test('claude: a project with nothing on Azure DevOps has no connection, and stil
   assert.ok(!all.some((s) => s.part === 'connection'));
   assert.deepEqual(JSON.parse(texts.ask!).permissions.ask, ['Bash(git push *)', 'Bash(git -C * push*)']);
   assert.ok(!texts.map!.includes('## Azure DevOps'));
+  assert.ok(!texts.map!.includes('The backlog is'));
+  const onGitHub = run({ project: { ...p, backlog: { provider: 'gh', repository: 'backend' } } }).texts.map!;
+  assert.ok(onGitHub.includes('The backlog is the issues of `backend`, with the open milestone due next as its sprint.'));
 });
 
 test('claude: settings keep everything else, and a rule that covers more is enough', () => {
@@ -153,5 +156,8 @@ test('claude: what it can see goes by what is here and what the connection offer
   const without: Now = { text: run().texts.connection!.replace(/,\s*"repositories"/, '') };
   assert.equal(see(without, []).pulls, 'no');
   assert.deepEqual(see(connected, [], { ...p, wikis: [], repositories: [], backlog: undefined, pipelines: undefined }), { repositories: 'none', wikis: 'none', backlog: 'none', pulls: 'none', pipelines: 'none' });
+  // GitHub's issues: the connection reaches only Azure DevOps.
+  const issues = sights({ ...p, backlog: { provider: 'gh', repository: 'backend' } }, connected, new Set()).find((s) => s.what === 'backlog')!;
+  assert.deepEqual([issues.reach, issues.detail], ['no', 'On GitHub, not yet: Claude has no connection to its issues.']);
   assert.deepEqual(Object.values(FILES).filter((f) => f.includes('..')), []);
 });

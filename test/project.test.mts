@@ -92,6 +92,8 @@ test('project file: what is allowed', () => {
   accepts((p) => Object.assign(p.repositories[1], { path: 'repos/frontend-2' }), 'a folder that only starts the same');
   accepts((p) => (p.repositories[0].branch = 'release/2.0_x'), 'a branch with a slash');
   accepts((p) => (p.displayName = 'Café 東京 & co.'), 'a name in any script');
+  accepts((p) => (p.backlog = { provider: 'gh', repository: 'backend' }), 'a backlog of a GitHub repository’s issues');
+  accepts((p) => (p.backlog = { provider: 'ado' }), 'a backlog on the project’s default team');
 });
 
 test('project file: known by its ending, as VS Code matches it', () => {

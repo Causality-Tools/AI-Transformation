@@ -100,12 +100,24 @@ repository. Without one, it lists the repositories open in the window.
 
 ### Backlog
 
-With a [project file](#the-project-file) that names a `backlog`, the Overview's **Backlog** card shows the team's current
-sprint from Azure DevOps: how many items are done, how many are in each kind of state, and a list that opens each item.
-With no sprint now, or when the last one has ended, it shows the project's open items. With no `team` in the file, it uses the project's default team.
+With a [project file](#the-project-file) that names a `backlog`, the Overview's **Backlog** card shows it, with a list
+that opens each item:
 
-Press **Connect** and sign in with your Microsoft work account. Azure DevOps is not contacted before that, unless you signed in while making the project. One sign-in covers every
-card that reads from Azure DevOps.
+- **On Azure DevOps**, the team's current sprint: how many items are done and how many are in each kind of state. With
+  no sprint now, or when the last one has ended, it shows the project's open items. With no `team` in the file, it uses
+  the project's default team.
+- **On GitHub**, one of the project's repositories' issues, with the open milestone due next as the sprint; with none due
+  today or later, its open issues. GitHub says only whether an issue is open or closed, so that is all it shows. One
+  closed as not planned or as a duplicate is left out, as a removed item is.
+
+**Choose a backlog**, on the Backlog page or as **AI Transformation: Choose a Backlog**, lets you pick it from lists rather than
+type it: for GitHub, one of the project file's repositories, with nothing asked of GitHub; for Azure DevOps, an
+organisation, then its project and team, read as you once you sign in. It says what it will write and writes only after
+your yes, as an edit in VS Code: `backlog`, and, for an Azure DevOps project the file does not have yet, one new provider.
+**Change the backlog** and **Remove it** are on the same page. Removing never takes out a provider.
+
+Press **Connect** and sign in: with your Microsoft work account for Azure DevOps, or with GitHub. Neither is contacted
+before that, unless you signed in while making the project. One sign-in covers every card that reads from the same place.
 
 - **It only reads.** Nothing in Azure DevOps can be changed from here. You see what your own account may see.
 - **VS Code does the sign-in** and keeps it, under its Accounts menu. The extension asks VS Code for access each time,
@@ -273,7 +285,8 @@ whole if anything is wrong, such as a path that leads out of the folder; the pan
 ### The project file
 
 A project file says what a project is made of: its name, how confidential it is, its wikis and repositories and the
-folder each goes in, and its Azure DevOps backlog and pipelines. Its name ends in `.ai-project.json`, in
+folder each goes in, its backlog (a team on Azure DevOps, or a repository's issues on GitHub) and its Azure DevOps
+pipelines. Its name ends in `.ai-project.json`, in
 lower case. Today the
 extension checks it and, at the top of the open folder, shows its project, repositories and backlog on the Overview.
 

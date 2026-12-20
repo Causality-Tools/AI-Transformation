@@ -244,7 +244,7 @@
     },
     "backlog": {
       "type": "object",
-      "description": "Where the project’s work items are.",
+      "description": "Where the project’s work items are: a team’s sprint on Azure DevOps, or one repository’s issues on GitHub. The Backlog page can choose it for you.",
       "additionalProperties": false,
       "required": [
         "provider"

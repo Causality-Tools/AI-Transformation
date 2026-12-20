@@ -195,7 +195,7 @@ export const PROJECT_SCHEMA: Schema = {
     repositories: { type: 'array', description: 'The project’s code repositories. May be empty.', maxItems: 100, items: checkout('repository') },
     backlog: {
       type: 'object',
-      description: 'Where the project’s work items are.',
+      description: 'Where the project’s work items are: a team’s sprint on Azure DevOps, or one repository’s issues on GitHub. The Backlog page can choose it for you.',
       additionalProperties: false,
       required: ['provider'],
       properties: {

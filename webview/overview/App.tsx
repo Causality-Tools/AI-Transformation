@@ -450,11 +450,9 @@ export function App({
   useEffect(() => {
     if (!state || !moved) return;
     setMoved(false);
-    window.scrollTo(0, 0);
-    // The page's title takes the focus only from inside the page: never from VS Code's own lists and questions.
-    if (!document.hasFocus()) return;
     const heading = page === 'overview' ? null : (document.getElementById('screen-title') ?? document.querySelector<HTMLElement>('main h2'));
     (heading ?? document.getElementById('title'))?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
   }, [state, moved, trail]);
 
   // The editor's title names the page, however it was reached.

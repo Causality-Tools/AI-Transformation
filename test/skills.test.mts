@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { overviewState } from '../src/studio/overview.mts';
 import { PROTOCOL_VERSION, parseToExtension, parseToWebview } from '../src/studio/protocol.mts';
-import { MAX_PER_PLACE, compareRequest, createRequest, driftOf, improveRequest, matches, shortly, originText, overridesOf, readOrigin, readSkill, skillRows, switched, switchTo, withOverride, type Found } from '../src/studio/skills.mts';
+import { MAX_PER_PLACE, NO_LIBRARY, compareRequest, createRequest, driftOf, improveRequest, matches, shortly, originText, overridesOf, readOrigin, readSkill, skillRows, switched, switchTo, withOverride, type Found } from '../src/studio/skills.mts';
 import { copySkill, hashSkill, replaceSkill } from '../src/studio/skillFiles.mts';
 import { claudeLink } from '../src/studio/teamBrief.mts';
 
@@ -73,9 +73,22 @@ test('protocol: a skill is named by where it is and its folder, never a path', (
 test('protocol: the Overview accepts the skills table and nothing that strays from its shape', () => {
   const rowsNow = rows({ project: [found('a')], offered: [found('b')] });
   const state = (skills: unknown) => ({ v: PROTOCOL_VERSION, requestId: 's1', type: 'overview.state', payload: { ...overviewState({ wikis: [], workspace: 'w', observedAt: undefined, look: 'dark' }), skills } });
-  assert.ok(parseToWebview(state({ status: 'ready', installed: true, rows: rowsNow, problem: null })));
-  assert.equal(parseToWebview(state({ status: 'ready', installed: true, rows: [{ ...rowsNow[0], id: '../a' }], problem: null })), undefined);
-  assert.equal(parseToWebview(state({ status: 'ready', installed: true, rows: [{ ...rowsNow[0], path: '/x' }], problem: null })), undefined);
+  const library = NO_LIBRARY;
+  assert.ok(parseToWebview(state({ status: 'ready', installed: true, rows: rowsNow, problem: null, library })));
+  assert.equal(parseToWebview(state({ status: 'ready', installed: true, rows: [{ ...rowsNow[0], id: '../a' }], problem: null, library })), undefined);
+  assert.equal(parseToWebview(state({ status: 'ready', installed: true, rows: [{ ...rowsNow[0], path: '/x' }], problem: null, library })), undefined);
+  // The skills library says when it was read, or why not, and names no folder or address.
+  const at = '2026-12-20T09:00:00.000Z';
+  for (const ok of [{ status: 'signedOut', at: null, problem: 'Signing in was cancelled.' }, { status: 'ready', at, problem: null }, { status: 'failed', at, problem: 'No access.' }]) {
+    assert.ok(parseToWebview(state({ status: 'ready', installed: true, rows: rowsNow, problem: null, library: ok })), JSON.stringify(ok));
+  }
+  for (const bad of [{ status: 'lost', at: null, problem: null }, { status: 'ready', at: 'yesterday', problem: null }, { status: 'ready', at, problem: null, url: 'https://x' }, undefined]) {
+    assert.equal(parseToWebview(state({ status: 'ready', installed: true, rows: rowsNow, problem: null, library: bad })), undefined, JSON.stringify(bad));
+  }
+  assert.ok(parseToWebview(state({ status: 'ready', installed: true, rows: [{ ...rowsNow[1], place: 'github', copied: null }], problem: null, library })));
+  assert.ok(parseToExtension({ v: PROTOCOL_VERSION, requestId: 'g1', type: 'skills.on', payload: { place: 'github', id: 'forecast' } }));
+  assert.ok(parseToExtension({ v: PROTOCOL_VERSION, requestId: 'g2', type: 'skills.refresh' }));
+  assert.equal(parseToExtension({ v: PROTOCOL_VERSION, requestId: 'g3', type: 'skills.refresh', payload: { repo: 'x/y' } }), undefined);
 });
 
 test('skills: a switch changes only its own line of the local settings, and leaves a file it cannot read alone', () => {
@@ -205,13 +218,17 @@ test('skills: a copy remembers where it came from, with no folder named, and say
   const got = rows({ project: [{ ...found('forecast'), origin: text, hash: a }, found('own'), { ...found('odd'), origin: '{ not ours', hash: a }], hashes: { 'library/forecast': b } });
   assert.deepEqual(got.map((r) => [r.id, r.copied, r.drift]), [['forecast', 'library', 'newer'], ['own', null, null], ['odd', null, null]]);
   const state = (skills: unknown) => ({ v: PROTOCOL_VERSION, requestId: 's2', type: 'overview.state', payload: { ...overviewState({ wikis: [], workspace: 'w', observedAt: undefined, look: 'dark' }), skills } });
-  assert.ok(parseToWebview(state({ status: 'ready', installed: true, rows: got, problem: null })));
-  assert.equal(parseToWebview(state({ status: 'ready', installed: true, rows: [{ ...got[0], drift: 'stale' }], problem: null })), undefined);
+  assert.ok(parseToWebview(state({ status: 'ready', installed: true, rows: got, problem: null, library: NO_LIBRARY })));
+  assert.equal(parseToWebview(state({ status: 'ready', installed: true, rows: [{ ...got[0], drift: 'stale' }], problem: null, library: NO_LIBRARY })), undefined);
   assert.ok(parseToExtension({ v: PROTOCOL_VERSION, requestId: 'u1', type: 'skills.update', payload: { place: 'project', id: 'forecast' } }));
 
-  const ask = compareRequest({ id: 'forecast', name: 'forecast' }, '/made/up/library/skills/forecast', b);
-  for (const part of ['.claude/skills/forecast', '/made/up/library/skills/forecast', 'Change nothing until I say so', 'never the folder it came from', b]) assert.ok(ask.includes(part), part);
+  const ask = compareRequest({ id: 'forecast', name: 'forecast' }, '/made/up/library/skills/forecast', { hash: b });
+  for (const part of ['.claude/skills/forecast', '/made/up/library/skills/forecast', 'Change nothing until I say so', 'never the folder it came from', `set "hash" to "${b}", and change nothing else`]) assert.ok(ask.includes(part), part);
   assert.ok(claudeLink('vscode', ask).length < 2000);
+  // A copy from GitHub records the commit and Git's name for the folder too, once compared.
+  const git = compareRequest({ id: 'forecast', name: 'forecast' }, '/made/up/storage/skill-compare/forecast', { hash: b, commit: '1'.repeat(40), tree: '2'.repeat(40) });
+  assert.ok(git.includes(`set "hash" to "${b}", "commit" to "${'1'.repeat(40)}" and "tree" to "${'2'.repeat(40)}", and change nothing else`), git);
+  assert.ok(claudeLink('vscode', git).length < 2000);
 });
 
 test('skills: a copy is noted, told apart from where it came from once either changes, and updated only by plain files', async () => {
@@ -271,7 +288,7 @@ test('skills: a library of more than fifty is listed whole, each long descriptio
   const library = Array.from({ length: 120 }, (_, i) => found(`made-up-${String(i).padStart(3, '0')}`));
   const got = rows({ library });
   assert.equal(got.length, 120);
-  const state = { v: PROTOCOL_VERSION, requestId: 's3', type: 'overview.state', payload: { ...overviewState({ wikis: [], workspace: 'w', observedAt: undefined, look: 'dark' }), skills: { status: 'ready', installed: true, rows: got, problem: null } } };
+  const state = { v: PROTOCOL_VERSION, requestId: 's3', type: 'overview.state', payload: { ...overviewState({ wikis: [], workspace: 'w', observedAt: undefined, look: 'dark' }), skills: { status: 'ready', installed: true, rows: got, problem: null, library: NO_LIBRARY } } };
   assert.ok(parseToWebview(state));
 
   assert.equal(shortly('Does one thing. Use when asked.'), null);

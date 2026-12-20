@@ -2,11 +2,13 @@
 // category of the rest, every skill with one switch.
 
 import { useState } from 'react';
-import { matches, shortly, type SkillRow, type SkillState, type SkillsState, type Source } from '../../src/studio/skills.mts';
+import { matches, shortly, type LibraryView, type SkillRow, type SkillState, type SkillsState, type Source } from '../../src/studio/skills.mts';
 import type { SkillAction } from '../../src/studio/protocol.mts';
-import { plural } from '../shared.tsx';
+import { Time, plural } from '../shared.tsx';
+import { Connect, type Act } from './Live.tsx';
 
 export interface SkillsNav {
+  act: Act;
   list: () => void;
   on: (type: SkillAction, row: SkillRow) => void;
   /** Every skill of one category, on or off. Null is those that give no category. */
@@ -15,7 +17,7 @@ export interface SkillsNav {
 }
 
 /** Where a copy came from, in words that follow "from" or "in". */
-const SOURCE: Record<Source, string> = { team: 'your team’s folder', library: 'the skills library', offered: 'AI Transformation' };
+const SOURCE: Record<Source, string> = { team: 'your team’s folder', library: 'the skills library', offered: 'AI Transformation', github: 'the skills library' };
 /** The table for skills whose SKILL.md gives no category. */
 const NONE = 'Uncategorised';
 
@@ -103,6 +105,51 @@ function About({ row }: { row: SkillRow }) {
       )}
     </span>
   );
+}
+
+/** Where the skills library on GitHub stands: read when, or why not, and the way to sign in or read it again. */
+function Library({ library, act }: { library: LibraryView; act: Act }) {
+  switch (library.status) {
+    case 'off':
+      return null;
+    case 'signedOut':
+      return (
+        <div className="notice" role="note">
+          <p>
+            The skills library is on GitHub, read with your own GitHub account. Connect to see its skills here. GitHub has no read-only choice, so its
+            page will ask for more than this needs; nothing there is ever changed from here.
+          </p>
+          {library.problem && <p>{library.problem}</p>}
+          <Connect host="github" named act={act} />
+        </div>
+      );
+    case 'reading':
+      return (
+        <p className="muted" aria-busy="true">
+          Reading the skills library on GitHub…
+        </p>
+      );
+    case 'ready':
+      return (
+        <p className="muted">
+          The skills library was read from GitHub at <Time iso={library.at!} />.{' '}
+          <button type="button" className="link" onClick={() => act('skills.refresh')}>
+            Read it again
+          </button>
+        </p>
+      );
+    case 'failed':
+      return (
+        <div className="warning" role="status">
+          <p>
+            The skills library could not be read at <Time iso={library.at!} />. {library.problem}
+          </p>
+          <button type="button" className="button button-quiet button-small" onClick={() => act('skills.refresh')}>
+            Try again
+          </button>
+        </div>
+      );
+  }
 }
 
 /** Parked: one switch for every skill of a category. Kept, switched off, for when it is wanted again. */
@@ -228,6 +275,7 @@ export function SkillsList({ state, nav }: { state: SkillsState; nav: SkillsNav 
             typing / and its name.
           </p>
           {state.problem && <p className="result-warn">{state.problem}</p>}
+          <Library library={state.library} act={nav.act} />
           {state.rows.length > 8 && (
             <div className="filters">
               <label className="field">

@@ -40,7 +40,7 @@ import { MAX_PIPELINES, MAX_RUNS, MAX_STAGES, OUTCOMES, REASONS, type RunState }
 import { GIT_STATUSES, MAX_REPOSITORIES, REPO_STATUSES, type RepositoriesState } from './repositories.mts';
 import { LOOKS, type Look, type SetupState } from './setup.mts';
 import { ASSESS, MAX, MAX_REPORTS, MOST, REPORT_ID, REPORT_STATUSES, reportId, teamReport, type ReportState, type TeamState } from './team.mts';
-import { DRIFTS, MAX_CATEGORY, MAX_DESCRIPTION, MAX_PER_PLACE, PLACES, SKILL_ID, SKILL_SETUPS, SKILL_STATES, SOURCES, type Place, type SkillsState } from './skills.mts';
+import { DRIFTS, LIBRARY_STATES, MAX_CATEGORY, MAX_DESCRIPTION, MAX_PER_PLACE, PLACES, SKILL_ID, SKILL_SETUPS, SKILL_STATES, SOURCES, type Place, type SkillsState } from './skills.mts';
 
 export const PROTOCOL_VERSION = 1;
 const MAX_MESSAGE_CHARS = 64 * 1024;
@@ -80,6 +80,7 @@ const OVERVIEW_ACTIONS = [
   'claude.get',
   'claude.team',
   'skills.create',
+  'skills.refresh',
 ] as const;
 export type OverviewAction = (typeof OVERVIEW_ACTIONS)[number];
 
@@ -569,8 +570,12 @@ const team = (x: unknown): x is TeamState =>
 
 const skills = (x: unknown): x is SkillsState =>
   passes(() => {
-    const o = fields(x, 'skills', ['status', 'installed', 'rows', 'problem']);
+    const o = fields(x, 'skills', ['status', 'installed', 'rows', 'problem', 'library']);
     oneOf(o.status, 'status', SKILL_SETUPS);
+    const l = fields(o.library, 'library', ['status', 'at', 'problem']);
+    oneOf(l.status, 'library.status', LIBRARY_STATES);
+    nullable(l.at, 'library.at', instant);
+    nullable(l.problem, 'library.problem', (t, a) => words(t, a, 1000));
     bool(o.installed, 'installed');
     nullable(o.problem, 'problem', (t, a) => words(t, a, 1000));
     list(o.rows, 'rows', MAX_PER_PLACE * PLACES.length, (v, at) => {

@@ -1,20 +1,25 @@
-// Agent Skills: reads the skills Claude Code would find for the open project, the person's own, the team's, a library's and ours,
-// and keeps the table up to date as they change. Switching on a skill the project does not have copies its folder into
-// the project, after a yes the first time.
-// Nothing here contacts anything or sends a request.
+// Agent Skills: reads the skills Claude Code would find for the open project, the person's own, the team's, the skills
+// library's on GitHub and ours, and keeps the tables up to date as they change. Switching on a skill the project does
+// not have copies its folder into the project, after a yes the first time.
+// The skills library is read through the person's own GitHub sign-in, only once they have connected, and only with
+// the fixed questions in githubClient.mts; nothing else here contacts anything or sends a request.
 
-import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
 import { plain, teamDir } from './claudeSource.mts';
-import { copySkill, hashSkill, replaceSkill } from './skillFiles.mts';
+import { GITHUB_PLACE, type GitHubAccounts } from './githubAccounts.mts';
+import { ProviderError } from './provider.mts';
+import { copySkill, hashSkill, replaceSkill, stageSkill } from './skillFiles.mts';
+import { SkillLibrary, type Listing } from './skillLibrary.mts';
 import type { ProjectSource } from './projectSource.mts';
 import {
   LIBRARY_DIR,
   LOCAL_SETTINGS,
   MAX_PER_PLACE,
   MAX_SKILL_CHARS,
+  NO_LIBRARY,
   NO_SKILLS,
   ORIGIN_FILE,
   SHARED_SETTINGS,
@@ -29,6 +34,8 @@ import {
   improveRequest,
   switched,
   type Found,
+  type LibraryView,
+  type Origin,
   type Place,
   type Source,
   type SkillRow,
@@ -41,9 +48,19 @@ const PAUSE_MS = 300;
 const AGREED = 'skills.copyAgreed:';
 
 /** Where a copy came from, in words that follow "from". */
-const NAMED: Record<Source, string> = { team: 'your team’s folder', library: 'the skills library', offered: 'AI Transformation' };
+const NAMED: Record<Source, string> = { team: 'your team’s folder', library: 'the skills library', offered: 'AI Transformation', github: 'the skills library' };
 /** Where a row that is offered would be copied from, to note beside the copy. */
 const source = (row: SkillRow): { from: Source; id: string } | undefined => (row.place === 'project' || row.place === 'personal' ? undefined : { from: row.place, id: row.id });
+/** Shows a skill of the library that is not copied yet, read only, from what was read of it. */
+export const SKILL_SCHEME = 'ai-transformation-skill';
+
+/** A skill fetched from the library into a folder of its own, ready to copy or compare, and how to take it away. */
+interface Staged {
+  dir: string;
+  origin: Omit<Origin, 'hash'>;
+  left: string[];
+  done: () => Promise<void>;
+}
 
 const reason = (err: unknown) => String((err instanceof Error && err.message) || err).slice(0, 300);
 
@@ -65,10 +82,23 @@ export class SkillSource implements vscode.Disposable {
   #timer: NodeJS.Timeout | undefined;
   /** Kept for this person in this VS Code workspace: the projects where they agreed that switching on copies. */
   readonly #kept: vscode.Memento;
+  readonly #github: GitHubAccounts;
+  /** The extension's own folder for this person, where a skill to compare is put. */
+  readonly #storage: string;
+  /** The skills library as last read, kept until the person signs out or reads it again. */
+  #listing: (Listing & { repo: string }) | undefined;
+  #library: LibraryView = NO_LIBRARY;
+  /** The GitHub sign-in last seen, so that a new one reads the library again. */
+  #signedIn = '';
+  /** The project the library was last allowed for, and whether it was. */
+  #allowed = '';
+  #reading: AbortController | undefined;
 
-  constructor(project: ProjectSource, extensionUri: vscode.Uri, kept: vscode.Memento) {
+  constructor(project: ProjectSource, extensionUri: vscode.Uri, kept: vscode.Memento, github: GitHubAccounts, storage: vscode.Uri) {
     this.#project = project;
     this.#kept = kept;
+    this.#github = github;
+    this.#storage = storage.fsPath;
     this.#offered = join(extensionUri.fsPath, 'skills');
     const soon = () => this.#started && this.#soon();
     const personal = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(personalDir()), 'skills/**'));
@@ -81,6 +111,10 @@ export class SkillSource implements vscode.Disposable {
       project.onDidChange(() => this.#started && this.#follow()),
       vscode.extensions.onDidChange(soon),
       vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration('aiTransformation.claude.teamFolder') && this.#started && this.#follow()),
+      github.onDidChange(() => this.#started && this.#signIn()),
+      vscode.workspace.registerTextDocumentContentProvider(SKILL_SCHEME, {
+        provideTextDocumentContent: (uri) => this.#listing?.skills.find((k) => uri.path === `/${k.id}/SKILL.md`)?.text ?? '',
+      }),
     ];
   }
 
@@ -95,6 +129,12 @@ export class SkillSource implements vscode.Disposable {
   #follow(): void {
     const { found } = this.#project;
     const folder = found.status === 'ready' ? found.folder : undefined;
+    // The library is read again only for another project, or one whose restriction changed.
+    const allowed = `${folder ?? ''}:${this.#mayRead()}`;
+    if (allowed !== this.#allowed) {
+      this.#allowed = allowed;
+      this.#signedIn = '';
+    }
     if (folder !== this.#folder) {
       for (const w of this.#watchers.splice(0)) w.dispose();
       this.#folder = folder;
@@ -116,7 +156,58 @@ export class SkillSource implements vscode.Disposable {
         this.#teamWatchers = [watcher, watcher.onDidCreate(soon), watcher.onDidChange(soon), watcher.onDidDelete(soon)];
       }
     }
+    this.#signIn();
     void this.#read();
+  }
+
+  /** Whether the skills library may be read here: for a project that is set up and not restricted. */
+  #mayRead(): boolean {
+    const { found } = this.#project;
+    return found.status === 'ready' && found.project.classification !== 'restricted';
+  }
+
+  /** Reads the library when the person signs in, or in with another account; forgets it when they sign out. */
+  #signIn(): void {
+    if (!this.#mayRead()) {
+      this.#reading?.abort();
+      this.#listing = undefined;
+      this.#library = NO_LIBRARY;
+      return;
+    }
+    const { status, turn, note } = this.#github.state(GITHUB_PLACE);
+    const now = `${status}:${turn}`;
+    if (now === this.#signedIn) return;
+    this.#signedIn = now;
+    if (status === 'in') void this.refresh();
+    else {
+      this.#reading?.abort();
+      this.#listing = undefined;
+      this.#library = status === 'checking' ? { status: 'reading', at: null, problem: null } : { status: 'signedOut', at: null, problem: note };
+      void this.#read();
+    }
+  }
+
+  /** Reads the skills library again. What was read before stays shown if this fails, with when and why it failed. */
+  async refresh(): Promise<void> {
+    const access = this.#mayRead() ? this.#github.access(GITHUB_PLACE) : undefined;
+    if (!access) return;
+    this.#reading?.abort();
+    const reading = (this.#reading = new AbortController());
+    this.#library = { status: 'reading', at: null, problem: null };
+    void this.#read();
+    const library = new SkillLibrary(access);
+    try {
+      const listing = await library.list(reading.signal);
+      if (reading.signal.aborted) return;
+      this.#listing = { ...listing, repo: library.repo };
+      this.#library = { status: 'ready', at: new Date().toISOString(), problem: null };
+    } catch (err) {
+      if (reading.signal.aborted) return;
+      // Only a reason worded for the person reaches the page; anything else could name a folder.
+      const problem = err instanceof ProviderError ? err.message : 'The skills library could not be read this time. Try again in a few minutes.';
+      this.#library = { status: 'failed', at: new Date().toISOString(), problem };
+    }
+    await this.#read();
   }
 
   #soon(): void {
@@ -148,6 +239,12 @@ export class SkillSource implements vscode.Disposable {
       const hashes: Record<string, string> = {};
       for (const f of project) {
         const origin = readOrigin(f.origin);
+        if (origin?.from === 'github') {
+          // A copy from GitHub is behind when Git's name for its folder there has changed.
+          const tree = this.#treeOf(origin);
+          if (tree) hashes[`github/${origin.id}`] = tree;
+          continue;
+        }
         const from = origin && this.#source(origin.from, origin.id);
         const hash = from ? await hashSkill(from) : null;
         if (origin && hash) hashes[`${origin.from}/${origin.id}`] = hash;
@@ -155,8 +252,9 @@ export class SkillSource implements vscode.Disposable {
       state = {
         ...state,
         status: 'ready',
-        rows: skillRows({ project, personal, team: fromTeam, library, offered, overrides: 'overrides' in read ? read.overrides : {}, hashes }),
+        rows: skillRows({ project, personal, team: fromTeam, library, github: this.#listing?.skills ?? [], offered, overrides: 'overrides' in read ? read.overrides : {}, hashes }),
         problem: problem ?? ('problem' in read ? read.problem : null),
+        library: this.#library,
       };
     }
     if (turn !== this.#turn) return;
@@ -182,11 +280,56 @@ export class SkillSource implements vscode.Disposable {
     }
   }
 
-  /** Where a skill that can be copied from is: in the team's folder, its library, or our own. */
+  /** Where a skill that can be copied from is: in the team's folder, its library, or our own. One in the skills library
+   *  on GitHub has no folder here until it is fetched. */
   #source(from: Source, id: string): string | undefined {
     const team = teamDir();
+    if (from === 'github') return undefined;
     if (from === 'offered') return join(this.#offered, id);
     return team && (from === 'team' ? join(team, ...SKILLS_DIR.split('/'), id) : join(team, LIBRARY_DIR, id));
+  }
+
+  /** Git's name for a copied skill's folder in the library as last read, if it came from that library and is there. */
+  #treeOf(origin: Origin): string | undefined {
+    const listing = this.#listing;
+    return listing && origin.repo === listing.repo ? listing.skills.find((k) => k.id === origin.id)?.tree : undefined;
+  }
+
+  /** Fetches a skill of the library, as last read, into a folder of its own: under `into`, or a new one in the
+   *  computer's temporary folder. */
+  async #fetch(id: string, into?: string): Promise<Staged> {
+    const listing = this.#listing;
+    const access = this.#github.access(GITHUB_PLACE);
+    const tree = listing?.skills.find((k) => k.id === id)?.tree;
+    if (!listing || !access || !tree) throw new Error('The skills library is not read now. Connect to GitHub, or read it again.');
+    const { files, left } = await new SkillLibrary(access).skill(listing.commit, id, AbortSignal.timeout(60_000));
+    const root = into ?? (await mkdtemp(join(tmpdir(), 'ai-transformation-skill-')));
+    if (into) await rm(into, { recursive: true, force: true });
+    const dir = join(root, id);
+    const done = () => rm(root, { recursive: true, force: true });
+    try {
+      await stageSkill(files, dir);
+    } catch (err) {
+      await done();
+      throw err;
+    }
+    return { dir, origin: { from: 'github', id, repo: listing.repo, commit: listing.commit, tree }, left, done: into ? async () => {} : done };
+  }
+
+  /** Copies a skill the project does not have into it: from its folder, or fetched from the library. */
+  async #copyIn(row: SkillRow, to: string): Promise<void> {
+    if (row.place !== 'github') {
+      const from = this.#dir(row);
+      if (!from) throw new Error('Its folder is not known.');
+      return copySkill(from, to, source(row));
+    }
+    const staged = await this.#fetch(row.id);
+    try {
+      await copySkill(staged.dir, to, staged.origin);
+    } finally {
+      await staged.done();
+    }
+    if (staged.left.length) void vscode.window.showInformationMessage(`“${row.name}” was copied without what is not text: ${staged.left.slice(0, 5).join(', ')}${staged.left.length > 5 ? ', and more' : ''}.`);
   }
 
   /** Brings a copied skill up to date with where it came from, after a yes. Only one whose files are still what was
@@ -210,12 +353,21 @@ export class SkillSource implements vscode.Disposable {
       const note = await plain(to, ORIGIN_FILE);
       const origin = readOrigin('text' in note ? note.text : null);
       const from = origin && this.#source(origin.from, origin.id);
-      const [mine, theirs] = from ? await Promise.all([hashSkill(to), hashSkill(from)]) : [null, null];
-      if (!origin || !from || driftOf(origin, mine, theirs) !== 'newer') {
+      const theirs = origin?.from === 'github' ? this.#treeOf(origin) : from && (await hashSkill(from));
+      const mine = await hashSkill(to);
+      if (!origin || !theirs || driftOf(origin, mine, theirs) !== 'newer') {
         void vscode.window.showWarningMessage('The skill has changed since the table was read, so it was left as it is.');
         return false;
       }
-      await replaceSkill(from, to, { from: origin.from, id: origin.id });
+      if (origin.from !== 'github') await replaceSkill(from!, to, { from: origin.from, id: origin.id });
+      else {
+        const staged = await this.#fetch(origin.id);
+        try {
+          await replaceSkill(staged.dir, to, staged.origin);
+        } finally {
+          await staged.done();
+        }
+      }
       return true;
     } catch (err) {
       void vscode.window.showErrorMessage(`The skill was not updated. ${reason(err)}`);
@@ -232,9 +384,20 @@ export class SkillSource implements vscode.Disposable {
     if (!row || row.place !== 'project' || row.drift !== 'both' || found.status !== 'ready' || !this.#open()) return;
     const note = await plain(join(found.folder, ...SKILLS_DIR.split('/'), row.id), ORIGIN_FILE);
     const origin = readOrigin('text' in note ? note.text : null);
+    if (origin?.from === 'github') {
+      // Put where Claude Code can read it, and kept until the next comparison of the same skill.
+      try {
+        const staged = await this.#fetch(origin.id, join(this.#storage, 'skill-compare', origin.id));
+        const hash = await hashSkill(staged.dir);
+        if (hash) return ask(compareRequest(row, staged.dir, { hash, commit: staged.origin.commit, tree: staged.origin.tree }));
+      } catch (err) {
+        void vscode.window.showWarningMessage(`The skill could not be fetched from the skills library to compare. ${reason(err)}`);
+        return;
+      }
+    }
     const from = origin && this.#source(origin.from, origin.id);
     const now = from && (await hashSkill(from));
-    if (from && now) await ask(compareRequest(row, from, now));
+    if (from && now) await ask(compareRequest(row, from, { hash: now }));
     else void vscode.window.showWarningMessage('Where the skill was copied from could not be read, so there is nothing to compare it with.');
   }
 
@@ -265,10 +428,9 @@ export class SkillSource implements vscode.Disposable {
     const { folder } = found;
     try {
       if (row.state === 'notAdded') {
-        const from = this.#dir(row);
-        if (off || !from || !(await this.#agreed(row, folder, found.project.displayName))) return false;
+        if (off || !(await this.#agreed(row, folder, found.project.displayName))) return false;
         try {
-          await copySkill(from, join(folder, ...SKILLS_DIR.split('/'), row.id), source(row));
+          await this.#copyIn(row, join(folder, ...SKILLS_DIR.split('/'), row.id));
         } catch (err) {
           void vscode.window.showErrorMessage(`The skill was not switched on. ${reason(err)}`);
           return false;
@@ -312,10 +474,8 @@ export class SkillSource implements vscode.Disposable {
       const failed: string[] = [];
       const wait = names.size > 0;
       for (const row of copies) {
-        const from = this.#dir(row);
         try {
-          if (!from) throw new Error('Its folder is not known.');
-          await copySkill(from, join(folder, ...SKILLS_DIR.split('/'), row.id), source(row));
+          await this.#copyIn(row, join(folder, ...SKILLS_DIR.split('/'), row.id));
           names.add(row.name);
         } catch (err) {
           failed.push(`${row.name}: ${reason(err)}`);
@@ -384,6 +544,10 @@ export class SkillSource implements vscode.Disposable {
   /** Opens a skill's SKILL.md: to edit, when it is the project's or the person's own; to read, otherwise. */
   async open(place: Place, id: string): Promise<void> {
     const row = this.#row(place, id);
+    if (row?.place === 'github') {
+      await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.from({ scheme: SKILL_SCHEME, path: `/${row.id}/SKILL.md` }));
+      return;
+    }
     const dir = row && this.#dir(row);
     if (!row || !dir) return;
     const uri = vscode.Uri.file(join(dir, 'SKILL.md'));
@@ -393,6 +557,7 @@ export class SkillSource implements vscode.Disposable {
 
   dispose(): void {
     clearTimeout(this.#timer);
+    this.#reading?.abort();
     this.#turn++;
     for (const d of [...this.#watchers, ...this.#teamWatchers, ...this.#subscriptions]) d.dispose();
   }

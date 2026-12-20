@@ -8,9 +8,9 @@
 // /skills menu writes; .claude/settings.json can switch one off for everybody, and the local file wins.
 
 /** Where a skill is: in the project, the person's own, in the team's folder (its .claude/skills, which Set Up Claude
- *  copies into every project, or its top-level skills folder, a library that is only offered), or offered by AI
- *  Transformation. */
-export const PLACES = ['project', 'personal', 'team', 'library', 'offered'] as const;
+ *  copies into every project, or its top-level skills folder, a library that is only offered), in the skills library
+ *  on GitHub, or offered by AI Transformation. */
+export const PLACES = ['project', 'personal', 'team', 'library', 'offered', 'github'] as const;
 export type Place = (typeof PLACES)[number];
 
 /** On; off; or limited, when a settings file gives Claude Code another of its choices, such as "name-only". */
@@ -31,17 +31,24 @@ export const MAX_PER_PLACE = 200;
 export const MAX_DESCRIPTION = 1000;
 export const MAX_CATEGORY = 40;
 export const MAX_SKILL_CHARS = 256 * 1024;
+/** The most files, and bytes of them, one skill may have when it is copied. */
+export const MAX_SKILL_FILES = 400;
+export const MAX_SKILL_BYTES = 10 * 1024 * 1024;
 
 /** Beside a copied skill's SKILL.md: where it was copied from and what it was then. It names no folder on anyone's
  *  computer, as it goes wherever the project's folder goes. */
 export const ORIGIN_FILE = '.skill-origin.json';
 /** Where a skill can be copied from. */
-export const SOURCES = ['team', 'library', 'offered'] as const;
+export const SOURCES = ['team', 'library', 'offered', 'github'] as const;
 export type Source = (typeof SOURCES)[number];
 /** A copy against where it came from: the same; newer there; changed here; or both. */
 export const DRIFTS = ['same', 'newer', 'changed', 'both'] as const;
 export type Drift = (typeof DRIFTS)[number];
 const HASH = /^[0-9a-f]{64}$/;
+/** Git's own name for a commit or a folder: what it holds decides it. */
+export const GIT_ID = /^[0-9a-f]{40}$/;
+/** A repository on GitHub, as owner/name. */
+export const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 
 export interface Origin {
   from: Source;
@@ -49,6 +56,23 @@ export interface Origin {
   id: string;
   /** What its files were when copied: one number for them all. */
   hash: string;
+  /** For a copy from GitHub: the repository, the commit it was taken at, and Git's name for the skill's folder then,
+   *  which changes whenever anything in it does. */
+  repo?: string;
+  commit?: string;
+  tree?: string;
+}
+
+/** The skills library on GitHub, as it was last read: when, and whether it could be. Nothing of it is a secret, and
+ *  none of it names a folder. */
+export const LIBRARY_STATES = ['off', 'signedOut', 'reading', 'ready', 'failed'] as const;
+export interface LibraryView {
+  /** Off for a project that is not set up or is restricted; signed out until the person connects to GitHub. */
+  status: (typeof LIBRARY_STATES)[number];
+  /** When it was last read, or when reading it last failed. */
+  at: string | null;
+  /** Why it could not be read, or why signing in did not work. */
+  problem: string | null;
 }
 
 /** A skill as it was read: its folder name and the text of its SKILL.md. */
@@ -85,9 +109,11 @@ export interface SkillsState {
   rows: SkillRow[];
   /** Why a settings file could not be read, so the switches are not shown as they may not be. */
   problem: string | null;
+  library: LibraryView;
 }
 
-export const NO_SKILLS: SkillsState = { status: 'reading', installed: false, rows: [], problem: null };
+export const NO_LIBRARY: LibraryView = { status: 'off', at: null, problem: null };
+export const NO_SKILLS: SkillsState = { status: 'reading', installed: false, rows: [], problem: null, library: NO_LIBRARY };
 
 /** The name, description and category at the top of a SKILL.md, between two `---` lines. Plain, quoted and folded (`>`,
  *  `|`) values are read, and one level of fields under a key such as `metadata`; anything else is left out rather than
@@ -151,7 +177,8 @@ function unquote(value: string): string {
 }
 
 export function originText(origin: Origin): string {
-  return `${JSON.stringify({ from: origin.from, id: origin.id, hash: origin.hash }, null, 2)}\n`;
+  const { from, id, hash, repo, commit, tree } = origin;
+  return `${JSON.stringify(from === 'github' ? { from, id, hash, repo, commit, tree } : { from, id, hash }, null, 2)}\n`;
 }
 
 /** What an origin file says, or null when it is not one of ours as written. */
@@ -165,28 +192,35 @@ export function readOrigin(text: string | null | undefined): Origin | null {
   }
   if (!isObj(parsed)) return null;
   const from = SOURCES.find((s) => s === parsed.from);
-  const { id, hash } = parsed;
-  return from && typeof id === 'string' && SKILL_ID.test(id) && typeof hash === 'string' && HASH.test(hash) ? { from, id, hash } : null;
+  const { id, hash, repo, commit, tree } = parsed;
+  if (!from || typeof id !== 'string' || !SKILL_ID.test(id) || typeof hash !== 'string' || !HASH.test(hash)) return null;
+  if (from !== 'github') return { from, id, hash };
+  const git = (x: unknown): x is string => typeof x === 'string' && GIT_ID.test(x);
+  return typeof repo === 'string' && REPO.test(repo) && git(commit) && git(tree) ? { from, id, hash, repo, commit, tree } : null;
 }
 
 /** How a copy compares with where it came from, given what each is now. `source` is null when it is no longer
- *  offered; `copy` is null when the copy could not be read, and then nothing is said. */
+ *  offered; `copy` is null when the copy could not be read, and then nothing is said. For a copy from GitHub, `source`
+ *  is Git's name for the skill's folder there now, which is compared with the one it had when copied. */
 export function driftOf(origin: Origin, copy: string | null, source: string | null): Drift | null {
   if (copy === null) return null;
-  if (copy === source) return 'same';
+  const then = origin.from === 'github' ? origin.tree : origin.hash;
+  if (origin.from !== 'github' && copy === source) return 'same';
   const changed = copy !== origin.hash;
-  const newer = source !== null && source !== origin.hash;
+  const newer = source !== null && source !== then;
   return changed ? (newer ? 'both' : 'changed') : newer ? 'newer' : 'same';
 }
 
 /** The request that asks Claude Code to compare a copied skill with where it came from, when both have changed. `from`
- *  is the folder it came from on this computer, and `now` what that folder's files are, to record once compared. */
-export function compareRequest(row: Pick<SkillRow, 'id' | 'name'>, from: string, now: string): string {
+ *  is a folder on this computer holding what it came from as it is now, and `now` what to record once compared: what
+ *  that folder's files are, and for a copy from GitHub, the commit and Git's name for the folder. */
+export function compareRequest(row: Pick<SkillRow, 'id' | 'name'>, from: string, now: Pick<Origin, 'hash' | 'commit' | 'tree'>): string {
   const here = `${SKILLS_DIR}/${row.id}`;
+  const set = (['hash', 'commit', 'tree'] as const).filter((k) => now[k]).map((k) => `"${k}" to "${now[k]}"`);
   return [
     `The Claude Code skill "${row.name}", in ${here}, was copied from ${from}. Both have changed since.`,
     `First compare the two folders and tell me in a few lines what differs, and which changes are mine. Then ask me what to take. Change nothing until I say so, nothing outside ${here}, and never the folder it came from.`,
-    `When I say it is done, record that the two were compared: set "hash" in ${here}/${ORIGIN_FILE} to "${now}", and change nothing else in that file.`,
+    `When I say it is done, record that the two were compared: in ${here}/${ORIGIN_FILE}, set ${set.length > 1 ? `${set.slice(0, -1).join(', ')} and ${set.at(-1)}` : set[0]}, and change nothing else in that file.`,
   ].join('\n\n');
 }
 
@@ -282,6 +316,8 @@ export function skillRows(input: {
   personal: Found[];
   team: Found[];
   library: Found[];
+  /** The skills library on GitHub. */
+  github?: Found[];
   offered: Found[];
   overrides: Record<string, string>;
   /** What the files of a skill that was copied from are now, by `<source>/<folder>`. */
@@ -310,8 +346,8 @@ export function skillRows(input: {
   for (const s of project) rows.push({ ...s, ...switched(s.name), usedInstead: mine.has(s.name) });
   for (const s of personal) rows.push({ ...s, ...switched(s.name), usedInstead: false, ...none });
   const offered = new Set<string>();
-  for (const place of ['team', 'library', 'offered'] as const) {
-    for (const f of input[place]) {
+  for (const place of ['team', 'library', 'github', 'offered'] as const) {
+    for (const f of input[place] ?? []) {
       const s = named(place, f);
       if (here.has(f.id) || here.has(s.name) || offered.has(f.id)) continue;
       offered.add(f.id);

@@ -254,9 +254,11 @@ exports.run = async function run() {
         assert.equal(s.missing, project.wikis.length + 1, 'what is not on this computer');
         assert.deepEqual([s.hosts.azure.repositories, s.hosts.github.repositories > 0], [2, true]);
         assert.deepEqual([s.pipelines.status, s.hosts.azure.connected, s.hosts.github.connected], ['signedOut', false, false]);
-        for (const open of ['openBacklog', 'openPulls', 'openPipelines']) await vscode.commands.executeCommand(`aiTransformation.${open}`);
+        for (const open of ['openBacklog', 'openPulls', 'openPipelines', 'openSkills']) await vscode.commands.executeCommand(`aiTransformation.${open}`);
         await sleep(500);
         assert.deepEqual(asked, []);
+        // The skills library is on GitHub: offered, and not read until the person connects.
+        assert.equal((await wait((x) => x.skills.library.status === 'signedOut')).skills.library.problem, null);
         // What Claude Code would need is worked out, and nothing is written until the person says so.
         const { claude } = await wait((x) => x.claude.status === 'ready' && x.claude.sights[0].reach === 'partly');
         assert.deepEqual(claude.sights.map((x) => [x.what, x.reach]).slice(0, 2), [['repositories', 'partly'], ['wikis', 'no']]);

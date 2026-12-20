@@ -532,6 +532,7 @@ export function App({
   };
   const read = report && report.id === row?.id ? report : undefined;
   const skills: SkillsNav = {
+    act,
     list: () => go([{ kind: 'skills' }]),
     on: (type, r) => post({ ...stamp(), type, payload: { place: r.place, id: r.id } }),
     all: (on, category) => post({ ...stamp(), type: on ? 'skills.allOn' : 'skills.allOff', payload: { category: category ?? '' } }),

@@ -272,6 +272,9 @@ export class OverviewPanel {
       case 'skills.create':
         void this.sources.skills.create();
         break;
+      case 'skills.refresh':
+        void this.sources.skills.refresh();
+        break;
       case 'skills.open':
         void this.sources.skills.open(message.payload.place, message.payload.id);
         break;

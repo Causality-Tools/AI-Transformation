@@ -46,6 +46,56 @@ export const QUESTIONS = {
     }
   }
 }`,
+  /** What a name stands for in a repository, such as the commit at the tip of a branch. */
+  head: `query ($owner: String!, $name: String!, $expression: String!) {
+  repository(owner: $owner, name: $name) {
+    object(expression: $expression) { __typename oid }
+  }
+}`,
+  /** A folder of skills: each one's folder, with Git's name for it and the files at its top, text and all. */
+  skills: `query ($owner: String!, $name: String!, $expression: String!) {
+  repository(owner: $owner, name: $name) {
+    object(expression: $expression) {
+      ... on Tree {
+        entries {
+          name type mode oid
+          object { ... on Tree { entries { name type mode object { ...File } } } }
+        }
+      }
+    }
+  }
+}
+fragment File on Blob { isBinary isTruncated byteSize text }`,
+  /** One skill's folder, three levels down, every file with its text, and the names a level below that. */
+  skill: `query ($owner: String!, $name: String!, $expression: String!) {
+  repository(owner: $owner, name: $name) {
+    object(expression: $expression) {
+      ... on Tree {
+        entries {
+          name type mode
+          object {
+            ...File
+            ... on Tree {
+              entries {
+                name type mode
+                object {
+                  ...File
+                  ... on Tree {
+                    entries {
+                      name type mode
+                      object { ...File ... on Tree { entries { name type mode } } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+fragment File on Blob { isBinary isTruncated byteSize text }`,
 } as const;
 
 const DENIED = 'This account may not read this repository on GitHub.';
@@ -63,7 +113,7 @@ export class GitHubClient {
 
   /** Asks one question about one repository, and gives what GitHub says of it. Every failure comes out as a reason in
    *  plain words. */
-  async ask(question: keyof typeof QUESTIONS, about: { owner: string; name: string; number?: number }, signal: AbortSignal): Promise<Obj> {
+  async ask(question: keyof typeof QUESTIONS, about: { owner: string; name: string; number?: number; expression?: string }, signal: AbortSignal): Promise<Obj> {
     const token = await this.#access.token();
     let response: Response;
     let text: string;

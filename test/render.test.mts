@@ -410,6 +410,13 @@ test('render: a backlog in a wiki speaks of stories, in test once built, with it
   for (const text of ['Story T-0104: Made-up T-0104', '<span aria-current="page">Story T-0104</span>', 'Must · REQ-001, 002', 'Backlog Desk', 'Acceptance criteria', '>Open its page</button>']) assert.ok(one.includes(text), text);
   assert.ok(!/Azure DevOps<\/button>|Sprint<|Area</.test(one));
   // There is no sign-in, so nothing offers one.
+  // A milestone is built when nothing in it can still be built, and what is left for a person is counted.
+  const built = [{ name: 'M0: Ready to build', toTry: 2, waiting: 0 }, { name: 'M1: A first visit', toTry: 1, waiting: 3 }];
+  const later = { ...backlog, ...counted({ ...page, sprint: { name: 'M2: Every visit', start: null, end: null }, built }) } as BacklogState;
+  assert.ok(view([home], later).includes('In 2 milestones, all that can be built is built: 3 stories still to be tried, and 3 stories waiting for somebody.'));
+  assert.ok(view([home], { ...later, ...counted({ ...page, built: built.slice(0, 1) }) } as BacklogState).includes('M0: Ready to build: all that can be built is built, with 2 stories still to be tried.'));
+  const each = view([home, { kind: 'backlog' }], later);
+  for (const text of ['M0: Ready to build: all that can be built is built, with 2 stories', 'M1: A first visit: all that can be built is built, with 1 story still to be tried, and 3 stories waiting']) assert.ok(each.includes(text), text);
   const failed = view([home], { status: 'failed', source: 'Wiki, stories', failure: 'notFound', message: 'This wiki has no Backlog page.' });
   assert.ok(failed.includes('This wiki has no Backlog page.') && failed.includes('Try again') && !failed.includes('another account'));
   assert.equal(ui.savedScreens([home, { kind: 'item', id: 'T-0104/..' }]), undefined);

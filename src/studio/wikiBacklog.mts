@@ -5,9 +5,11 @@
 import {
   MAX_DETAIL_CHARS,
   MAX_ITEMS,
+  MAX_MILESTONES,
   ProviderError,
   type BacklogPage,
   type BacklogProvider,
+  type BuiltMilestone,
   type Category,
   type ItemId,
   type WorkItem,
@@ -66,6 +68,8 @@ const HEADING = /^(#{1,6})\s+\S/;
 const MILESTONE = /^M\d{1,3}$/;
 const KEYED = /^(needs|waits for|then|doing|done|checked):\s*(.*)$/i;
 const COMMITS = /^[0-9a-f]{7,40}(?:,\s*[0-9a-f]{7,40})*$/i;
+/** A row of the table of epics: T-E01 holds the stories T-0101 to T-0199. */
+const EPIC = /^\s*\|\s*\**([A-Z][A-Z0-9]*)-E(\d+)\**\s*\|/;
 const NOTHING = /^(?:|[-–—]|none|nothing)$/i;
 const CHECK = /^\s{0,3}(?:[-*+]|\d+[.)])\s+/;
 
@@ -173,6 +177,7 @@ export function readStories(pages: readonly WikiPage[]): Stories {
   const found = new Map<string, Story>();
   const milestones = new Map<string, string>();
   const order: string[] = [];
+  const epics = new Set<string>();
   const main = (p: WikiPage) => (p.name === 'Backlog' ? 0 : 1);
   for (const page of [...pages].sort((a, b) => main(a) - main(b) || byName(a.name, b.name))) {
     const lines = linesOf(page.text);
@@ -186,6 +191,9 @@ export function readStories(pages: readonly WikiPage[]): Stories {
       const [, milestone, name] = /^\s*\|\s*\**(M\d{1,3})\**\s*\|\s*([^|]*?)\s*\|/.exec(line) ?? [];
       if (milestone && name && !milestones.has(milestone)) milestones.set(milestone, plain(name));
 
+      const [, letters, figures] = (page.name === 'Backlog' && EPIC.exec(line)) || [];
+      if (letters) epics.add(`${letters}-${figures}`);
+
       const [, marks, id, title] = TITLE.exec(line) ?? [];
       if (!id) continue;
       let end = i + 1;
@@ -194,6 +202,11 @@ export function readStories(pages: readonly WikiPage[]): Stories {
       if (twice) twice.problem = 'Two stories have this number';
       else found.set(id, toStory(page.name, i, id, title!, lines.slice(i + 1, end)));
     }
+  }
+  // A number whose letters have no epics at all, such as GH-214, needs none.
+  const lettered = new Set([...epics].map((e) => e.split('-')[0]));
+  for (const s of found.values()) {
+    if (lettered.has(s.id.split('-')[0]!) && !epics.has(s.id.slice(0, -2))) s.problem ??= 'Its epic is not in the table of epics on Backlog';
   }
   const place = new Map([...new Set(order)].map((id, i) => [id, i]));
   const at = (s: Story) => place.get(s.id) ?? Infinity;
@@ -230,8 +243,8 @@ export function standings(stories: readonly Story[]): Map<string, Standing> {
 const isBuilt = (s: Standing) => s.category === 'completed' || s.category === 'resolved';
 const rank = (milestone: string) => Number(milestone.slice(1));
 
-/** The milestone being built: the first with a story that does not wait for somebody, itself or through what it needs. */
-export function currentMilestone(stories: readonly Story[], standing: ReadonlyMap<string, Standing>): string | null {
+/** The stories nobody can build yet: they wait for somebody, or need one that does. One in hand, or to put right, is not. */
+function heldStories(stories: readonly Story[], standing: ReadonlyMap<string, Standing>): Set<string> {
   const all = new Map(stories.map((s) => [s.id, s]));
   const held = new Map<string, boolean>();
   const isHeld = (id: string): boolean => {
@@ -240,14 +253,37 @@ export function currentMilestone(stories: readonly Story[], standing: ReadonlyMa
     // Set first, so that stories needing each other in a ring do not go round for ever.
     held.set(id, false);
     const s = all.get(id);
-    const is = !!s && !isBuilt(standing.get(id)!) && (!!s.waits || s.needs.some(isHeld));
+    const is = !!s && standing.get(id)!.category === 'proposed' && (!!s.waits || s.needs.some(isHeld));
     held.set(id, is);
     return is;
   };
-  const order = [...new Set(stories.flatMap((s) => s.milestone ?? []))].sort((a, b) => rank(a) - rank(b));
-  const left = (m: string) => stories.filter((s) => s.milestone === m && !isBuilt(standing.get(s.id)!));
-  return order.find((m) => left(m).some((s) => !isHeld(s.id))) ?? order.find((m) => left(m).length) ?? order.at(-1) ?? null;
+  return new Set(stories.map((s) => s.id).filter(isHeld));
 }
+
+export interface Progress {
+  milestone: string;
+  /** Stories that can still be built, or are being built, or have a line to put right. */
+  toBuild: number;
+  toTry: number;
+  waiting: number;
+}
+
+/** What is left in each milestone, in order. One with nothing left to build is built, whatever still waits for a person. */
+export function progress(stories: readonly Story[], standing: ReadonlyMap<string, Standing>): Progress[] {
+  const held = heldStories(stories, standing);
+  return [...new Set(stories.flatMap((s) => s.milestone ?? []))]
+    .sort((a, b) => rank(a) - rank(b))
+    .map((milestone) => {
+      const left = stories.filter((s) => s.milestone === milestone && standing.get(s.id)!.category !== 'completed');
+      const toTry = left.filter((s) => standing.get(s.id)!.category === 'resolved').length;
+      const waiting = left.filter((s) => held.has(s.id)).length;
+      return { milestone, toBuild: left.length - toTry - waiting, toTry, waiting };
+    });
+}
+
+/** The milestone being built: the first with something to build; with none, the first where a story still waits. */
+export const currentMilestone = (all: readonly Progress[]): string | null =>
+  (all.find((m) => m.toBuild) ?? all.find((m) => m.waiting) ?? all.at(-1))?.milestone ?? null;
 
 const short = (text: string, max = 400) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const named = (milestone: string, names: ReadonlyMap<string, string>) => short([milestone, names.get(milestone)].filter(Boolean).join(': '));
@@ -276,7 +312,11 @@ export class WikiBacklog implements BacklogProvider {
       throw new ProviderError('notFound', 'No story was found on this wiki’s Backlog pages. A story is a heading with its number, such as “### T-0101 Its title”, and a line of facts under it.');
     }
     const standing = standings(stories);
-    const now = currentMilestone(stories, standing);
+    const milestonesLeft = progress(stories, standing);
+    const now = currentMilestone(milestonesLeft);
+    const built = milestonesLeft
+      .filter((m) => !m.toBuild && (m.toTry || m.waiting))
+      .map(({ milestone, toTry, waiting }): BuiltMilestone => ({ name: named(milestone, milestones), toTry, waiting }));
     const shown = stories.filter((s) => {
       const { category } = standing.get(s.id)!;
       if (now === null) return category !== 'completed';
@@ -288,6 +328,7 @@ export class WikiBacklog implements BacklogProvider {
       sprint: now === null ? null : { name: named(now, milestones), start: null, end: null },
       items: shown.slice(0, MAX_ITEMS).map((s) => toItem(s, standing.get(s.id)!)),
       more: shown.length > MAX_ITEMS,
+      built: built.slice(0, MAX_MILESTONES),
     };
   }
 

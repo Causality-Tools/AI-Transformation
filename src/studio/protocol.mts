@@ -34,7 +34,7 @@ import { ABSENCES, MAX_UNREAD, type Live } from './feed.mts';
 import type { HomeState } from './home.mts';
 import type { OverviewState, ProjectView, SectionCard, WikiSummary } from './overview.mts';
 import { CLASSIFICATIONS } from './projectSchema.mts';
-import { BACKLOG_HOSTS, CATEGORIES as KINDS, FAILURES, MAX_DETAIL_CHARS, MAX_ITEMS, STORY_ID, type ItemId } from './provider.mts';
+import { BACKLOG_HOSTS, CATEGORIES as KINDS, FAILURES, MAX_DETAIL_CHARS, MAX_ITEMS, MAX_MILESTONES, STORY_ID, type ItemId } from './provider.mts';
 import { HOSTS, MAX_CHECKS, MAX_LINKED, MAX_PULLS, MAX_REVIEWERS, PULL_STATUSES, REVIEW_STATES, VOTES, type PullState } from './pulls.mts';
 import { MAX_PIPELINES, MAX_RUNS, MAX_STAGES, OUTCOMES, REASONS, type RunState } from './pipelines.mts';
 import { GIT_STATUSES, MAX_REPOSITORIES, REPO_STATUSES, type RepositoriesState } from './repositories.mts';
@@ -409,7 +409,7 @@ const live = (x: unknown, name: string, keys: readonly string[], shown: (o: Obj)
   });
 
 const backlog = (x: unknown) =>
-  live(x, 'backlog', ['sprint', 'inScope', 'done', 'byCategory', 'items', 'more'], (o) => {
+  live(x, 'backlog', ['sprint', 'inScope', 'done', 'byCategory', 'items', 'more', 'built'], (o) => {
     nullable(o.sprint, 'sprint', (s, a) => {
       const sprint = fields(s, a, ['name', 'start', 'end']);
       words(sprint.name, `${a}.name`);
@@ -423,6 +423,11 @@ const backlog = (x: unknown) =>
     });
     list(o.items, 'items', MAX_ITEMS, (w, a) => workItem(fields(w, a, ITEM), a));
     bool(o.more, 'more');
+    list(o.built, 'built', MAX_MILESTONES, (m, a) => {
+      const milestone = fields(m, a, ['name', 'toTry', 'waiting']);
+      words(milestone.name, `${a}.name`);
+      for (const k of ['toTry', 'waiting']) count(milestone[k], `${a}.${k}`);
+    });
   });
 
 const unread = (x: unknown) =>

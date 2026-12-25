@@ -82,6 +82,28 @@ function Definition({ state, host }: { state: Ready; host: BacklogHost }) {
   );
 }
 
+const left = (toTry: number, waiting: number) =>
+  [toTry && `${plural(toTry, 'story', 'stories')} still to be tried`, waiting && `${plural(waiting, 'story', 'stories')} waiting for somebody`].filter(Boolean).join(', and ');
+
+/** The milestones with nothing left to build: each on the list, and in one sentence on the card. */
+function Built({ state, each = false }: { state: Ready; each?: boolean }) {
+  const { built } = state;
+  const sum = (key: 'toTry' | 'waiting') => built.reduce((n, m) => n + m[key], 0);
+  if (!built.length) return null;
+  if (!each && built.length > 1) {
+    return (
+      <p className="muted">
+        In {built.length} milestones, all that can be built is built: {left(sum('toTry'), sum('waiting'))}.
+      </p>
+    );
+  }
+  return built.map((m) => (
+    <p className="muted" key={m.name}>
+      {m.name}: all that can be built is built, with {left(m.toTry, m.waiting)}.
+    </p>
+  ));
+}
+
 const SIGN_IN = {
   azure: 'Sign in with your Microsoft work account to see the current sprint. It is only read, never changed.',
   github: `Sign in with your GitHub account to see the issues. ${WIDE}`,
@@ -162,6 +184,7 @@ export function BacklogCard({ state, nav, page = false }: { state: BacklogState;
               </ul>
             </>
           )}
+          <Built state={ready} />
           <Definition state={ready} host={host} />
           <div className="actions">
             {ready.inScope > 0 && (
@@ -183,6 +206,7 @@ export function BacklogList({ state, nav }: { state: Ready; nav: BacklogNav }) {
   return (
     <LiveScreen title={state.sprint?.name ?? words.open} state={state}>
       {state.sprint && <Dates sprint={state.sprint} />}
+      <Built state={state} each />
       <Definition state={state} host={nav.host} />
       <div className="actions">
         <Refresh state={state} type="backlog.refresh" act={nav.act} />

@@ -8,7 +8,7 @@ import { backlogHost, backlogOf } from '../src/studio/backlogPlace.mts';
 import type { ProjectFile } from '../src/studio/projectFile.mts';
 import { MAX_DETAIL_CHARS, MAX_ITEMS, ProviderError } from '../src/studio/provider.mts';
 import { PROTOCOL_VERSION, parseToExtension, parseToWebview } from '../src/studio/protocol.mts';
-import { WikiBacklog, currentMilestone, readStories, standings, type WikiPage } from '../src/studio/wikiBacklog.mts';
+import { WikiBacklog, currentMilestone, progress, readStories, standings, type WikiPage } from '../src/studio/wikiBacklog.mts';
 import { MAX_PAGE_BYTES, backlogPages } from '../src/studio/wikiPages.mts';
 
 const require = createRequire(import.meta.url);
@@ -161,13 +161,63 @@ test('wiki backlog: the milestone shown is the first with something to build, an
   ]);
   const now = (...lines: string[][]) => {
     const { stories } = readStories([page('Backlog', ...lines.flat())]);
-    return currentMilestone(stories, standings(stories));
+    return currentMilestone(progress(stories, standings(stories)));
   };
   assert.equal(now(story('A-1', 'M10'), story('A-2', 'M9')), 'M9', 'by number, not by letter');
   assert.equal(now(story('A-1', 'M1 · Waits for: P-01'), story('A-2', 'M2 · Done: 1a2b3c4')), 'M1', 'only waiting is left');
   assert.equal(now(story('A-1', 'M1 · Done: 1a2b3c4'), story('A-2', 'M2 · Done: 1a2b3c4')), 'M2', 'everything is built');
+  assert.equal(now(story('A-1', 'M1 · Waits for: P-01 · Doing: Developer A'), story('A-2', 'M2')), 'M1', 'what is in hand is being built');
   // Stories that need each other end the search rather than go round for ever.
   assert.equal(now(story('A-1', 'M1 · Needs: A-2'), story('A-2', 'M1 · Needs: A-1')), 'M1');
+});
+
+test('wiki backlog: a milestone is built when nothing in it can still be built, and says how many are left for a person', async () => {
+  const pages = [
+    MAIN,
+    page(
+      'Backlog-Desk',
+      ...story('T-0101', 'M1 · Then: P-02 · Done: 1a2b3c4'),
+      ...story('T-0102', 'M1 · Done: 1a2b3c4'),
+      ...story('T-0103', 'M1 · Needs: T-0101 · Waits for: P-01'),
+      ...story('T-0104', 'M1 · Needs: T-0103'),
+      ...story('T-0201', 'M2 · Needs: T-0102'),
+    ),
+  ];
+  const shown = counted(await over(pages).backlog(signal()));
+  assert.equal(shown.sprint!.name, 'M2: Every visit');
+  assert.deepEqual(shown.built, [{ name: 'M1: A first visit', toTry: 1, waiting: 2 }]);
+  const left = (...lines: string[][]) => {
+    const { stories } = readStories([page('Backlog', ...lines.flat())]);
+    return progress(stories, standings(stories)).map((m) => [m.milestone, m.toBuild, m.toTry, m.waiting]);
+  };
+  // One in hand, or whose line is wrong, still has to be built, whatever else it says.
+  assert.deepEqual(left(story('A-1', 'M1 · Waits for: P-01 · Doing: Developer A'), story('A-2', 'M2 · Waits for: P-01 · Needs: A-9'), story('A-3', 'M3 · Done: 1a2b3c4')), [
+    ['M1', 1, 0, 0],
+    ['M2', 1, 0, 0],
+    ['M3', 0, 0, 0],
+  ]);
+  const finished = await over([page('Backlog', ...story('A-1', 'M1 · Done: 1a2b3c4'))]).backlog(signal());
+  assert.deepEqual(finished.built, [], 'with nothing left at all, there is nothing to say');
+});
+
+test('wiki backlog: a story whose epic is not in the table is to put right, and only where its letters have epics', () => {
+  const epics = page('Backlog', '| ID | Epic |', '| --- | --- |', '| **T-E01** | Visits |', '', '```', '| **T-E03** | Only an example |', '```', '');
+  const stories = page('Backlog-Desk', '| **T-E04** | Not on Backlog |', '', ...story('T-0101', 'M1'), ...story('T-0201', 'M1 · Done: 1a2b3c4'), ...story('T-0301', 'M1'), ...story('T-0401', 'M1'), ...story('GH-214', 'M1'));
+  const missing = 'unknown: Its epic is not in the table of epics on Backlog';
+  assert.deepEqual(states(epics, stories), { 'T-0101': 'proposed: Ready', 'T-0201': missing, 'T-0301': missing, 'T-0401': missing, 'GH-214': 'proposed: Ready' });
+  assert.equal(states(stories)['T-0201'], 'completed: Done', 'with no table, nothing changes');
+});
+
+test('wiki backlog: a build order in a table for each milestone, with links, as the skill writes it', () => {
+  const head = ['', '| # | Story | Milestone | Where it stands |', '| --- | --- | --- | --- |'];
+  const order = page(
+    'Backlog',
+    '<!-- order -->',
+    ...['', '### M1: A first visit', ...head, '| 1 | [T-0102 After T-0103](Backlog-Desk#t-0102-after-t-0103) | M1 | Done 1a2b3c4 |', '| 2 | [T-0101 One](Backlog-Desk#t-0101-one) | M1 | Needs T-0102 |'],
+    ...['', '### No milestone', ...head, '| 3 | T-0103 In a folder | – | **Ready** |', '', '<!-- /order -->'],
+  );
+  const { stories } = readStories([order, page('Backlog-Desk', ...story('T-0103', 'Must'), ...story('T-0101', 'M1'), ...story('T-0102', 'M1'))]);
+  assert.deepEqual(stories.map((s) => s.id), ['T-0102', 'T-0101', 'T-0103']);
 });
 
 test('wiki backlog: with no milestones, the stories not done yet; a long list says there is more', async () => {

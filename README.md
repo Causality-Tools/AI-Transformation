@@ -111,8 +111,9 @@ that opens each item:
   closed as not planned or as a duplicate is left out, as a removed item is.
 - **In a wiki**, stories on the Backlog pages of one of the project's wikis, written in
   [one plain form](https://github.com/Causality-Tools/AI-Transformation/wiki/Wiki-Backlog). It shows the first milestone with
-  something left to build, and works out from each story's own line whether it is ready, in progress, in test or done. It is
-  read from this computer, with no sign-in, and again whenever a page is saved.
+  something left to build, and works out from each story's own line whether it is ready, in progress, in test or done. A
+  milestone is built once nothing in it can still be built, and the page says how many of its stories a person still has to
+  try or is holding up. It is read from this computer, with no sign-in, and again whenever a page is saved.
 
 **Choose a backlog**, on the Backlog page or as **AI Transformation: Choose a Backlog**, lets you pick it from lists rather than
 type it: for GitHub, one of the project file's repositories, with nothing asked of GitHub; for a wiki, one of the file's own; for Azure DevOps, an

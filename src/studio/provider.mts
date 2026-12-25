@@ -43,12 +43,23 @@ export interface Sprint {
   end: string | null;
 }
 
+/** A milestone with nothing left to build, and something left that only a person or the real thing can do. */
+export interface BuiltMilestone {
+  name: string;
+  /** Built, and still to be tried. */
+  toTry: number;
+  /** Not built: they wait for somebody, or need one that does. */
+  waiting: number;
+}
+
 export interface BacklogPage {
   /** Null when the team has no sprint now; the items are then the open ones, newest change first. */
   sprint: Sprint | null;
   items: WorkItem[];
   /** Whether there are more than could be read. */
   more: boolean;
+  /** Only a wiki's stories say this. */
+  built?: BuiltMilestone[];
 }
 
 export interface BacklogProvider {
@@ -88,4 +99,5 @@ export function whyNot(err: unknown): string {
 }
 
 export const MAX_ITEMS = 400;
+export const MAX_MILESTONES = 100;
 export const MAX_DETAIL_CHARS = 20_000;

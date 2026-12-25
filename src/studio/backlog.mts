@@ -1,7 +1,7 @@
 // The Backlog card's state: what is counted from a reading, and one item's details.
 
 import { Feed, type Live, type Ready } from './feed.mts';
-import { CATEGORIES, type BacklogPage, type BacklogProvider, type Category, type ItemId, type Sprint, type WorkItem, type WorkItemDetail } from './provider.mts';
+import { CATEGORIES, type BacklogPage, type BacklogProvider, type BuiltMilestone, type Category, type ItemId, type Sprint, type WorkItem, type WorkItemDetail } from './provider.mts';
 
 export interface BacklogShown {
   sprint: Sprint | null;
@@ -11,6 +11,7 @@ export interface BacklogShown {
   byCategory: { category: Category; count: number }[];
   items: WorkItem[];
   more: boolean;
+  built: BuiltMilestone[];
 }
 
 export type BacklogState = Live<BacklogShown>;
@@ -26,6 +27,7 @@ export function counted(page: BacklogPage): BacklogShown {
     sprint: page.sprint,
     items,
     more: page.more,
+    built: page.built ?? [],
     inScope: items.length,
     done: items.filter((w) => w.category === 'completed').length,
     byCategory: CATEGORIES.map((category) => ({ category, count: items.filter((w) => w.category === category).length })).filter((c) => c.count),

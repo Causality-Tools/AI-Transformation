@@ -58,7 +58,7 @@ test('github backlog: with no open milestone due today or later, the open issues
   assert.deepEqual([page.sprint, page.items.map((w) => [w.id, w.state, w.assignedTo]), page.more], [null, [[21, 'Open', 'developer-a, developer-b'], [22, 'Open', null]], true]);
   assert.deepEqual(asked.map((a) => a.question), ['issues']);
   const empty = await reader(issuesWith({ milestones: { nodes: [] }, issues: { pageInfo: { hasNextPage: false }, nodes: [] } })).provider.backlog(signal());
-  assert.deepEqual(counted(empty), { sprint: null, items: [], more: false, inScope: 0, done: 0, byCategory: [] });
+  assert.deepEqual(counted(empty), { sprint: null, items: [], more: false, built: [], inScope: 0, done: 0, byCategory: [] });
 });
 
 test('github backlog: one issue, with its milestone, its labels and its text as written', async () => {

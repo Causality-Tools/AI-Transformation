@@ -395,6 +395,7 @@ workspace folder.
   - Titles follow Azure DevOps: a `-` in the file name is a space, and `%2D` is a dash.
 - **GitHub:**
   - A line of `_Sidebar.md` that is only bold text starts a section, and the list links under it are its pages.
+  - A `<details>` block is a section too, named by its `<summary>`. Other HTML tags and comments are not shown.
   - Pages the sidebar leaves out are listed under "Other pages".
   - With no sidebar, Home comes first and the rest follow alphabetically.
 

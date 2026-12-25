@@ -93,6 +93,51 @@ test('sidebar: bold lines start sections; list links go in them; other links are
   ]);
 });
 
+test('sidebar: <details> blocks are sections named by their <summary>, and no HTML shows', () => {
+  const link = (label, target = label) => ({ kind: 'link', label, target });
+  const section = (label, ...children) => ({ kind: 'section', label, children });
+  const parse = (...lines) => model.parseSidebar(lines.join('\n'));
+  assert.deepEqual(
+    parse(
+      '**Start**',
+      '* [Home](Home)',
+      '',
+      '<details>',
+      '<summary><b>Delivery</b></summary>',
+      '',
+      '* [Plan](Plan)',
+      '',
+      '</details>',
+      '',
+      '<details open><summary>Product</summary>',
+      '',
+      '* [<b>Story</b>](<Story>)',
+      '</details>',
+      '* [After](After)',
+    ),
+    [section('Start', link('Home')), section('Delivery', link('Plan')), section('Product', link('Story')), link('After')],
+  );
+  // A summary over several lines, a comment over several lines, and a line break.
+  assert.deepEqual(parse('<!-- not', 'shown -->', '<details>', '<summary>', 'Area', '</summary>', '* [A](A)<br/>', '</details>'), [
+    section('Area', link('A')),
+  ]);
+  // The end of an inner block goes back to the outer one.
+  assert.deepEqual(
+    parse(
+      '<details>',
+      '<summary>Outer</summary>',
+      '* [A](A)',
+      '<details>',
+      '<summary>Inner</summary>',
+      '* [B](B)',
+      '</details>',
+      '* [C](C)',
+      '</details>',
+    ),
+    [section('Outer', link('A'), link('C')), section('Inner', link('B'))],
+  );
+});
+
 test('GitHub tree: sidebar order, a missing page marked, others under "Other pages", _ files left out', () => {
   const root = makeTree(GITHUB);
   const tree = model.buildGithubTree(root);

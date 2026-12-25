@@ -183,15 +183,25 @@ function buildAdoTree(root) {
 
 const LINK = /\[([^\]]+)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g;
 
+/** An HTML tag, but not a link's `<target>` or an `<https://...>` address. */
+const TAG = /(?<!\]\(\s*)<\/?[a-z][a-z0-9-]*(?:\s[^>]*)?\/?>/gi;
+
 /**
  * Parses `_Sidebar.md`: a line that is only bold or heading text starts a section, a list item's link is a page in
- * the current section, and any other link is a top-level page that closes the section.
+ * the current section, and any other link is a top-level page that closes the section. HTML tags and comments are
+ * never shown: a `<summary>` is a section's title, and `</details>` closes the section its `<details>` holds.
  */
 function parseSidebar(text) {
   const items = [];
   let section;
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
+  // The section to go back to at each open <details>'s end: none for an outermost one.
+  const outer = [];
+  for (const raw of text.replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/)) {
+    for (const [, close] of raw.matchAll(/<(\/?)details\b[^>]*>/gi)) {
+      if (close) section = outer.pop();
+      else outer.push(outer.length ? section : undefined);
+    }
+    const line = raw.replace(TAG, '').trim();
     if (!line) continue;
     const links = [...line.matchAll(LINK)];
     if (links.length === 0) {

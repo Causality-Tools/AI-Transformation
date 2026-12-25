@@ -38,6 +38,11 @@ export const MAX_SKILL_BYTES = 10 * 1024 * 1024;
 /** Beside a copied skill's SKILL.md: where it was copied from and what it was then. It names no folder on anyone's
  *  computer, as it goes wherever the project's folder goes. */
 export const ORIGIN_FILE = '.skill-origin.json';
+const NOT_PART = new Set(['.DS_Store', '.git', '__pycache__', ORIGIN_FILE]);
+/** Whether a file or folder of this name is no part of a skill: what a computer or Git keeps for itself, what Python
+ *  leaves beside a script it has run, and our own note of where a copy came from. It is never copied, compared or taken
+ *  away, so running a skill's script does not make a copy look changed. */
+export const notPart = (name: string): boolean => NOT_PART.has(name) || /\.py[co]$/.test(name);
 /** Where a skill can be copied from. */
 export const SOURCES = ['team', 'library', 'offered', 'github'] as const;
 export type Source = (typeof SOURCES)[number];
@@ -84,6 +89,34 @@ export interface Found {
   hash?: string | null;
 }
 
+/** One of a skill's files: its path inside the skill's folder, with `/`, and its text. */
+export interface SkillFile {
+  path: string;
+  text: string;
+}
+
+export const HOWS = ['changed', 'added', 'removed'] as const;
+export interface FileChange {
+  path: string;
+  how: (typeof HOWS)[number];
+}
+
+/** What an update would change in a copy: the version it has and the one there now, the files that differ, and what its
+ *  own scripts can be asked that they could not before, or no longer can. */
+export interface Change {
+  from: string | null;
+  to: string | null;
+  /** The first of the files that differ, and how many more do. */
+  files: FileChange[];
+  more: number;
+  /** A script by its name, such as `check.py`, or one option of it, such as `check.py --next`. */
+  commands: { added: string[]; removed: string[] };
+}
+/** The most files, and commands of each kind, that are named, and how much of a name. */
+export const MAX_CHANGED = 12;
+export const MAX_PATH = 120;
+export const MAX_COMMAND = 140;
+
 export interface SkillRow {
   place: Place;
   id: string;
@@ -100,6 +133,8 @@ export interface SkillRow {
   /** For a project's skill that was copied in: where from, and how the two compare now (null when that cannot be told). */
   copied: Source | null;
   drift: Drift | null;
+  /** For a copy that is only newer where it came from: what an update would change, once that has been read. */
+  change: Change | null;
 }
 
 export interface SkillsState {
@@ -119,13 +154,29 @@ export const NO_SKILLS: SkillsState = { status: 'reading', installed: false, row
  *  `|`) values are read, and one level of fields under a key such as `metadata`; anything else is left out rather than
  *  guessed at. */
 export function readSkill(text: string | null): { name: string | null; description: string | null; category: string | null } {
-  const none = { name: null, description: null, category: null };
-  if (text === null) return none;
-  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
-  if (lines[0]?.trim() !== '---') return none;
-  const end = lines.findIndex((l, i) => i > 0 && l.trim() === '---');
-  if (end < 0) return none;
+  const values = topOf(text);
+  const name = values.name && SKILL_ID.test(values.name) ? values.name : null;
+  const description = values.description ? values.description.replace(/\s+/g, ' ').trim().slice(0, MAX_DESCRIPTION) || null : null;
+  const category = (values['metadata.category'] ?? values.category ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_CATEGORY) || null;
+  return { name, description, category };
+}
+
+const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,19}$/;
+/** The version at the top of a SKILL.md, from `metadata: version:` or a plain `version:`, or null where it gives none. */
+export function versionOf(text: string | null): string | null {
+  const values = topOf(text);
+  const version = values['metadata.version'] ?? values.version ?? '';
+  return VERSION.test(version) ? version : null;
+}
+
+/** The fields between the two `---` lines at the top of a SKILL.md, one under another as `outer.inner`. */
+function topOf(text: string | null): Record<string, string> {
   const values: Record<string, string> = {};
+  if (text === null) return values;
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  if (lines[0]?.trim() !== '---') return values;
+  const end = lines.findIndex((l, i) => i > 0 && l.trim() === '---');
+  if (end < 0) return values;
   for (let i = 1; i < end; i++) {
     const m = /^([A-Za-z][A-Za-z0-9_-]*):\s*(.*)$/.exec(lines[i]!);
     if (!m) continue;
@@ -146,10 +197,7 @@ export function readSkill(text: string | null): { name: string | null; descripti
     else value = unquote(value);
     values[key] = value;
   }
-  const name = values.name && SKILL_ID.test(values.name) ? values.name : null;
-  const description = values.description ? values.description.replace(/\s+/g, ' ').trim().slice(0, MAX_DESCRIPTION) || null : null;
-  const category = (values['metadata.category'] ?? values.category ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_CATEGORY) || null;
-  return { name, description, category };
+  return values;
 }
 
 /** The start of a long description, for a table of many skills: its first sentence, or a cut at a word when that is
@@ -209,6 +257,94 @@ export function driftOf(origin: Origin, copy: string | null, source: string | nu
   const changed = copy !== origin.hash;
   const newer = source !== null && source !== then;
   return changed ? (newer ? 'both' : 'changed') : newer ? 'newer' : 'same';
+}
+
+/** The files that differ between a skill as it is here and as it is where it came from, by name. The same text with the
+ *  other line endings is the same file. */
+export function filesChanged(here: readonly SkillFile[], there: readonly SkillFile[]): FileChange[] {
+  const lined = (files: readonly SkillFile[]) => new Map(files.map((f) => [f.path, f.text.replace(/\r\n/g, '\n')]));
+  const [a, b] = [lined(here), lined(there)];
+  const out: FileChange[] = [];
+  for (const path of [...new Set([...a.keys(), ...b.keys()])].sort()) {
+    if (!a.has(path)) out.push({ path, how: 'added' });
+    else if (!b.has(path)) out.push({ path, how: 'removed' });
+    else if (a.get(path) !== b.get(path)) out.push({ path, how: 'changed' });
+  }
+  return out;
+}
+
+const SCRIPT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}\.(?:py|sh|bash|zsh|ps1|rb|pl|[cm]?[jt]s)$/;
+/** An `--option`, but not a colour or size a script writes into a web page: `--ink: #123` or `var(--ink)`. */
+const OPTION = /(?<![\w-]|var\()--[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\w-]|\s*:)/g;
+/** What a person or Claude can type to run a skill's own scripts: each script's name, and each `--option` its text
+ *  mentions. Only scripts are read: a skill's pages also name the options of other tools. */
+export function commandsOf(files: readonly SkillFile[]): Map<string, Set<string>> {
+  const commands = new Map<string, Set<string>>();
+  for (const f of files) {
+    const script = f.path.split('/').at(-1)!;
+    if (!SCRIPT.test(script)) continue;
+    const options = commands.get(script) ?? new Set<string>();
+    for (const m of f.text.matchAll(OPTION)) if (m[0].length <= 50) options.add(m[0]);
+    commands.set(script, options);
+  }
+  return commands;
+}
+
+/** What an update would change. A script that is new or gone is named once, without its options. */
+export function changeOf(here: readonly SkillFile[], there: readonly SkillFile[]): Change {
+  const files = filesChanged(here, there);
+  const top = (all: readonly SkillFile[]) => versionOf(all.find((f) => f.path === 'SKILL.md')?.text ?? null);
+  const [was, is] = [commandsOf(here), commandsOf(there)];
+  const only = (a: Map<string, Set<string>>, b: Map<string, Set<string>>) =>
+    [...a.keys()].sort().flatMap((script) => (b.has(script) ? [...a.get(script)!].filter((o) => !b.get(script)!.has(o)).sort().map((o) => `${script} ${o}`) : [script])).slice(0, MAX_CHANGED);
+  return { from: top(here), to: top(there), files: files.slice(0, MAX_CHANGED).map((f) => ({ ...f, path: f.path.slice(0, MAX_PATH) })), more: Math.max(0, files.length - MAX_CHANGED), commands: { added: only(is, was), removed: only(was, is) } };
+}
+
+/** The two versions in words, such as "0.1 to 0.2", or null where they do not say. */
+export const versions = (c: Change | null): string | null => (c?.from && c.to && c.from !== c.to ? `${c.from} to ${c.to}` : null);
+export const commandsChanged = (c: Change | null): boolean => !!c && c.commands.added.length + c.commands.removed.length > 0;
+/** Commands as a list in words, a script named once for the options of it that follow: "check.py --next, --free". */
+export const commandList = (commands: readonly string[]): string =>
+  commands.map((c, i) => (c.includes(' ') && commands[i - 1]?.startsWith(`${c.split(' ')[0]} `) ? c.split(' ')[1]! : c)).join(', ');
+
+/** The files that differ, in words: "Changed: SKILL.md, scripts/check.py. New: references/form.md." Empty for none. */
+export function filesSaid({ files, more }: Change): string {
+  const said = ([['changed', 'Changed'], ['added', 'New'], ['removed', 'No longer there']] as const).flatMap(([how, word]) => {
+    const some = files.filter((f) => f.how === how).map((f) => f.path);
+    return some.length ? [`${word}: ${some.join(', ')}.`] : [];
+  });
+  return [...said, ...(more ? [`${more} more ${more === 1 ? 'file differs' : 'files differ'}.`] : [])].join(' ');
+}
+/** The commands that differ, in the same words. */
+export const commandsSaid = ({ commands: { added, removed } }: Change): string =>
+  [added.length ? `New commands: ${commandList(added)}.` : '', removed.length ? `Commands no longer there: ${commandList(removed)}.` : ''].filter(Boolean).join(' ');
+
+/** What is newer, for the notice when a project opens: short, as a notice is. */
+export function newerNotice(rows: readonly Pick<SkillRow, 'name' | 'change'>[]): string {
+  const said = (r: Pick<SkillRow, 'name' | 'change'>) => r.name + (versions(r.change) ? ` (${versions(r.change)})` : '');
+  if (rows.length === 1) return `A skill of this project has a newer version in the skills library: ${said(rows[0]!)}.`;
+  return `${rows.length} skills of this project have newer versions in the skills library: ${rows.slice(0, 6).map(said).join(', ')}${rows.length > 6 ? `, and ${rows.length - 6} more` : ''}.`;
+}
+
+/** The most skills, and commands of each kind, that one request lists, so that it stays short. */
+const MAX_ASKED = 6;
+/** The request that asks Claude Code to find what this project's own pages say of commands that an update changed. */
+export function pagesRequest(updated: readonly { id: string; name: string; change: Change }[]): string {
+  const all = updated.filter((u) => commandsChanged(u.change));
+  const asked = all.slice(0, MAX_ASKED);
+  const some = (commands: string[]) => commandList(commands.slice(0, MAX_ASKED)) + (commands.length > MAX_ASKED ? ', and more' : '');
+  const lines = asked.map(({ id, name, change }) => {
+    const { added, removed } = change.commands;
+    const v = versions(change);
+    return [`- "${name}", in ${SKILLS_DIR}/${id}${v ? `, ${v}` : ''}.`, removed.length && `No longer there: ${some(removed)}.`, added.length && `New: ${some(added)}.`].filter(Boolean).join(' ');
+  });
+  if (all.length > asked.length) lines.push(`- And ${all.slice(MAX_ASKED).map((u) => u.name).join(', ')}.`.slice(0, 600));
+  return [
+    `${asked.length === 1 ? 'This Claude Code skill was' : 'These Claude Code skills were'} just updated in this project, and what can be asked of ${asked.length === 1 ? 'its' : 'their'} scripts changed:`,
+    lines.join('\n'),
+    `Read ${asked.length === 1 ? 'its' : 'each'} SKILL.md and the start of its scripts for what each command does now: one that kept its name may do something else. Then find where this project's own pages speak of these commands, or do by hand what a new one does: CLAUDE.md, handoffs, wiki pages, notes and tools. Keep to this project's rules on what may be opened, and leave ${SKILLS_DIR} alone.`,
+    'List each place, what it says now and what it should say, and ask me which to change. Change nothing until I say so.',
+  ].join('\n\n');
 }
 
 /** The request that asks Claude Code to compare a copied skill with where it came from, when both have changed. `from`
@@ -322,16 +458,20 @@ export function skillRows(input: {
   overrides: Record<string, string>;
   /** What the files of a skill that was copied from are now, by `<source>/<folder>`. */
   hashes?: Record<string, string>;
+  /** What an update would change in a project's copy, by its folder. */
+  changes?: Record<string, Change>;
 }): SkillRow[] {
   const rows: SkillRow[] = [];
   const named = (place: Place, f: Found) => {
     const { name, description, category } = readSkill(f.text);
     return { place, id: f.id, name: name ?? f.id, description, category };
   };
-  const none = { copied: null, drift: null };
-  const copy = (f: Found): Pick<SkillRow, 'copied' | 'drift'> => {
+  const none = { copied: null, drift: null, change: null };
+  const copy = (f: Found): Pick<SkillRow, 'copied' | 'drift' | 'change'> => {
     const origin = readOrigin(f.origin);
-    return origin ? { copied: origin.from, drift: driftOf(origin, f.hash ?? null, input.hashes?.[`${origin.from}/${origin.id}`] ?? null) } : none;
+    if (!origin) return none;
+    const drift = driftOf(origin, f.hash ?? null, input.hashes?.[`${origin.from}/${origin.id}`] ?? null);
+    return { copied: origin.from, drift, change: (drift === 'newer' && input.changes?.[f.id]) || null };
   };
   // A copy is listed under its source's category while the source is read: where it came from, or else the skills
   // library, where AI Transformation's own skills now are.

@@ -4,6 +4,7 @@
 // recorded in result.json beside the workspace; any failure fails the run.
 
 const assert = require('assert');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const vscode = require('vscode');
@@ -321,6 +322,51 @@ exports.run = async function run() {
       }
       await wait((x) => x.project.status === 'none');
       await vscode.commands.executeCommand('aiTransformation.openRepositories');
+    });
+
+    await check('a copied skill that is newer in the skills library says what changed, and VS Code shows the two side by side', async () => {
+      const sha = (kind, text) => crypto.createHash(kind).update(text).digest('hex');
+      const md = (version, more = '') => `---\nname: tally\ndescription: Tallies.\nmetadata:\n  category: Made up\n  version: "${version}"\n---\n${more}`;
+      const [was, is, script] = [md('0.1'), md('0.2', '\nCounts by group.\n'), 'ap.add_argument("--by-group")\n'];
+      const [commit, tree] = ['c'.repeat(40), 'b'.repeat(40)];
+      // The library as GitHub would give it, made up and with no network: its commit, its list of files, then each file.
+      const files = { 'tally/SKILL.md': is, 'tally/scripts/tally.py': script };
+      const blob = (text) => ({ mode: '100644', type: 'blob', sha: sha('sha1', `blob ${Buffer.byteLength(text)}\0${text}`), size: Buffer.byteLength(text) });
+      const listed = { truncated: false, tree: [{ path: 'tally', mode: '040000', type: 'tree', sha: tree }, ...Object.entries(files).map(([f, text]) => ({ path: f, ...blob(text) }))] };
+      const closed = globalThis.fetch;
+      globalThis.fetch = async (url) => {
+        if (url.endsWith('/commits/main')) return new Response(commit);
+        if (url.includes('/git/trees/')) return new Response(JSON.stringify(listed));
+        const text = files[String(url).split(`/${commit}/skills/`)[1]];
+        return new Response(text ?? 'Not Found', { status: text === undefined ? 404 : 200 });
+      };
+      const skill = path.join(ws, '.claude', 'skills', 'tally');
+      const file = path.join(ws, 'made-up.ai-project.json');
+      try {
+        fs.mkdirSync(skill, { recursive: true });
+        fs.writeFileSync(path.join(skill, 'SKILL.md'), was);
+        const hash = sha('sha256', `SKILL.md\0${was.length}\0${was}`);
+        fs.writeFileSync(path.join(skill, '.skill-origin.json'), JSON.stringify({ from: 'github', id: 'tally', hash, repo: 'Causality-Tools/Agentic-Skills-Library', commit: 'a'.repeat(40), tree: 'a'.repeat(40) }));
+        fs.copyFileSync(path.join(ws, ...GOOD_PROJECT.split('/')), file);
+        const row = async () => (await vscode.commands.executeCommand('aiTransformation.overview.state')).skills.rows.find((r) => r.id === 'tally');
+        let now;
+        for (const end = Date.now() + 15000; Date.now() < end && !now?.change; await sleep(150)) now = await row();
+        assert.deepEqual([now?.place, now?.copied, now?.drift], ['project', 'github', 'newer']);
+        assert.deepEqual(now.change, { from: '0.1', to: '0.2', files: [{ path: 'SKILL.md', how: 'changed' }, { path: 'scripts/tally.py', how: 'added' }], more: 0, commands: { added: ['tally.py'], removed: [] } });
+        // As the page's "See what changed" asks for it: the project's file, and the library's from the extension.
+        const there = (f) => vscode.Uri.from({ scheme: 'ai-transformation-skill', path: `/tally/${f}`, query: tree });
+        const here = (f) => vscode.Uri.file(path.join(skill, ...f.split('/')));
+        assert.equal((await vscode.workspace.openTextDocument(there('SKILL.md'))).getText(), is);
+        assert.equal((await vscode.workspace.openTextDocument(there('scripts/tally.py'))).getText(), script);
+        await vscode.commands.executeCommand('vscode.changes', 'tally: here, and newer in the skills library', [[here('SKILL.md'), here('SKILL.md'), there('SKILL.md')], [here('scripts/tally.py'), undefined, there('scripts/tally.py')]]);
+        assert.ok(await until(() => tabs().some((t) => t.label.startsWith('tally: here, and newer'))), `no comparison (${tabs().map((t) => t.label)})`);
+        assert.equal(fs.readFileSync(path.join(skill, 'SKILL.md'), 'utf8'), was, 'written without a yes');
+        await closeAll();
+      } finally {
+        globalThis.fetch = closed;
+        fs.rmSync(file, { force: true });
+        fs.rmSync(path.join(ws, '.claude'), { recursive: true, force: true });
+      }
     });
 
     await check('a team report in the folder is found, read and marked, and one for a restricted project is not asked for', async () => {

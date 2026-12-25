@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { GitHubClient } from './githubClient.mts';
 import { TIMEOUT_MS, eachOf, isObj, list as listOf, parse, readText, str, type Access, type Fetch, type Obj } from './http.mts';
 import { ProviderError } from './provider.mts';
-import { GIT_ID, MAX_PER_PLACE, MAX_SKILL_BYTES, MAX_SKILL_CHARS, MAX_SKILL_FILES, ORIGIN_FILE, SKILL_ID, type Found } from './skills.mts';
+import { GIT_ID, MAX_PER_PLACE, MAX_SKILL_BYTES, MAX_SKILL_CHARS, MAX_SKILL_FILES, SKILL_ID, notPart, type Found, type SkillFile } from './skills.mts';
 
 /** Where the skills library is: a repository on GitHub, a branch and the folder of skills in it. */
 export interface Where {
@@ -40,12 +40,6 @@ export interface Entry {
   size: number | null;
 }
 
-/** One of a skill's files: its path inside the skill's folder, with `/`, and its text. */
-export interface SkillFile {
-  path: string;
-  text: string;
-}
-
 export interface Fetched {
   files: SkillFile[];
   /** What was not taken, by path: a file that is not text, a link, or another repository inside it. */
@@ -57,8 +51,6 @@ const LINK = 0o120000;
 const LINK_MODE = '120000';
 /** One name in a folder: never `.` or `..`, and nothing that could start another folder or a drive. */
 const NAME = /^(?!\.{1,2}$)[^/\\:\u0000-\u001f\u007f]{1,255}$/;
-/** Left where they are, as a copy from a folder leaves them. */
-const SKIPPED = new Set(['.DS_Store', '.git', ORIGIN_FILE]);
 
 const LIBRARY_NAME = 'The skills library';
 
@@ -133,7 +125,7 @@ export function filesOf(folder: unknown, id: string): Fetched {
       if (!isObj(e) || typeof e.name !== 'string') return refuse('the library sent something unexpected.');
       if (!NAME.test(e.name)) refuse(`a name in it, “${e.name.slice(0, 60)}”, could lead out of its folder.`);
       const path = [...at, e.name].join('/');
-      if (SKIPPED.has(e.name)) continue;
+      if (notPart(e.name)) continue;
       if (e.type === 'tree') walk(e.object, [...at, e.name]);
       else if (e.type === 'blob' && e.mode === LINK) left.push(`${path} (a link)`);
       else if (e.type === 'blob') {
@@ -182,13 +174,15 @@ export class OpenLibrary {
     return `${this.#where.owner}/${this.#where.name}`;
   }
 
-  async list(signal: AbortSignal): Promise<Listing> {
+  /** Every skill in the library. With `only`, the text is fetched of those skills alone; the rest are listed without it. */
+  async list(signal: AbortSignal, only?: ReadonlySet<string>): Promise<Listing> {
     const { branch, folder } = this.#where;
     const head = (await this.#ask(`commits/${encodeURIComponent(branch)}`, 'application/vnd.github.sha', signal, `${LIBRARY_NAME} has no branch “${branch.slice(0, 80)}”.`)).trim();
     if (!GIT_ID.test(head)) throw new ProviderError('unexpected', `GitHub gave an answer this does not understand (${LIBRARY_NAME.toLowerCase()}'s branch).`);
     const listed = parse(await this.#ask(`git/trees/${head}:${encodeURIComponent(folder)}?recursive=1`, 'application/vnd.github+json', signal, NOT_PUBLIC));
     const { skills, files } = treeOf(listed);
     await eachOf(skills, async (skill) => {
+      if (only && !only.has(skill.id)) return;
       const md = files.get(skill.id)!.find((e) => e.path === 'SKILL.md')!;
       if (md.size === null || md.size > MAX_SKILL_CHARS) return;
       if (!this.#texts.has(md.sha)) this.#texts.set(md.sha, textOf(await this.#file(head, `${skill.id}/SKILL.md`, md, signal)));
@@ -296,7 +290,7 @@ export function choose(entries: readonly Entry[], id: string): { take: Entry[]; 
     const names = e.path.split('/');
     const bad = names.find((n) => !NAME.test(n));
     if (bad !== undefined) refuse(`a name in it, “${bad.slice(0, 60)}”, could lead out of its folder.`);
-    if (names.some((n) => SKIPPED.has(n)) || e.type === 'tree') continue;
+    if (names.some(notPart) || e.type === 'tree') continue;
     if (e.type === 'commit') left.push(`${e.path} (another repository)`);
     else if (e.type !== 'blob') refuse('the library sent something unexpected.');
     else if (e.mode === LINK_MODE) left.push(`${e.path} (a link)`);

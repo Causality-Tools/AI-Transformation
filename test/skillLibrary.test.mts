@@ -225,6 +225,14 @@ test('skill library, with no sign-in: every skill at one commit, with its SKILL.
   assert.equal(again.skills[1]!.tree, listing.skills[1]!.tree);
 });
 
+test('skill library, with no sign-in: read for a few skills, every skill is listed and only the text of those is fetched', async () => {
+  const { lib, asked } = openLibrary(OPEN_FILES);
+  const listing = await lib.list(signal(), new Set(['forecast', 'not-there']));
+  assert.deepEqual(listing.skills.map((k) => [k.id, k.text?.split('\n')[1] ?? null]), [['chart', null], ['forecast', 'name: forecast'], ['huge', null]]);
+  assert.deepEqual(asked.map((a) => a.url.split('/').slice(-2).join('/')), ['commits/main', `trees/${listing.commit}:skills?recursive=1`, 'forecast/SKILL.md']);
+  assert.ok((await lib.skill(listing, 'chart', signal())).files.length, 'one whose text was not fetched can still be');
+});
+
 test('skill library, with no sign-in: one skill’s text files are fetched at its commit with no more of GitHub’s API; the rest is named, not taken', async () => {
   const { lib, asked } = openLibrary();
   const listing = await lib.list(signal());

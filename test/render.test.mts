@@ -593,10 +593,10 @@ test('render: Agent Skills counts what Claude Code finds, and shows a card for w
     problem: null,
     library: { status: 'reading', at: null, problem: null },
     rows: [
-      { place: 'project', id: 'review', name: 'review', description: 'Reviews <b>a</b> change.', category: 'Delivery', state: 'on', setting: null, usedInstead: true, copied: null, drift: null },
-      { place: 'project', id: 'deploy', name: 'deploy', description: null, category: null, state: 'off', setting: null, usedInstead: false, copied: null, drift: null },
-      { place: 'personal', id: 'review', name: 'review', description: 'Mine.', category: 'Review & assure', state: 'limited', setting: 'name-only', usedInstead: false, copied: null, drift: null },
-      { place: 'github', id: 'wiki-page', name: 'wiki-page', description: 'Edits a wiki page.', category: 'AI Transformation', state: 'notAdded', setting: null, usedInstead: false, copied: null, drift: null },
+      { place: 'project', id: 'review', name: 'review', description: 'Reviews <b>a</b> change.', category: 'Delivery', state: 'on', setting: null, usedInstead: true, copied: null, drift: null, change: null },
+      { place: 'project', id: 'deploy', name: 'deploy', description: null, category: null, state: 'off', setting: null, usedInstead: false, copied: null, drift: null, change: null },
+      { place: 'personal', id: 'review', name: 'review', description: 'Mine.', category: 'Review & assure', state: 'limited', setting: 'name-only', usedInstead: false, copied: null, drift: null, change: null },
+      { place: 'github', id: 'wiki-page', name: 'wiki-page', description: 'Edits a wiki page.', category: 'AI Transformation', state: 'notAdded', setting: null, usedInstead: false, copied: null, drift: null, change: null },
     ],
   };
   const view = (saved?: unknown[], over: Partial<SkillsState> = {}, folds?: Record<string, boolean>) =>
@@ -659,6 +659,19 @@ test('render: Agent Skills counts what Claude Code finds, and shows a card for w
   assert.ok(copyOpen('newer').includes('Newer in the skills library.') && copyOpen('newer').includes('>Update<span'));
   assert.ok(copyOpen('changed').includes('Changed here since it was copied.') && !copyOpen('changed').includes('>Update<'));
   assert.ok(copyOpen('both').includes('Changed here, and newer in the skills library.') && copyOpen('both').includes('>Compare with Claude<span') && !copyOpen('both').includes('>Update<'));
+  // What is newer stands above the tables: what changed in each, one button for them all, and any it leaves alone.
+  const newer = { from: '0.1', to: '0.2', files: [{ path: 'SKILL.md', how: 'changed' as const }, { path: 'references/<i>.md', how: 'added' as const }], more: 1, commands: { added: ['tally.py --by', 'tally.py --free'], removed: [] } };
+  const of = (id: string, drift: SkillsState['rows'][number]['drift'], change: SkillsState['rows'][number]['change'] = null) => ({ ...skills.rows[0]!, id, name: id, usedInstead: false, copied: 'github' as const, drift, change });
+  const above = (...some: SkillsState['rows']) => view([{ kind: 'skills' }], { rows: some }, { Delivery: true });
+  const two = above(of('tally', 'newer', newer), of('chart', 'newer'), of('review', 'both'), of('deploy', 'changed'));
+  for (const text of ['2 skills have newer versions', '<strong>tally</strong>, 0.1 to 0.2', 'Changed: SKILL.md. New: references/&lt;i&gt;.md. 1 more file differs. New commands: tally.py --by, --free.', 'See what changed<span', '>Update all</button>', 'Newer in the skills library: 0.1 to 0.2.', 'Newer in the skills library.']) assert.ok(two.replaceAll('<!-- -->', '').includes(text), text);
+  assert.ok(two.replaceAll('<!-- -->', '').includes('review is newer too, and was changed here, so it is left alone'));
+  assert.equal(two.match(/>See what changed</g)?.length, 1, 'only for one whose changes were read');
+  assert.ok(two.indexOf('id="skills-newer"') < two.indexOf('id="skills-table-0"'));
+  const single = above(of('tally', 'newer', newer)).replaceAll('<!-- -->', '');
+  assert.ok(single.includes('1 skill has a newer version') && single.includes('>Update it</button>') && !single.includes('left alone'));
+  for (const none of [above(of('review', 'both')), above(of('review', 'same')), list]) assert.ok(!none.includes('id="skills-newer"'));
+  assert.ok(view(undefined, { rows: [of('tally', 'newer'), of('chart', 'newer')] }).replaceAll('<!-- -->', '').includes('2 skills have newer versions.') && !card.includes('newer version'));
   // The skills library on GitHub is public: read with no sign-in, so nothing asks to connect. When it was read, or
   // when and why it could not be.
   assert.ok(list.includes('Reading the skills library on GitHub') && !list.includes('Connect to GitHub'));

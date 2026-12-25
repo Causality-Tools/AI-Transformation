@@ -366,6 +366,11 @@
             "default": true,
             "markdownDescription": "Open Home when nothing else is open: when VS Code starts, and after the last file is closed. **AI Transformation: Open Home** opens it at any time."
           },
+          "aiTransformation.skills.tellWhenNewer": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "When a project opens that has skills copied from the skills library, say which have a newer version there. This asks GitHub two questions, with no sign-in. Off, the skills library is read only when the Studio first shows a project."
+          },
           "aiTransformation.claude.teamFolder": {
             "type": "string",
             "default": "",

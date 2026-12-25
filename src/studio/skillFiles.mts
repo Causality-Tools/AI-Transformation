@@ -6,13 +6,10 @@ import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { copyFile, lstat, mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
-import { MAX_SKILL_BYTES, MAX_SKILL_FILES, ORIGIN_FILE, originText, type Origin } from './skills.mts';
+import { MAX_SKILL_BYTES, MAX_SKILL_FILES, ORIGIN_FILE, notPart, originText, type Origin, type SkillFile } from './skills.mts';
 
 /** Where a copy came from, for its note: all but what its files were, which is worked out when it is written. */
 type From = Omit<Origin, 'hash'>;
-
-/** Left where they are: what a computer or Git keeps for itself, and our own note of where a copy came from. */
-const NOT_COPIED = new Set(['.DS_Store', '.git', ORIGIN_FILE]);
 
 /** Copies a skill's plain files. Links are not followed, and nothing already there is replaced. With `origin`, a note
  *  of where it came from and what it was then is left beside it. */
@@ -22,7 +19,7 @@ export async function copySkill(from: string, to: string, origin?: From): Promis
   const copy = async (a: string, b: string): Promise<void> => {
     await mkdir(b, { recursive: true });
     for (const e of await readdir(a, { withFileTypes: true })) {
-      if (NOT_COPIED.has(e.name)) continue;
+      if (notPart(e.name)) continue;
       if (e.isDirectory()) await copy(join(a, e.name), join(b, e.name));
       else if (e.isFile()) {
         bytes += (await lstat(join(a, e.name))).size;
@@ -42,7 +39,7 @@ async function skillFiles(dir: string): Promise<string[] | undefined> {
   const out: string[] = [];
   const walk = async (rel: string[]): Promise<boolean> => {
     for (const e of await readdir(join(dir, ...rel), { withFileTypes: true })) {
-      if (NOT_COPIED.has(e.name)) continue;
+      if (notPart(e.name)) continue;
       if (e.isDirectory()) {
         if (!(await walk([...rel, e.name]))) return false;
       } else if (e.isFile()) {
@@ -77,6 +74,25 @@ export async function hashSkill(dir: string): Promise<string | null> {
   }
 }
 
+/** A skill's files as text, to say what differs between two. Null when the folder cannot be read whole. */
+export async function skillTexts(dir: string): Promise<SkillFile[] | null> {
+  try {
+    const files = await skillFiles(dir);
+    if (!files) return null;
+    const out: SkillFile[] = [];
+    let bytes = 0;
+    for (const path of files) {
+      const data = await readFile(join(dir, ...path.split('/')));
+      bytes += data.length;
+      if (bytes > MAX_SKILL_BYTES) return null;
+      out.push({ path, text: data.toString('utf8') });
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 /** Makes a copy the same as where it came from now: its files written over, and those no longer there taken away.
  *  Only for a copy whose files are still what was copied, which the caller has checked. Everything is looked at
  *  before anything is written, and a link on the way stops it: writing through one would change a file elsewhere. */
@@ -106,7 +122,7 @@ export async function replaceSkill(from: string, to: string, origin: From): Prom
 /** Writes a skill's files, read from somewhere other than a folder on this computer, into a new folder, from which it
  *  is then copied like any other. A path that would lead out of the folder is refused before anything is written, and
  *  nothing already there is written over. */
-export async function stageSkill(files: readonly { path: string; text: string }[], dir: string): Promise<void> {
+export async function stageSkill(files: readonly SkillFile[], dir: string): Promise<void> {
   const root = resolve(dir);
   if (files.length > MAX_SKILL_FILES) throw new Error('The skill is far larger than expected, so it was not copied.');
   const at = files.map((f) => {

@@ -2,7 +2,7 @@
 // category of the rest, every skill with one switch.
 
 import { useState } from 'react';
-import { matches, shortly, type LibraryView, type SkillRow, type SkillState, type SkillsState, type Source } from '../../src/studio/skills.mts';
+import { commandsSaid, filesSaid, matches, shortly, versions, type LibraryView, type SkillRow, type SkillState, type SkillsState, type Source } from '../../src/studio/skills.mts';
 import type { SkillAction } from '../../src/studio/protocol.mts';
 import { Time, plural } from '../shared.tsx';
 import type { Act } from './Live.tsx';
@@ -75,6 +75,7 @@ export function SkillsCard({ state, nav }: { state: SkillsState; nav: SkillsNav 
             <span className="metric-label">of {plural(used.length, 'skill', 'skills')} Claude Code finds here switched on</span>
           </p>
           {offered > 0 && <p className="muted">{plural(offered, 'more skill', 'more skills')} to switch on, from the skills library or AI Transformation.</p>}
+          {behind(state.rows).length > 0 && <p className="result-warn">{plural(behind(state.rows).length, 'skill has a newer version', 'skills have newer versions')}.</p>}
           {state.problem && <p className="result-warn">{state.problem}</p>}
           <button type="button" className="button button-quiet" onClick={nav.list}>
             Show all skills
@@ -139,6 +140,46 @@ function Library({ library, act }: { library: LibraryView; act: Act }) {
         </div>
       );
   }
+}
+
+/** The project's copies that an update would bring up to date: newer where they came from, and unchanged here. */
+const behind = (rows: SkillRow[]) => rows.filter((r) => r.place === 'project' && r.drift === 'newer');
+
+/** What is newer, above the tables: each skill, what changed in it, and one button for them all. Any changed here too is
+ *  named, as that button leaves it alone. */
+function Newer({ rows, nav }: { rows: SkillRow[]; nav: SkillsNav }) {
+  const newer = behind(rows).sort(byName);
+  const both = rows.filter((r) => r.place === 'project' && r.drift === 'both').sort(byName);
+  if (!newer.length) return null;
+  return (
+    <section className="warning newer" aria-labelledby="skills-newer">
+      <h3 id="skills-newer">{plural(newer.length, 'skill has a newer version', 'skills have newer versions')}</h3>
+      <ul className="points">
+        {newer.map((r) => (
+          <li key={r.id}>
+            <strong>{r.name}</strong>
+            {versions(r.change) && `, ${versions(r.change)}`}
+            {r.change && (
+              <>
+                <span className="row-detail">{[filesSaid(r.change), commandsSaid(r.change)].filter(Boolean).join(' ')}</span>
+                <button type="button" className="link" onClick={() => nav.on('skills.changes', r)}>
+                  See what changed<span className="visually-hidden"> in {r.name}</span>
+                </button>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {both.length > 0 && (
+        <p>
+          {both.map((r) => r.name).join(', ')} {both.length === 1 ? 'is newer too, and was' : 'are newer too, and were'} changed here, so {both.length === 1 ? 'it is' : 'they are'} left alone: compare {both.length === 1 ? 'it' : 'them'} with Claude, below.
+        </p>
+      )}
+      <button type="button" className="button button-small" onClick={() => nav.act('skills.updateAll')}>
+        {newer.length === 1 ? 'Update it' : 'Update all'}
+      </button>
+    </section>
+  );
 }
 
 /** One switch for every skill of a category: on when all are, off when none are, and "Some on" between. A skill set to
@@ -241,7 +282,7 @@ function Row({ r, nav }: { r: SkillRow; nav: SkillsNav }) {
         {r.place === 'personal' && <span className="row-detail">Yours, in every workspace</span>}
         <About row={r} />
         {r.usedInstead && <span className="row-detail result-warn">Your own skill of this name is used instead.</span>}
-        {r.copied && r.drift === 'newer' && <span className="row-detail result-warn">Newer in {SOURCE[r.copied]}.</span>}
+        {r.copied && r.drift === 'newer' && <span className="row-detail result-warn">Newer in {SOURCE[r.copied]}{versions(r.change) && `: ${versions(r.change)}`}.</span>}
         {r.copied && r.drift === 'changed' && <span className="row-detail">Changed here since it was copied.</span>}
         {r.copied && r.drift === 'both' && <span className="row-detail result-warn">Changed here, and newer in {SOURCE[r.copied]}.</span>}
       </td>
@@ -313,6 +354,7 @@ export function SkillsList({ state, nav, folds = {}, fold = () => {} }: { state:
           </p>
           {state.problem && <p className="result-warn">{state.problem}</p>}
           <Library library={state.library} act={nav.act} />
+          <Newer rows={state.rows} nav={nav} />
           {state.rows.length > 8 && (
             <div className="filters">
               <label className="field">
@@ -356,7 +398,8 @@ export function SkillsList({ state, nav, folds = {}, fold = () => {} }: { state:
             A switch is yours, for this workspace only: it is kept in <code>.claude/settings.local.json</code> in the workspace’s folder, where Claude
             Code’s own /skills menu keeps it too. Claude Code takes it up at once. Switching on a skill the workspace does not have copies it into the
             workspace’s own skills first; you are asked the first time. A copy remembers where it came from: one that is newer there can be updated
-            while it is unchanged here, and is never written over once it has changed.
+            while it is unchanged here, and is never written over once it has changed. When a project that has copies opens, you are told once of each
+            newer version.
           </p>
           <div className="actions">
             <button type="button" className="button" onClick={nav.create}>

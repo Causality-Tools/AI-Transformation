@@ -41,7 +41,7 @@ import { GIT_STATUSES, MAX_REPOSITORIES, REPO_STATUSES, type RepositoriesState }
 import { LOOKS, type Look, type SetupState } from './setup.mts';
 import { ASSESS, MAX, MAX_REPORTS, MOST, REPORT_ID, REPORT_STATUSES, reportId, teamReport, type ReportState, type TeamState } from './team.mts';
 import { MAX_TOLD, MAX_TOLD_DESCRIPTION, MAX_TOLD_NAME, TOLD_GROUPS, TOLD_ID, TOLD_KINDS, TOLD_WHEN, type ToldState } from './told.mts';
-import { DRIFTS, LIBRARY_STATES, MAX_CATEGORY, MAX_DESCRIPTION, MAX_PER_PLACE, PLACES, SKILL_ID, SKILL_SETUPS, SKILL_STATES, SOURCES, type Place, type SkillsState } from './skills.mts';
+import { DRIFTS, HOWS, LIBRARY_STATES, MAX_CATEGORY, MAX_CHANGED, MAX_COMMAND, MAX_DESCRIPTION, MAX_PATH, MAX_PER_PLACE, MAX_SKILL_FILES, PLACES, SKILL_ID, SKILL_SETUPS, SKILL_STATES, SOURCES, type Place, type SkillsState } from './skills.mts';
 
 export const PROTOCOL_VERSION = 1;
 const MAX_MESSAGE_CHARS = 64 * 1024;
@@ -84,6 +84,7 @@ const OVERVIEW_ACTIONS = [
   'claude.team',
   'skills.create',
   'skills.refresh',
+  'skills.updateAll',
   'told.refresh',
 ] as const;
 export type OverviewAction = (typeof OVERVIEW_ACTIONS)[number];
@@ -93,9 +94,9 @@ const REPORT_ACTIONS = ['team.report', 'team.page', 'team.folder', 'team.again',
 export type ReportAction = (typeof REPORT_ACTIONS)[number];
 
 /** What can be done with one skill in the table: open its SKILL.md, switch it off or on (on copies in one the project
- *  does not have), ask Claude Code to improve it, bring an unchanged copy up to date with where it came from, or ask
- *  Claude Code to compare a changed copy with it. */
-const SKILL_ACTIONS = ['skills.open', 'skills.off', 'skills.on', 'skills.improve', 'skills.update', 'skills.compare'] as const;
+ *  does not have), ask Claude Code to improve it, see what differs where an unchanged copy came from and bring it up to
+ *  date with that, or ask Claude Code to compare a changed copy with it. */
+const SKILL_ACTIONS = ['skills.open', 'skills.off', 'skills.on', 'skills.improve', 'skills.changes', 'skills.update', 'skills.compare'] as const;
 export type SkillAction = (typeof SKILL_ACTIONS)[number];
 
 /** Every skill of one category, on or off. The category is all that is named: which skills is worked out by the
@@ -611,7 +612,7 @@ const skills = (x: unknown): x is SkillsState =>
     bool(o.installed, 'installed');
     nullable(o.problem, 'problem', (t, a) => words(t, a, 1000));
     list(o.rows, 'rows', MAX_PER_PLACE * PLACES.length, (v, at) => {
-      const r = fields(v, at, ['place', 'id', 'name', 'description', 'category', 'state', 'setting', 'usedInstead', 'copied', 'drift']);
+      const r = fields(v, at, ['place', 'id', 'name', 'description', 'category', 'state', 'setting', 'usedInstead', 'copied', 'drift', 'change']);
       oneOf(r.place, `${at}.place`, PLACES);
       token(r.id, `${at}.id`, SKILL_ID);
       token(r.name, `${at}.name`, SKILL_ID);
@@ -622,6 +623,18 @@ const skills = (x: unknown): x is SkillsState =>
       bool(r.usedInstead, `${at}.usedInstead`);
       nullable(r.copied, `${at}.copied`, (t, a) => oneOf(t, a, SOURCES));
       nullable(r.drift, `${at}.drift`, (t, a) => oneOf(t, a, DRIFTS));
+      nullable(r.change, `${at}.change`, (t, a) => {
+        const c = fields(t, a, ['from', 'to', 'files', 'more', 'commands']);
+        for (const k of ['from', 'to'] as const) nullable(c[k], `${a}.${k}`, (u, b) => words(u, b, 20));
+        list(c.files, `${a}.files`, MAX_CHANGED, (u, b) => {
+          const f = fields(u, b, ['path', 'how']);
+          words(f.path, `${b}.path`, MAX_PATH);
+          oneOf(f.how, `${b}.how`, HOWS);
+        });
+        count(c.more, `${a}.more`, 2 * MAX_SKILL_FILES);
+        const commands = fields(c.commands, `${a}.commands`, ['added', 'removed']);
+        for (const k of ['added', 'removed'] as const) list(commands[k], `${a}.commands.${k}`, MAX_CHANGED, (u, b) => words(u, b, MAX_COMMAND));
+      });
     });
   });
 

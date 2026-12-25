@@ -875,6 +875,14 @@ h2:focus-visible {
   margin: 0 0 8px;
 }
 
+.card .newer h3 {
+  margin: 0 0 8px;
+}
+
+.newer .points {
+  margin-bottom: 10px;
+}
+
 /* A provider's own text, with its line breaks. */
 .prose {
   margin: 0;

@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { overviewState } from '../src/studio/overview.mts';
 import { PROTOCOL_VERSION, parseToExtension, parseToWebview } from '../src/studio/protocol.mts';
-import { MAX_PER_PLACE, NO_LIBRARY, compareRequest, createRequest, driftOf, improveRequest, matches, shortly, originText, overridesOf, readOrigin, readSkill, skillRows, switched, switchTo, withOverride, type Found } from '../src/studio/skills.mts';
-import { copySkill, hashSkill, replaceSkill } from '../src/studio/skillFiles.mts';
+import { MAX_CHANGED, MAX_PER_PLACE, NO_LIBRARY, changeOf, commandsSaid, compareRequest, filesSaid, newerNotice, pagesRequest, versionOf, versions, type SkillFile, createRequest, driftOf, improveRequest, matches, shortly, originText, overridesOf, readOrigin, readSkill, skillRows, switched, switchTo, withOverride, type Found } from '../src/studio/skills.mts';
+import { copySkill, hashSkill, replaceSkill, skillTexts } from '../src/studio/skillFiles.mts';
 import { claudeLink } from '../src/studio/teamBrief.mts';
 
 const skill = (name: string, description: string) => `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`;
@@ -288,4 +288,85 @@ test('skills: a library of more than fifty is listed whole, each long descriptio
   const row = { name: 'forecast', description: 'Projects a count forward.', category: 'Analyse' };
   assert.ok(matches(row, '') && matches(row, '  ') && matches(row, 'FORE') && matches(row, 'count analyse') && !matches(row, 'count wiki'));
   assert.ok(matches({ name: 'x', description: null, category: null }, 'x'));
+});
+
+const file = (path: string, text: string): SkillFile => ({ path, text });
+const versioned = (version: string) => `---\nname: tally\ndescription: Tallies.\nmetadata:\n  category: Made up\n  version: "${version}"\n---\n`;
+
+test('skills: what an update would change is the versions, the files, and what the skill’s own scripts can be asked', () => {
+  assert.deepEqual([versionOf(versioned('0.2')), versionOf('---\nname: x\nversion: 1.4.0\n---\n'), versionOf(skill('x', 'y')), versionOf('---\nversion: 1 of <b>many</b>\n---\n'), versionOf(null)], ['0.2', '1.4.0', null, null, null]);
+  const here = [file('SKILL.md', versioned('0.1')), file('scripts/tally.py', 'ap.add_argument("--in"); ap.add_argument("--all")\r\n'), file('scripts/old.sh', 'echo --loud\n'), file('references/same.md', 'One.\r\nTwo.\r\n')];
+  const there = [
+    // A page names other tools' options, which are not the skill's.
+    file('SKILL.md', `${versioned('0.2')}\nRun \`git log --oneline\`.\n`),
+    file('scripts/tally.py', 'ap.add_argument("--in"); ap.add_argument("--by-group")\nSTYLE = "a{--ink: #123; color: var(--ink)}"  # x--y ---z\n'),
+    file('scripts/draw.py', 'ap.add_argument("--out")\n'),
+    file('references/same.md', 'One.\nTwo.\n'),
+  ];
+  const change = changeOf(here, there);
+  assert.deepEqual(change, {
+    from: '0.1',
+    to: '0.2',
+    files: [{ path: 'SKILL.md', how: 'changed' }, { path: 'scripts/draw.py', how: 'added' }, { path: 'scripts/old.sh', how: 'removed' }, { path: 'scripts/tally.py', how: 'changed' }],
+    more: 0,
+    commands: { added: ['draw.py', 'tally.py --by-group'], removed: ['old.sh', 'tally.py --all'] },
+  });
+  assert.equal(versions(change), '0.1 to 0.2');
+  assert.equal(filesSaid(change), 'Changed: SKILL.md, scripts/tally.py. New: scripts/draw.py. No longer there: scripts/old.sh.');
+  assert.equal(commandsSaid(change), 'New commands: draw.py, tally.py --by-group. Commands no longer there: old.sh, tally.py --all.');
+  assert.deepEqual(changeOf(here, here), { from: '0.1', to: '0.1', files: [], more: 0, commands: { added: [], removed: [] } });
+  assert.equal(versions(changeOf(here, here)), null);
+
+  // A great many are counted, and a script is named once for the options that follow it.
+  const lots = changeOf([file('tally.py', '')], [file('tally.py', Array.from({ length: 30 }, (_, i) => `--o${String(i).padStart(2, '0')}`).join(' ')), ...Array.from({ length: 30 }, (_, i) => file(`r/${String(i).padStart(2, '0')}.md`, 'x'))]);
+  assert.deepEqual([lots.files.length, lots.more, lots.commands.added.length], [MAX_CHANGED, 31 - MAX_CHANGED, MAX_CHANGED]);
+  assert.ok(filesSaid(lots).endsWith('19 more files differ.') && commandsSaid(lots).startsWith('New commands: tally.py --o00, --o01, --o02,'), commandsSaid(lots));
+
+  assert.equal(newerNotice([{ name: 'tally', change }]), 'A skill of this project has a newer version in the skills library: tally (0.1 to 0.2).');
+  const many = Array.from({ length: 9 }, (_, i) => ({ name: `s${i}`, change: null }));
+  assert.equal(newerNotice(many), '9 skills of this project have newer versions in the skills library: s0, s1, s2, s3, s4, s5, and 3 more.');
+  // The request stays short however much changed, and names no folder of the computer.
+  const ask = pagesRequest(Array.from({ length: 40 }, (_, i) => ({ id: `made-up-${i}`, name: `made-up-${i}`, change: lots })));
+  assert.ok(claudeLink('vscode', ask).length < 4000 && ask.includes('--o05, and more.') && ask.includes('- And made-up-6, made-up-7'), String(claudeLink('vscode', ask).length));
+});
+
+test('skills: what Python leaves beside a script it ran is no part of a skill: not copied, not a change, not taken away', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'at-skills-'));
+  try {
+    const [from, to] = [join(root, 'library', 'tally'), join(root, 'project', 'tally')];
+    const ran = (dir: string, word: string) => {
+      mkdirSync(join(dir, 'scripts', '__pycache__'), { recursive: true });
+      writeFileSync(join(dir, 'scripts', '__pycache__', 'tally.cpython-313.pyc'), word);
+      writeFileSync(join(dir, 'scripts', 'tally.pyc'), word);
+    };
+    mkdirSync(join(from, 'scripts'), { recursive: true });
+    writeFileSync(join(from, 'SKILL.md'), versioned('0.1'));
+    writeFileSync(join(from, 'scripts', 'tally.py'), 'print(1)\n');
+    ran(from, 'theirs');
+    await copySkill(from, to, { from: 'library', id: 'tally' });
+    assert.ok(!existsSync(join(to, 'scripts', '__pycache__')) && !existsSync(join(to, 'scripts', 'tally.pyc')));
+    const origin = readOrigin(readFileSync(join(to, '.skill-origin.json'), 'utf8'))!;
+    ran(to, 'ours');
+    assert.equal(driftOf(origin, await hashSkill(to), await hashSkill(from)), 'same');
+    writeFileSync(join(from, 'SKILL.md'), versioned('0.2'));
+    assert.equal(driftOf(origin, await hashSkill(to), await hashSkill(from)), 'newer');
+    assert.deepEqual((await skillTexts(to))!.map((f) => f.path), ['SKILL.md', 'scripts/tally.py']);
+    await replaceSkill(from, to, { from: 'library', id: 'tally' });
+    assert.equal(readFileSync(join(to, 'scripts', '__pycache__', 'tally.cpython-313.pyc'), 'utf8'), 'ours');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('protocol: what an update would change is checked field by field, and updating all names nothing', () => {
+  const v = PROTOCOL_VERSION;
+  assert.ok(parseToExtension({ v, requestId: 'a1', type: 'skills.updateAll' }));
+  assert.equal(parseToExtension({ v, requestId: 'a2', type: 'skills.updateAll', payload: { category: 'x' } }), undefined);
+  assert.ok(parseToExtension({ v, requestId: 'a3', type: 'skills.changes', payload: { place: 'project', id: 'tally' } }));
+  const change = changeOf([file('SKILL.md', versioned('0.1'))], [file('SKILL.md', versioned('0.2')), file('scripts/tally.py', '--in')]);
+  const [one] = rows({ project: [found('tally')] });
+  const state = (c: unknown) => ({ v, requestId: 's3', type: 'overview.state', payload: { ...overviewState({ wikis: [], workspace: 'w', observedAt: undefined, look: 'dark' }), skills: { status: 'ready', installed: true, rows: [{ ...one, copied: 'github', drift: 'newer', change: c }], problem: null, library: NO_LIBRARY } } });
+  for (const ok of [null, change, { ...change, from: null, to: null }]) assert.ok(parseToWebview(state(ok)), JSON.stringify(ok));
+  const bad = [undefined, {}, { ...change, dir: '/x' }, { ...change, from: 1 }, { ...change, files: [{ path: 'x', how: 'lost' }] }, { ...change, files: [{ path: 'x', how: 'added', text: 'y' }] }, { ...change, more: -1 }, { ...change, commands: { added: [] } }, { ...change, commands: { added: [1], removed: [] } }, { ...change, files: Array.from({ length: MAX_CHANGED + 1 }, () => ({ path: 'x', how: 'added' })) }];
+  for (const c of bad) assert.equal(parseToWebview(state(c)), undefined, JSON.stringify(c));
 });

@@ -273,6 +273,12 @@ export class OverviewPanel {
       case 'skills.update':
         void this.sources.skills.update(message.payload.place, message.payload.id);
         break;
+      case 'skills.updateAll':
+        void this.sources.skills.updateAll();
+        break;
+      case 'skills.changes':
+        void this.sources.skills.changes(message.payload.place, message.payload.id);
+        break;
       case 'skills.compare':
         void this.sources.skills.compare(message.payload.place, message.payload.id);
         break;

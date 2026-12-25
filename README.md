@@ -233,13 +233,20 @@ library stands in its category's card.
   installed directly has no such switch.
 - **The skills library is read from GitHub with no sign-in**, because it is public: every skill in it is listed, when the
   Studio first shows a project and again when you ask. A read is two questions of GitHub's API, which answers 60 an hour from
-  a computer with no sign-in, then each `SKILL.md`, kept so that reading again fetches only what changed. Only if GitHub will
+  a computer with no sign-in, then each `SKILL.md`, kept so that reading again fetches only what changed. A project that
+  already has skills from the library is also looked at when it opens, fetching only what those skills need. Only if GitHub will
   not answer that way, and you have connected to GitHub, is it read with your own account. Switching one of its skills on
   fetches its text files at the commit that was read; a picture or a link in it is left out, and a name that could lead out
   of its folder refuses the skill.
 - **A copy remembers where it came from**, in `.skill-origin.json` beside its `SKILL.md`: the source and a fingerprint of its
   files, and for the library the repository and commit, never a folder on your computer. The table says when it is newer there or changed here. **Update** makes an unchanged
   copy the same as its source; one you changed is never written over, and **Compare with Claude** asks Claude to show the differences.
+- **You are told of newer versions when a project opens**, once for each, with **Update All** and **See What Changed**. The page
+  lists them above the tables: from which version to which, the files that differ and the commands that are new or gone. **See what
+  changed** shows the two side by side in VS Code. **Update all** asks once, naming them, and leaves alone any you changed. To
+  stop the notice, turn off `aiTransformation.skills.tellWhenNewer`; the page still shows them.
+- **When an update changes a skill's commands**, its scripts or their options, pages of your project may still name the old
+  ones. **Find Pages with Claude** opens Claude Code with a request to list them. You send it, and Claude asks before it changes any.
 - **Categories.** A skill's category comes from the top of its `SKILL.md`, as `metadata:` then `category: <name>` on the next line,
   indented (or a plain `category:`). One with none is "Uncategorised", the last table. **Find** narrows every table by a name or a
   word, and a long description shows its first sentence, with **More** for the rest.
@@ -465,6 +472,7 @@ Extension Development Host, with its own empty profile, and closes it when the c
 - that Open Demo Project opens the demo in its own tab, titled as a demo; that a demo wiki page opens in the
   preview with working links and contents; that a demo source file cannot be typed into or saved; and that the
   demo opens nothing it did not offer;
+- that a copied skill which is newer in a made-up library says what changed, and that VS Code opens the two side by side;
 - that VS Code and the extension between them report every made-up bad project file once, and nothing on the good one,
   and that VS Code suggests its fields;
 - that both colour themes load.
@@ -476,7 +484,8 @@ VS Code always draws the theme of an extension under development, so the theme a
 checked with the packed extension installed in a spare profile (`--user-data-dir` and `--extensions-dir`).
 
 No test signs in to Microsoft or GitHub, or contacts Azure DevOps or GitHub. The unit tests give the readers made-up answers
-(`test/fakeAzure.mts`, `test/fakeGitHub.mts`), the skills library included, and the host suite checks that nothing is asked
+(`test/fakeAzure.mts`, `test/fakeGitHub.mts`), the skills library included; what is asked and written when skills are updated runs
+against a stand-in for VS Code (`test/fakeVscode.mts`), as VS Code answers no question in its own tests. The host suite checks that nothing is asked
 for before **Connect** but the public skills library, with no sign-in.
 
 A script cannot click, so after a change also check by hand:

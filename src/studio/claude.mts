@@ -261,7 +261,8 @@ export function projectMap(project: ProjectFile, fileName: string, connections: 
     const c = p && through(p.organization);
     return p && `project ${code(p.project)}${c ? `, through the ${code(c.name)} connection` : ''}`;
   };
-  const backlog = project.backlog && at(project.backlog.provider);
+  const inWiki = project.backlog?.wiki;
+  const backlog = project.backlog && !inWiki && at(project.backlog.provider);
   const pulls = project.repositories.flatMap((r) => {
     const names = azureNames(r.remote);
     return names ? [`${code(r.id)} is repository ${code(names.repository)} in project ${code(names.project)}`] : [];
@@ -310,6 +311,19 @@ export function projectMap(project: ProjectFile, fileName: string, connections: 
           ...(issues
             ? [`The backlog is the issues of ${code(issues)}, with the open milestone due next as its sprint. The person sees it on the Overview too.`, '']
             : []),
+        ]
+      : []),
+    ...(inWiki
+      ? [
+          '## Backlog',
+          '',
+          `The backlog is kept in the wiki ${code(inWiki)}, in its folder above, on the pages whose names start with ${code('Backlog')}. ${code('Backlog.md')} comes first.`,
+          '',
+          '- Each story is a heading with its number, then one line of facts in italics with ` · ` between them, then the story and its checks.',
+          '- Find a story by its number and read that one, not every page.',
+          '- In the line of facts, `Needs:` names the stories that come first and `Waits for:` who it waits for. `Doing:` says who is on it, `Done:` the commit that built it, `Then:` what is still to be tried, and `Checked:` who tried it.',
+          '- Where a story stands is worked out from that line, so nothing else says it.',
+          '',
         ]
       : []),
     '## Working rules',
@@ -500,9 +514,13 @@ export function sights(project: ProjectFile, connection: Now, here: ReadonlySet<
     clones('wikis', 'wiki'),
     !project.backlog
       ? { what: 'backlog', reach: 'none', detail: 'The project file names no backlog.' }
-      : project.providers[project.backlog.provider]?.type === GITHUB
-        ? { what: 'backlog', reach: 'no', detail: 'On GitHub, not yet: Claude has no connection to its issues.' }
-        : connected('backlog', azure(project.backlog.provider), 'work-items'),
+      : project.backlog.wiki
+        ? here.has(project.backlog.wiki)
+          ? { what: 'backlog', reach: 'yes', detail: 'In the wiki, on this computer.' }
+          : { what: 'backlog', reach: 'no', detail: 'In a wiki that is not on this computer yet.' }
+        : project.providers[project.backlog.provider]?.type === GITHUB
+          ? { what: 'backlog', reach: 'no', detail: 'On GitHub, not yet: Claude has no connection to its issues.' }
+          : connected('backlog', azure(project.backlog.provider), 'work-items'),
     pulls,
     homes.length ? connected('pipelines', homes.every((o) => o && offers(o, 'pipelines')) ? homes[0] : undefined, 'pipelines') : { what: 'pipelines', reach: 'none', detail: 'Nothing in the project file is on Azure DevOps Pipelines.' },
   ];

@@ -391,6 +391,30 @@ test('render: a backlog on GitHub speaks of issues, open or closed, and the page
   assert.ok(none.includes('>Choose a backlog</button>') && !none.includes('Change the backlog'));
 });
 
+test('render: a backlog in a wiki speaks of stories, in test once built, with its facts and the way to its page', () => {
+  const story = (id: string, state: string, category: 'proposed' | 'inProgress' | 'resolved' | 'completed' | 'unknown', assignedTo: string | null = null) => ({ id, type: 'Story', title: `Made-up ${id}`, state, category, assignedTo });
+  const items = [story('T-0101', 'Done', 'completed'), story('T-0102', 'In test: P-01', 'resolved'), story('T-0103', 'In progress', 'inProgress', 'Developer A'), story('T-0104', 'Needs T-0103', 'proposed'), story('T-0105', 'Two stories have this number', 'unknown')];
+  const page = { sprint: { name: 'M1: A first visit', start: null, end: null }, items, more: false };
+  const backlog: BacklogState = { status: 'ready', source: 'Wiki, stories', observedAt: '2026-12-15T12:00:00.000Z', refreshing: false, outOfDate: null, ...counted(page) };
+  const project = { status: 'ready', name: 'Project Atlas', classification: 'internal', backlog: 'wiki' } as const;
+  const view = (saved: unknown[], state: BacklogState = backlog, initialItem?: ItemState) =>
+    render(ui.App, { saved: ui.savedScreens(saved), initialItem, initial: overviewState({ wikis: [], workspace: 'made-up', observedAt: undefined, look: 'dark', project, backlog: state }) });
+  const home = { kind: 'overview' };
+
+  const card = view([home]);
+  for (const text of ['M1: A first visit', 'of 5 stories done', '1</span> in test', '1</span> in progress', '1</span> not started', '1</span> to put right', 'See the 5 stories', 'Source: Wiki, stories']) assert.ok(card.includes(text), text);
+  const list = view([home, { kind: 'backlog' }]);
+  for (const text of ['>T-0102</td>', 'In test: P-01', 'Developer A', 'Needs T-0103', '>Change the backlog</button>']) assert.ok(list.includes(text), text);
+  const detail = { ...items[3]!, iteration: 'M1: A first visit', area: 'Backlog Desk', tags: ['Must', 'REQ-001, 002'], parent: null, changedAt: null, description: 'What it needs', criteria: '- Given it', cut: false };
+  const one = view([home, { kind: 'backlog' }, { kind: 'item', id: 'T-0104' }], backlog, { id: 'T-0104', detail, problem: null });
+  for (const text of ['Story T-0104: Made-up T-0104', '<span aria-current="page">Story T-0104</span>', 'Must · REQ-001, 002', 'Backlog Desk', 'Acceptance criteria', '>Open its page</button>']) assert.ok(one.includes(text), text);
+  assert.ok(!/Azure DevOps<\/button>|Sprint<|Area</.test(one));
+  // There is no sign-in, so nothing offers one.
+  const failed = view([home], { status: 'failed', source: 'Wiki, stories', failure: 'notFound', message: 'This wiki has no Backlog page.' });
+  assert.ok(failed.includes('This wiki has no Backlog page.') && failed.includes('Try again') && !failed.includes('another account'));
+  assert.equal(ui.savedScreens([home, { kind: 'item', id: 'T-0104/..' }]), undefined);
+});
+
 const PULL: Pull = { key: 'p0-41', host: 'azure', number: 41, repository: 'web', title: 'Add <script> bookings', status: 'open', draft: false, conflicts: true, review: 'awaiting', author: 'Developer A', from: 'feature/one', into: 'main', openedAt: '2026-12-14T09:00:00.000Z', mergedAt: null };
 
 test('render: pull requests show counts with their meaning, what was not read, and one in full', () => {
@@ -448,7 +472,7 @@ test('render: GitHub has its own sign-in, words and numbers, and what is not con
   // A number and title that an item and a run elsewhere have too.
   const item = SPRINT.items[0]!;
   const run = { id: null, pipeline: 'build', number: null, outcome: 'failed' } as const;
-  const detail = { reviewers: [], items: [{ id: item.id, type: 'Issue', title: item.title, state: 'Open' }], checks: [run], moreChecks: true, description: '', cut: false };
+  const detail = { reviewers: [], items: [{ id: 11, type: 'Issue', title: item.title, state: 'Open' }], checks: [run], moreChecks: true, description: '', cut: false };
   const one = view(shown, hosts(1, true), [home, { kind: 'pulls' }, { kind: 'pull', key: 'p2-41' }], { key: 'p2-41', detail, problem: null }, { backlog: { ...live, ...counted(SPRINT) } });
   for (const text of ['Pull request #41: Sort the index', 'aria-current="page">#41', '<dt>Closes</dt>', `Issue ${item.id}: `, '<li>build: ', 'and more on GitHub', 'Open on GitHub', 'themselves are on GitHub']) assert.ok(one.includes(text), text);
   assert.ok(!one.includes(`class="link">Issue ${item.id}`), 'an issue was taken for a work item');

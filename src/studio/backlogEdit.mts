@@ -9,8 +9,9 @@ import { AZURE_DEVOPS } from './projectSchema.mts';
 
 export type Backlog = NonNullable<ProjectFile['backlog']>;
 
-/** What the person chose: one repository's issues on GitHub, or a team in an Azure DevOps project (null: its default). */
-export type BacklogChoice = { on: 'github'; repository: string } | { on: 'azure'; organization: string; project: string; team: string | null };
+/** What the person chose: one repository's issues on GitHub, the Backlog pages of one of the file's wikis, or a team in an
+ *  Azure DevOps project (null: its default). */
+export type BacklogChoice = { on: 'github'; repository: string } | { on: 'wiki'; wiki: string } | { on: 'azure'; organization: string; project: string; team: string | null };
 
 /** One change to the text as it was: what goes from `start` to `end`. */
 export interface Change {
@@ -35,6 +36,10 @@ export function withBacklog(text: string, choice: BacklogChoice | null): Edited 
     const repository = project.repositories.find((r) => r.id === choice.repository);
     if (!repository) return { problem: 'That repository is no longer in the project file.' };
     backlog = { provider: repository.provider, repository: repository.id };
+  } else if (choice?.on === 'wiki') {
+    const wiki = project.wikis.find((w) => w.id === choice.wiki);
+    if (!wiki) return { problem: 'That wiki is no longer in the project file.' };
+    backlog = { provider: wiki.provider, wiki: wiki.id };
   } else if (choice) {
     const known = Object.entries(project.providers).find(([, p]) => p.type === AZURE_DEVOPS && same(p.organization, choice.organization) && same(p.project, choice.project));
     const key = known?.[0] ?? free('ado', new Set(Object.keys(project.providers).map((k) => k.toLowerCase())));

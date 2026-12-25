@@ -109,14 +109,18 @@ that opens each item:
 - **On GitHub**, one of the project's repositories' issues, with the open milestone due next as the sprint; with none due
   today or later, its open issues. GitHub says only whether an issue is open or closed, so that is all it shows. One
   closed as not planned or as a duplicate is left out, as a removed item is.
+- **In a wiki**, stories on the Backlog pages of one of the project's wikis, written in
+  [one plain form](https://github.com/Causality-Tools/AI-Transformation/wiki/Wiki-Backlog). It shows the first milestone with
+  something left to build, and works out from each story's own line whether it is ready, in progress, in test or done. It is
+  read from this computer, with no sign-in, and again whenever a page is saved.
 
 **Choose a backlog**, on the Backlog page or as **AI Transformation: Choose a Backlog**, lets you pick it from lists rather than
-type it: for GitHub, one of the project file's repositories, with nothing asked of GitHub; for Azure DevOps, an
+type it: for GitHub, one of the project file's repositories, with nothing asked of GitHub; for a wiki, one of the file's own; for Azure DevOps, an
 organisation, then its project and team, read as you once you sign in. It says what it will write and writes only after
 your yes, as an edit in VS Code: `backlog`, and, for an Azure DevOps project the file does not have yet, one new provider.
 **Change the backlog** and **Remove it** are on the same page. Removing never takes out a provider.
 
-Press **Connect** and sign in: with your Microsoft work account for Azure DevOps, or with GitHub. Neither is contacted
+For Azure DevOps and GitHub, press **Connect** and sign in: with your Microsoft work account for Azure DevOps, or with GitHub. Neither is contacted
 before that, unless you signed in while making the project. One sign-in covers every card that reads from the same place.
 
 - **It only reads.** Nothing in Azure DevOps can be changed from here. You see what your own account may see.
@@ -302,7 +306,7 @@ whole if anything is wrong, such as a path that leads out of the folder; the pan
 ### The project file
 
 A project file says what a project is made of: its name, how confidential it is, its wikis and repositories and the
-folder each goes in, its backlog (a team on Azure DevOps, or a repository's issues on GitHub) and its Azure DevOps
+folder each goes in, its backlog (a team on Azure DevOps, a repository's issues on GitHub, or a wiki) and its Azure DevOps
 pipelines. Its name ends in `.ai-project.json`, in
 lower case. Today the
 extension checks it and, at the top of the open folder, shows its project, repositories and backlog on the Overview.

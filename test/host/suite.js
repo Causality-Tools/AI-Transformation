@@ -287,6 +287,26 @@ exports.run = async function run() {
         await vscode.commands.executeCommand('aiTransformation.openBacklog');
         await sleep(300);
         assert.ok(asked.slice(asking).every((a) => LIB.some((at) => a.url.startsWith(at))), JSON.stringify(asked.slice(asking).map((a) => a.url)));
+        // A backlog kept in a wiki that a link leads to: read with no sign-in, and again when a page changes.
+        const stories = path.join(ws, '..', 'elsewhere', 'stories');
+        const desk = (facts) => fs.writeFileSync(path.join(stories, 'Backlog-Desk.md'), `### T-0101 Made up\n*M1 · Must${facts}*\n\n* Given it, then it works.\n`);
+        fs.mkdirSync(stories, { recursive: true });
+        fs.writeFileSync(path.join(stories, 'Backlog.md'), '| Milestone | Name |\n| --- | --- |\n| **M1** | A first visit |\n');
+        desk('');
+        fs.symlinkSync(stories, path.join(ws, 'stories'), 'junction');
+        const unasked = asked.length;
+        project.wikis.push({ id: 'stories', provider: 'gh', remote: 'https://github.com/example-org/stories.wiki.git', path: 'stories', branch: 'master' });
+        project.backlog = { provider: 'gh', wiki: 'stories' };
+        fs.writeFileSync(file, JSON.stringify(project));
+        const inWiki = await wait((x) => x.project.backlog === 'wiki' && x.backlog.status === 'ready');
+        assert.deepEqual([inWiki.backlog.source, inWiki.backlog.sprint.name, inWiki.backlog.items.map((w) => [w.id, w.state])], ['Wiki, stories', 'M1: A first visit', [['T-0101', 'Ready']]]);
+        assert.ok(!JSON.stringify(inWiki).includes(stories) && !JSON.stringify(inWiki).includes(ws), 'a folder reached the page');
+        await sleep(500);
+        desk(' · Doing: Developer A');
+        await wait((x) => x.backlog.status === 'ready' && x.backlog.items[0]?.assignedTo === 'Developer A');
+        assert.ok(asked.slice(unasked).every((a) => LIB.some((at) => a.url.startsWith(at))), JSON.stringify(asked.slice(unasked).map((a) => a.url)));
+        fs.rmSync(path.join(ws, 'stories'));
+        project.wikis.pop();
         delete project.backlog;
         fs.writeFileSync(file, JSON.stringify(project));
         await wait((x) => x.backlog.status === 'absent' && x.backlog.why === 'notListed' && x.project.backlog === null);

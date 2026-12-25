@@ -9,6 +9,7 @@ import {
   type BacklogPage,
   type BacklogProvider,
   type Category,
+  type ItemId,
   type Sprint,
   type WorkItem,
   type WorkItemDetail,
@@ -172,7 +173,7 @@ export class AzureBacklog implements BacklogProvider {
   }
 
   async #items(ids: number[], states: States, signal: AbortSignal): Promise<WorkItem[]> {
-    const found = new Map<number, WorkItem>();
+    const found = new Map<ItemId, WorkItem>();
     for (let i = 0; i < ids.length; i += BATCH) {
       // An item the person may not see is left out, and does not spoil the rest.
       const body = { ids: ids.slice(i, i + BATCH), fields: FIELDS, errorPolicy: 'Omit' };

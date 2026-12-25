@@ -1,12 +1,20 @@
-// What a source of live project data promises, whoever provides it. Azure DevOps is the first (azureDevOps.mts); the
-// tests use a made-up one. Pure, so it runs in the webview too. Reading only: nothing here can change a work item.
+// What a source of live project data promises, whoever provides it: Azure DevOps (azureDevOps.mts), GitHub
+// (githubBacklog.mts) or a wiki on this computer (wikiBacklog.mts). The tests use a made-up one. Pure, so it runs in the webview too. Reading only: nothing here can change a work item.
 
 export const CATEGORIES = ['proposed', 'inProgress', 'resolved', 'completed', 'removed', 'unknown'] as const;
 /** Where a state stands, whatever the project calls it. `unknown` when the provider does not say. */
 export type Category = (typeof CATEGORIES)[number];
 
+/** Where a backlog can be: with a host, or in one of the project's own wikis. */
+export const BACKLOG_HOSTS = ['azure', 'github', 'wiki'] as const;
+export type BacklogHost = (typeof BACKLOG_HOSTS)[number];
+
+/** A number on Azure DevOps and GitHub; in a wiki, a story's own, such as T-0103. */
+export type ItemId = number | string;
+export const STORY_ID = /^[A-Z][A-Z0-9]{0,9}-\d{1,6}$/;
+
 export interface WorkItem {
-  id: number;
+  id: ItemId;
   type: string;
   title: string;
   /** The provider's own word for it, always shown as it is. */
@@ -19,7 +27,7 @@ export interface WorkItemDetail extends WorkItem {
   iteration: string;
   area: string;
   tags: string[];
-  parent: number | null;
+  parent: ItemId | null;
   changedAt: string | null;
   /** Plain text: formatting, links and pictures are left at the provider. */
   description: string;
@@ -47,7 +55,7 @@ export interface BacklogProvider {
   /** Where the data comes from, in words: "Azure DevOps, Atlas". */
   readonly source: string;
   backlog(signal: AbortSignal): Promise<BacklogPage>;
-  item(id: number, signal: AbortSignal): Promise<WorkItemDetail>;
+  item(id: ItemId, signal: AbortSignal): Promise<WorkItemDetail>;
 }
 
 export const FAILURES = ['signedOut', 'denied', 'notFound', 'offline', 'busy', 'unexpected'] as const;

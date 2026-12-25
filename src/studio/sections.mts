@@ -39,7 +39,7 @@ export const SECTIONS: readonly Section[] = [
     label: 'Backlog',
     icon: 'checklist',
     availability: 'live',
-    detail: 'The team’s current sprint, read and never changed.',
+    detail: 'The current sprint or milestone, read and never changed.',
     command: 'aiTransformation.openBacklog',
   },
   {

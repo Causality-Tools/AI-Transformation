@@ -94,6 +94,11 @@ const BAD = {
   'a backlog on GitHub in a repository on Azure DevOps': { at: 'backlog.repository', schema: false, change: (p) => (p.backlog = { provider: 'gh', repository: 'frontend' }) },
   'a backlog on Azure DevOps that names a repository': { at: 'backlog.repository', schema: false, change: (p) => (p.backlog.repository = 'frontend') },
   'a backlog repository that is no id': { at: 'backlog.repository', schema: true, change: (p) => (p.backlog = { provider: 'gh', repository: 'Back End' }) },
+  'a backlog in a wiki not listed': { at: 'backlog.wiki', schema: false, change: (p) => (p.backlog = { provider: 'ado', wiki: 'other' }) },
+  'a backlog in a wiki on another provider': { at: 'backlog.provider', schema: false, change: (p) => (p.backlog = { provider: 'gh', wiki: 'wiki' }) },
+  'a backlog in a wiki with a team': { at: 'backlog.team', schema: false, change: (p) => (p.backlog.wiki = 'wiki') },
+  'a backlog in a wiki that also names a repository': { at: 'backlog.repository', schema: false, change: (p) => (p.backlog = { provider: 'ado', wiki: 'wiki', repository: 'frontend' }) },
+  'a backlog wiki that is no id': { at: 'backlog.wiki', schema: true, change: (p) => (p.backlog = { provider: 'ado', wiki: '../wiki' }) },
   'the same pipeline twice': { at: 'pipelines[1].definitionId', schema: false, change: (p) => (p.pipelines[1].definitionId = 11) },
 };
 

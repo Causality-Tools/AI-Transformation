@@ -98,6 +98,9 @@ test('claude: a project with nothing on Azure DevOps has no connection, and stil
   assert.ok(!texts.map!.includes('The backlog is'));
   const onGitHub = run({ project: { ...p, backlog: { provider: 'gh', repository: 'backend' } } }).texts.map!;
   assert.ok(onGitHub.includes('The backlog is the issues of `backend`, with the open milestone due next as its sprint.'));
+  // One kept in a wiki is read from its folder, whoever hosts it, and is never taken for a team's on Azure DevOps.
+  const inWiki = run({ project: { ...good(), backlog: { provider: 'ado', wiki: 'wiki' } } }).texts.map!;
+  assert.ok(inWiki.includes('The backlog is kept in the wiki `wiki`') && inWiki.includes('`Checked:` who tried it') && !inWiki.includes('**Backlog:**') && !inWiki.includes('default team'));
 });
 
 test('claude: settings keep everything else, and a rule that covers more is enough', () => {
@@ -157,6 +160,8 @@ test('claude: what it can see goes by what is here and what the connection offer
   assert.equal(see(without, []).pulls, 'no');
   assert.deepEqual(see(connected, [], { ...p, wikis: [], repositories: [], backlog: undefined, pipelines: undefined }), { repositories: 'none', wikis: 'none', backlog: 'none', pulls: 'none', pipelines: 'none' });
   // GitHub's issues: the connection reaches only Azure DevOps.
+  const kept = (here: string[]) => sights({ ...p, backlog: { provider: 'ado', wiki: 'wiki' } }, connected, new Set(here)).find((s) => s.what === 'backlog')!.reach;
+  assert.deepEqual([kept(['wiki']), kept([])], ['yes', 'no']);
   const issues = sights({ ...p, backlog: { provider: 'gh', repository: 'backend' } }, connected, new Set()).find((s) => s.what === 'backlog')!;
   assert.deepEqual([issues.reach, issues.detail], ['no', 'On GitHub, not yet: Claude has no connection to its issues.']);
   assert.deepEqual(Object.values(FILES).filter((f) => f.includes('..')), []);

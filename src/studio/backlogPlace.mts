@@ -4,13 +4,19 @@ import type { Target } from './azureDevOps.mts';
 import { githubTargets, type GitHubTarget } from './githubPulls.mts';
 import type { ProjectFile } from './projectFile.mts';
 import { AZURE_DEVOPS, GITHUB } from './projectSchema.mts';
-import type { Host } from './pulls.mts';
+import type { BacklogHost } from './provider.mts';
+import type { WikiTarget } from './wikiBacklog.mts';
 
-export type BacklogPlace = { host: 'azure'; target: Target } | { host: 'github'; target: GitHubTarget };
+export type BacklogPlace = { host: 'azure'; target: Target } | { host: 'github'; target: GitHubTarget } | { host: 'wiki'; target: WikiTarget };
 
-/** Where the project file says the backlog is: a team's project on Azure DevOps, or one repository's issues on GitHub. */
+/** Where the project file says the backlog is: a team's project on Azure DevOps, one repository's issues on GitHub, or the
+ *  Backlog pages of one of its wikis, whoever hosts that. */
 export function backlogOf(file: ProjectFile): BacklogPlace | undefined {
   const { backlog, providers } = file;
+  if (backlog?.wiki) {
+    const wiki = file.wikis.find((w) => w.id === backlog.wiki);
+    return wiki && { host: 'wiki', target: { id: wiki.id, path: wiki.path } };
+  }
   const provider = backlog && providers[backlog.provider];
   if (provider?.type === AZURE_DEVOPS) return { host: 'azure', target: { organization: provider.organization, project: provider.project, ...(backlog?.team ? { team: backlog.team } : {}) } };
   if (provider?.type === GITHUB) {
@@ -20,5 +26,5 @@ export function backlogOf(file: ProjectFile): BacklogPlace | undefined {
   return undefined;
 }
 
-/** Which host the backlog is on, for the page to name it. */
-export const backlogHost = (file: ProjectFile): Host | null => backlogOf(file)?.host ?? null;
+/** Where the backlog is, for the page to name it. */
+export const backlogHost = (file: ProjectFile): BacklogHost | null => backlogOf(file)?.host ?? null;

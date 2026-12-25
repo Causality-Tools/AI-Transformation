@@ -9,6 +9,7 @@ import type { RepoRow, RepositoriesState } from '../../src/studio/repositories.m
 import type { Look } from '../../src/studio/setup.mts';
 import type { ItemState } from '../../src/studio/backlog.mts';
 import type { RunState } from '../../src/studio/pipelines.mts';
+import { STORY_ID, type BacklogHost, type ItemId } from '../../src/studio/provider.mts';
 import { HOSTS, type PullState } from '../../src/studio/pulls.mts';
 import { REPORT_ID, type ReportState } from '../../src/studio/team.mts';
 import { Brand, Columns, Time, ToCome, plural, type Places } from '../shared.tsx';
@@ -281,7 +282,7 @@ export const PLACES: Places<CardId> = {
 type Page = { kind: Screen };
 /** One thing inside a feature, reached from its page. */
 type Inside =
-  | { kind: 'item'; id: number }
+  | { kind: 'item'; id: ItemId }
   | { kind: 'pull'; key: string }
   | { kind: 'run'; key: string }
   | { kind: 'report'; report: string }
@@ -316,7 +317,7 @@ export function savedTrail(raw: unknown): View[] | undefined {
     const { kind, id, key, report, person } = v as Record<string, unknown>;
     const page = SCREENS.find((s) => s === kind);
     if (page) trail.push({ kind: page });
-    else if (kind === 'item' && Number.isInteger(id)) trail.push({ kind, id: id as number });
+    else if (kind === 'item' && (Number.isInteger(id) || (typeof id === 'string' && STORY_ID.test(id)))) trail.push({ kind, id: id as ItemId });
     else if ((kind === 'pull' || kind === 'run') && typeof key === 'string' && ROW_KEY.test(key)) trail.push({ kind, key });
     else if (kind === 'report' && typeof report === 'string' && REPORT_ID.test(report)) trail.push({ kind, report });
     else if (kind === 'person' && typeof report === 'string' && REPORT_ID.test(report) && Number.isInteger(person)) trail.push({ kind, report, person: person as number });
@@ -328,7 +329,10 @@ export function savedTrail(raw: unknown): View[] | undefined {
   return trail[0] && isPage(trail[0]) && !trail.slice(1).some(isPage) ? trail : undefined;
 }
 
-/** `item`: what the backlog calls one of its items, Item or Issue. */
+/** What each backlog calls one of its items. */
+const ITEM: Record<BacklogHost, string> = { azure: 'Item', github: 'Issue', wiki: 'Story' };
+
+/** `item`: what the backlog calls one of its items. */
 function Crumbs({ trail, pull, item, back }: { trail: View[]; pull: (key: string) => string; item: string; back: (to: number) => void }) {
   const title = (v: View) => {
     switch (v.kind) {
@@ -597,7 +601,7 @@ export function App({
         </p>
         {state && <Accounts hosts={state.hosts} act={act} />}
       </header>
-      {shown.length > 1 && <Crumbs trail={shown} pull={pullName} item={nav.host === 'github' ? 'Issue' : 'Item'} back={(to) => go(shown.slice(0, to + 1))} />}
+      {shown.length > 1 && <Crumbs trail={shown} pull={pullName} item={ITEM[nav.host]} back={(to) => go(shown.slice(0, to + 1))} />}
       {state && view.kind === 'overview' && <ProjectNotice project={state.project} missing={state.missing} act={act} />}
       {state && (
         <main>

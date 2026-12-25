@@ -31,8 +31,9 @@ export interface ProjectFile {
   providers: Record<string, Provider>;
   wikis: Checkout[];
   repositories: Checkout[];
-  /** On Azure DevOps, a project and its team; on GitHub, the issues of one of this file's repositories. */
-  backlog?: { provider: string; team?: string; repository?: string };
+  /** On Azure DevOps, a project and its team; on GitHub, the issues of one of this file's repositories; or, on either, the
+   *  Backlog pages of one of its wikis. */
+  backlog?: { provider: string; team?: string; repository?: string; wiki?: string };
   pipelines?: { provider: string; definitionId: number; label: string }[];
 }
 
@@ -142,9 +143,16 @@ function together(raw: Obj): Problem[] {
   if (isObj(raw.backlog)) {
     const { backlog } = raw;
     const on = providerOf(backlog, ['backlog'])?.type;
-    if (on === GITHUB) {
+    if (backlog.wiki !== undefined) {
+      for (const field of ['team', 'repository']) if (backlog[field] !== undefined) wrong(['backlog', field], 'A backlog in a wiki has only its provider and its wiki. Leave this out.');
+      if (matches(backlog.wiki, ID)) {
+        const wiki = entries(raw.wikis).find((w) => isObj(w) && w.id === backlog.wiki);
+        if (!wiki) wrong(['backlog', 'wiki'], 'No wiki in this file has that id.');
+        else if (on && isObj(wiki) && wiki.provider !== backlog.provider) wrong(['backlog', 'provider'], 'That wiki is on another provider. Name the same one here.');
+      }
+    } else if (on === GITHUB) {
       if (backlog.team !== undefined) wrong(['backlog', 'team'], 'A backlog on GitHub has no team. Leave this out.');
-      if (backlog.repository === undefined) wrong(['backlog'], 'A backlog on GitHub needs "repository": the id of one of this file’s repositories.');
+      if (backlog.repository === undefined) wrong(['backlog'], 'A backlog on GitHub needs "repository", the id of one of this file’s repositories, or "wiki", the id of one of its wikis.');
       else if (matches(backlog.repository, ID)) {
         const repository = entries(raw.repositories).find((r) => isObj(r) && r.id === backlog.repository);
         const its = isObj(repository) && typeof repository.provider === 'string' && Object.hasOwn(providers, repository.provider) ? providers[repository.provider] : undefined;

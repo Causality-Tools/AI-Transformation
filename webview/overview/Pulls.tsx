@@ -2,7 +2,7 @@
 
 import type { OverviewState } from '../../src/studio/overview.mts';
 import type { Pipeline, Run } from '../../src/studio/pipelines.mts';
-import type { WorkItem } from '../../src/studio/provider.mts';
+import type { ItemId, WorkItem } from '../../src/studio/provider.mts';
 import { HOSTS, MERGED_DAYS, type CheckRun, type Host, type LinkedItem, type Pull, type PullState, type PullsReady as Ready, type PullsState, type ReviewState, type Vote } from '../../src/studio/pulls.mts';
 import { When, plural } from '../shared.tsx';
 import { Arriving, Connect, HOST, LiveCard, LiveScreen, NotRead, Prose, Refresh, WIDE, type Act } from './Live.tsx';
@@ -14,7 +14,7 @@ export interface PullsNav {
   list: () => void;
   pull: (key: string) => void;
   browse: (key: string) => void;
-  item: (id: number) => void;
+  item: (id: ItemId) => void;
   run: (key: string) => void;
 }
 

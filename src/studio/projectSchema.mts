@@ -195,13 +195,14 @@ export const PROJECT_SCHEMA: Schema = {
     repositories: { type: 'array', description: 'The project’s code repositories. May be empty.', maxItems: 100, items: checkout('repository') },
     backlog: {
       type: 'object',
-      description: 'Where the project’s work items are: a team’s sprint on Azure DevOps, or one repository’s issues on GitHub. The Backlog page can choose it for you.',
+      description: 'Where the project’s work items are: a team’s sprint on Azure DevOps, one repository’s issues on GitHub, or the Backlog pages of one of its wikis. The Backlog page can choose it for you.',
       additionalProperties: false,
       required: ['provider'],
       properties: {
         provider,
         team: name('The Azure DevOps team whose iterations to follow: its name, or its ID. The project’s default team when left out.'),
         repository: id('For a backlog on GitHub: the id of the repository in this file whose issues it is.'),
+        wiki: id('For a backlog kept in a wiki: the id of the wiki in this file whose Backlog pages it is.'),
       },
     },
     pipelines: {

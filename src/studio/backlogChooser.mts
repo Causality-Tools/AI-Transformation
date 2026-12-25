@@ -1,5 +1,5 @@
 // Choose a Backlog, from the Backlog page: which backlog the project file names, chosen from lists rather than typed.
-// GitHub's repositories come from the project file, with nothing asked of GitHub. Azure DevOps is asked, as the person,
+// GitHub's repositories and the wikis come from the project file, with nothing asked of a host. Azure DevOps is asked, as the person,
 // only for the names of its projects and teams. The file changes only after a yes, as an edit in VS Code, and only in
 // "backlog" and, when a new Azure DevOps project is chosen, one new provider.
 
@@ -63,18 +63,20 @@ export class BacklogChooser {
     if (!file) return;
     const now = backlogOf(file.project);
     const onGitHub = githubTargets(file.project);
-    const kind = onGitHub.length
+    const { wikis } = file.project;
+    const kind = onGitHub.length || wikis.length
       ? must(
           await vscode.window.showQuickPick(
             [
               { label: 'Azure DevOps', detail: 'A team’s current sprint in an Azure DevOps project', value: 'azure' as const },
-              { label: 'GitHub', detail: 'One repository’s issues, with the open milestone due next as the sprint', value: 'github' as const },
+              ...(onGitHub.length ? [{ label: 'GitHub', detail: 'One repository’s issues, with the open milestone due next as the sprint', value: 'github' as const }] : []),
+              ...(wikis.length ? [{ label: 'A wiki', detail: 'Stories on the Backlog pages of one of the project’s wikis, read from this computer', value: 'wiki' as const }] : []),
             ],
             { title: TITLE, placeHolder: 'Where is the backlog?', ignoreFocusOut: true },
           ),
         ).value
       : 'azure';
-    const choice = kind === 'github' ? await pickRepository(onGitHub, now) : await this.#pickTeam(file.project, now);
+    const choice = kind === 'github' ? await pickRepository(onGitHub, now) : kind === 'wiki' ? await pickWiki(wikis, now) : await this.#pickTeam(file.project, now);
     const edited = withBacklog(file.document.getText(), choice);
     if ('problem' in edited) throw new Error(edited.problem);
     if (!edited.changes.length || edited.text === file.document.getText()) {
@@ -82,7 +84,7 @@ export class BacklogChooser {
       return;
     }
     const repository = choice.on === 'github' ? onGitHub.find((t) => t.label === choice.repository) : undefined;
-    const what = choice.on === 'github' ? `the issues of ${repository?.owner}/${repository?.name}` : `${choice.team ?? 'the default team'} in ${choice.project}`;
+    const what = choice.on === 'github' ? `the issues of ${repository?.owner}/${repository?.name}` : choice.on === 'wiki' ? `the wiki “${choice.wiki}”` : `${choice.team ?? 'the default team'} in ${choice.project}`;
     const go = now ? 'Change the Backlog' : 'Choose This Backlog';
     const name = basename(file.document.uri.fsPath);
     const answer = await vscode.window.showInformationMessage(
@@ -232,6 +234,16 @@ async function pickRepository(targets: readonly GitHubTarget[], now: BacklogPlac
     ),
   );
   return { on: 'github', repository: picked.id };
+}
+
+async function pickWiki(wikis: ProjectFile['wikis'], now: BacklogPlace | undefined): Promise<BacklogChoice> {
+  const picked = must(
+    await vscode.window.showQuickPick(
+      wikis.map((w) => ({ label: w.id, description: now?.host === 'wiki' && now.target.id === w.id ? 'the backlog now' : '', detail: w.path })),
+      { title: TITLE, placeHolder: 'Which wiki has the Backlog pages?', ignoreFocusOut: true },
+    ),
+  );
+  return { on: 'wiki', wiki: picked.label };
 }
 
 async function askOrganisation(): Promise<string> {

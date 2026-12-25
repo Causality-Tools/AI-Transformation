@@ -1,7 +1,7 @@
 // The Backlog card's state: what is counted from a reading, and one item's details.
 
 import { Feed, type Live, type Ready } from './feed.mts';
-import { CATEGORIES, type BacklogPage, type BacklogProvider, type Category, type Sprint, type WorkItem, type WorkItemDetail } from './provider.mts';
+import { CATEGORIES, type BacklogPage, type BacklogProvider, type Category, type ItemId, type Sprint, type WorkItem, type WorkItemDetail } from './provider.mts';
 
 export interface BacklogShown {
   sprint: Sprint | null;
@@ -17,7 +17,7 @@ export type BacklogState = Live<BacklogShown>;
 export type BacklogReady = Ready<BacklogShown>;
 
 /** One work item's details, or why they could not be read. */
-export type ItemState = { id: number; detail: WorkItemDetail; problem: null } | { id: number; detail: null; problem: string };
+export type ItemState = { id: ItemId; detail: WorkItemDetail; problem: null } | { id: ItemId; detail: null; problem: string };
 
 /** Every number counted from the list it describes. */
 export function counted(page: BacklogPage): BacklogShown {
@@ -38,7 +38,7 @@ export class BacklogFeed extends Feed<BacklogProvider, BacklogShown> {
   }
 
   /** One item's details. Only an item in the list now can be asked for. */
-  async item(id: number): Promise<ItemState | undefined> {
+  async item(id: ItemId): Promise<ItemState | undefined> {
     const found = await this.detail(
       (s) => s.items.some((w) => w.id === id),
       (p, signal) => p.item(id, signal),

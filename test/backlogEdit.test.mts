@@ -32,6 +32,15 @@ test('backlog edit: a GitHub repository’s issues, changing only the backlog’
   assert.equal(r.text, TEXT.slice(0, c!.start) + '{ "provider": "gh", "repository": "backend" }' + TEXT.slice(c!.end));
 });
 
+test('backlog edit: one of the file’s wikis, named with its own provider', () => {
+  const r = edited(TEXT, { on: 'wiki', wiki: 'wiki' });
+  assert.deepEqual(r.value.backlog, { provider: 'ado', wiki: 'wiki' });
+  restIsSame(r.before, r.value, 'backlog');
+  assert.deepEqual([r.provider, r.changes.length], [null, 1]);
+  // Back to a team: nothing of the wiki is left behind.
+  assert.equal(edited(r.text, { on: 'azure', organization: 'example-org', project: 'Atlas', team: 'Atlas Team' }).text, TEXT);
+});
+
 test('backlog edit: another team in a project the file has keeps its provider; a new project adds one, and nothing else', () => {
   const team = edited(TEXT, { on: 'azure', organization: 'EXAMPLE-ORG', project: 'atlas', team: 'Web' });
   assert.deepEqual(team.value.backlog, { provider: 'ado', team: 'Web' });
@@ -78,6 +87,7 @@ test('backlog edit: refused when the file has problems, the choice cannot be wri
   };
   assert.match(problem('{ "schemaVersion": 1 }', null), /has problems/);
   assert.match(problem(TEXT, { on: 'github', repository: 'mobile' }), /no longer in the project file/);
+  assert.match(problem(TEXT, { on: 'wiki', wiki: 'other' }), /no longer in the project file/);
   assert.match(problem(TEXT, { on: 'azure', organization: 'example-org', project: 'Atlas', team: 'Atlas\u202e' }), /cannot be written/);
   // Two of them: JSON keeps the second, so changing the first would change nothing.
   const twice = TEXT.replace('"pipelines"', '"backlog": { "provider": "ado" },\n  "pipelines"');

@@ -94,6 +94,7 @@ test('project file: what is allowed', () => {
   accepts((p) => (p.displayName = 'Café 東京 & co.'), 'a name in any script');
   accepts((p) => (p.backlog = { provider: 'gh', repository: 'backend' }), 'a backlog of a GitHub repository’s issues');
   accepts((p) => (p.backlog = { provider: 'ado' }), 'a backlog on the project’s default team');
+  accepts((p) => (p.backlog = { provider: 'ado', wiki: 'wiki' }), 'a backlog kept in a wiki');
 });
 
 test('project file: known by its ending, as VS Code matches it', () => {

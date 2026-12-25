@@ -5,6 +5,7 @@ import { NO_CLAUDE, type ClaudeState } from './claude.mts';
 import type { CLASSIFICATIONS } from './projectSchema.mts';
 import { READING, type RepositoriesState } from './repositories.mts';
 import type { PipelinesState } from './pipelines.mts';
+import type { BacklogHost } from './provider.mts';
 import type { Host, PullsState } from './pulls.mts';
 import { SECTIONS, type Availability } from './sections.mts';
 import type { Look } from './setup.mts';
@@ -46,7 +47,7 @@ export type ProjectView =
   | { status: 'several'; count: number }
   | { status: 'invalid'; problems: number }
   /** `backlog`: where the project file says the backlog is, if it names one. */
-  | { status: 'ready'; name: string; classification: (typeof CLASSIFICATIONS)[number]; backlog: Host | null };
+  | { status: 'ready'; name: string; classification: (typeof CLASSIFICATIONS)[number]; backlog: BacklogHost | null };
 
 /** One of the places live data comes from. */
 export interface HostView {

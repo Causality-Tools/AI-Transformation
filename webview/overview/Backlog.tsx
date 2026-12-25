@@ -1,20 +1,19 @@
 // The Backlog on the Overview: its card, the list behind the number, and one item.
 
 import type { BacklogReady as Ready, BacklogState, ItemState } from '../../src/studio/backlog.mts';
-import type { Category, Sprint, WorkItem } from '../../src/studio/provider.mts';
-import type { Host } from '../../src/studio/pulls.mts';
+import type { BacklogHost, Category, ItemId, Sprint, WorkItem } from '../../src/studio/provider.mts';
 import { Day, When, plural } from '../shared.tsx';
 import { Arriving, HOST, LiveCard, LiveScreen, Prose, Refresh, WIDE, type Act } from './Live.tsx';
 
 export interface BacklogNav {
   act: Act;
-  /** Where the backlog is: a team's project on Azure DevOps, or a repository's issues on GitHub. */
-  host: Host;
+  /** Where the backlog is: a team's project on Azure DevOps, a repository's issues on GitHub, or a wiki's stories. */
+  host: BacklogHost;
   /** Whether the project file names a backlog. */
   named: boolean;
   list: () => void;
-  item: (id: number) => void;
-  browse: (id: number) => void;
+  item: (id: ItemId) => void;
+  browse: (id: ItemId) => void;
 }
 
 const CATEGORY: Record<Category, string> = {
@@ -29,14 +28,18 @@ const CATEGORY: Record<Category, string> = {
 /** GitHub says only whether an issue is open or closed, so nothing more is made of it. */
 const ISSUE: Record<Category, string> = { ...CATEGORY, proposed: 'open', completed: 'closed' };
 
+/** In a wiki, a story is in test when it is built and somebody still has to try it. */
+const STORY: Record<Category, string> = { ...CATEGORY, resolved: 'in test', unknown: 'to put right' };
+
 /** The host's own words. */
 const WORDS = {
   azure: { category: CATEGORY, one: 'item', many: 'items', sprint: 'sprint', open: 'Open items', done: 'done' },
   github: { category: ISSUE, one: 'issue', many: 'issues', sprint: 'milestone', open: 'Open issues', done: 'closed' },
+  wiki: { category: STORY, one: 'story', many: 'stories', sprint: 'milestone', open: 'Open stories', done: 'done' },
 } as const;
 
 /** What is said when there is nothing to list. */
-const nothing = (host: Host, sprint: Sprint | null) => (sprint ? `No ${WORDS[host].many} in this ${WORDS[host].sprint}.` : `No open ${WORDS[host].many}.`);
+const nothing = (host: BacklogHost, sprint: Sprint | null) => (sprint ? `No ${WORDS[host].many} in this ${WORDS[host].sprint}.` : `No open ${WORDS[host].many}.`);
 
 function Dates({ sprint }: { sprint: Sprint }) {
   if (!sprint.end) return null;
@@ -64,9 +67,13 @@ const SCOPE = {
     sprint: 'Every issue in the open milestone due next, open and closed, last changed first; those closed as not planned or as a duplicate are left out.',
     none: 'No open milestone is due today or later, so these are the repository’s open issues, last changed first.',
   },
+  wiki: {
+    sprint: 'Every story in the first milestone with something left to build, in build order. From other milestones, any in progress, left waiting from before, or with something to put right. “Done” names its commit, and has been tried if it had to be.',
+    none: 'The stories name no milestone, so these are the ones not done yet, in build order.',
+  },
 };
 
-function Definition({ state, host }: { state: Ready; host: Host }) {
+function Definition({ state, host }: { state: Ready; host: BacklogHost }) {
   return (
     <p className="definition">
       {SCOPE[host][state.sprint ? 'sprint' : 'none']}
@@ -78,6 +85,7 @@ function Definition({ state, host }: { state: Ready; host: Host }) {
 const SIGN_IN = {
   azure: 'Sign in with your Microsoft work account to see the current sprint. It is only read, never changed.',
   github: `Sign in with your GitHub account to see the issues. ${WIDE}`,
+  wiki: 'It is read from this computer, with no sign-in.',
 };
 
 /** Which backlog the project file names: another, or none. VS Code asks before the file is changed. */
@@ -226,6 +234,7 @@ export function BacklogItem({ state, item, found, nav }: { state: Ready; item: W
   const shown = detail ?? item;
   const parent = detail?.parent ?? null;
   const onGitHub = nav.host === 'github';
+  const inWiki = nav.host === 'wiki';
   return (
     <LiveScreen title={`${shown.type} ${shown.id}: ${shown.title}`} state={state}>
       <dl className="facts">
@@ -235,10 +244,16 @@ export function BacklogItem({ state, item, found, nav }: { state: Ready; item: W
         <dd>{shown.assignedTo ?? 'Nobody'}</dd>
         {detail && (
           <>
-            {onGitHub ? (
+            {onGitHub || inWiki ? (
               <>
                 <dt>Milestone</dt>
                 <dd>{detail.iteration || 'None'}</dd>
+                {inWiki && (
+                  <>
+                    <dt>Page</dt>
+                    <dd>{detail.area}</dd>
+                  </>
+                )}
               </>
             ) : (
               <>
@@ -250,8 +265,8 @@ export function BacklogItem({ state, item, found, nav }: { state: Ready; item: W
             )}
             {detail.tags.length > 0 && (
               <>
-                <dt>{onGitHub ? 'Labels' : 'Tags'}</dt>
-                <dd>{detail.tags.join(', ')}</dd>
+                <dt>{inWiki ? 'Facts' : onGitHub ? 'Labels' : 'Tags'}</dt>
+                <dd>{detail.tags.join(inWiki ? ' · ' : ', ')}</dd>
               </>
             )}
             {parent !== null && (
@@ -285,13 +300,17 @@ export function BacklogItem({ state, item, found, nav }: { state: Ready; item: W
           <Prose title="Description" text={detail.description} />
           {!onGitHub && <Prose title="Acceptance criteria" text={detail.criteria} />}
           <p className="definition">
-            {onGitHub ? 'The text as it was written, marks and all: pictures and comments are on GitHub.' : 'Text only: formatting, links and pictures are in Azure DevOps.'}
+            {inWiki
+              ? 'Text only: formatting, links and pictures are on the wiki page.'
+              : onGitHub
+                ? 'The text as it was written, marks and all: pictures and comments are on GitHub.'
+                : 'Text only: formatting, links and pictures are in Azure DevOps.'}
             {detail.cut && ' Long text is cut short here.'}
           </p>
         </>
       )}
       <button type="button" className="button button-quiet" onClick={() => nav.browse(item.id)}>
-        Open {onGitHub ? 'on' : 'in'} {HOST[nav.host]}
+        {nav.host === 'wiki' ? 'Open its page' : `Open ${onGitHub ? 'on' : 'in'} ${HOST[nav.host]}`}
       </button>
     </LiveScreen>
   );

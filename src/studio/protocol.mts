@@ -34,7 +34,7 @@ import { ABSENCES, MAX_UNREAD, type Live } from './feed.mts';
 import type { HomeState } from './home.mts';
 import type { OverviewState, ProjectView, SectionCard, WikiSummary } from './overview.mts';
 import { CLASSIFICATIONS } from './projectSchema.mts';
-import { CATEGORIES as KINDS, FAILURES, MAX_DETAIL_CHARS, MAX_ITEMS } from './provider.mts';
+import { BACKLOG_HOSTS, CATEGORIES as KINDS, FAILURES, MAX_DETAIL_CHARS, MAX_ITEMS, STORY_ID, type ItemId } from './provider.mts';
 import { HOSTS, MAX_CHECKS, MAX_LINKED, MAX_PULLS, MAX_REVIEWERS, PULL_STATUSES, REVIEW_STATES, VOTES, type PullState } from './pulls.mts';
 import { MAX_PIPELINES, MAX_RUNS, MAX_STAGES, OUTCOMES, REASONS, type RunState } from './pipelines.mts';
 import { GIT_STATUSES, MAX_REPOSITORIES, REPO_STATUSES, type RepositoriesState } from './repositories.mts';
@@ -116,8 +116,8 @@ export type RowAction = (typeof ROW_ACTIONS)[number];
 /** From the Overview to the extension. `repositories.show` opens VS Code's Source Control view. */
 export type ToExtension =
   | Envelope<OverviewAction>
-  /** An item in the list now: its details, or its page at the provider in the browser. */
-  | (Envelope<'backlog.item' | 'backlog.browse'> & { payload: { id: number } })
+  /** An item in the list now: its details, or its page at the provider in the browser; a story's, in the editor. */
+  | (Envelope<'backlog.item' | 'backlog.browse'> & { payload: { id: ItemId } })
   | (Envelope<RowAction> & { payload: { key: string } })
   | (Envelope<ReportAction> & { payload: { report: string } })
   | (Envelope<SkillAction> & { payload: { place: Place; id: string } })
@@ -175,6 +175,8 @@ const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !
 const hasOnly = (o: Obj, keys: readonly string[]) => Object.keys(o).every((k) => keys.includes(k));
 const isText = (x: unknown, max = 200): x is string => typeof x === 'string' && x.length <= max;
 const isItemId = (x: unknown): x is number => Number.isInteger(x) && (x as number) > 0 && (x as number) < 2 ** 31;
+/** The same, or a story's number in a wiki. */
+const isBacklogId = (x: unknown): x is ItemId => isItemId(x) || (typeof x === 'string' && STORY_ID.test(x));
 const isCount = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0;
 
 function tooBig(raw: unknown, max: number): boolean {
@@ -243,7 +245,7 @@ export function parseToExtension(raw: unknown): ToExtension | undefined {
     case 'backlog.browse': {
       if (!envelope(raw, true)) return undefined;
       const p = raw.payload;
-      if (!isObj(p) || !hasOnly(p, ['id']) || !isItemId(p.id)) return undefined;
+      if (!isObj(p) || !hasOnly(p, ['id']) || !isBacklogId(p.id)) return undefined;
       return { v: PROTOCOL_VERSION, requestId: raw.requestId, type: raw.type as 'backlog.item' | 'backlog.browse', payload: { id: p.id } };
     }
     case 'screen.shown': {
@@ -319,7 +321,7 @@ function project(x: unknown): x is ProjectView {
         hasOnly(x, ['status', 'name', 'classification', 'backlog']) &&
         isText(x.name) &&
         CLASSIFICATIONS.some((c) => c === x.classification) &&
-        (x.backlog === null || HOSTS.some((h) => h === x.backlog))
+        (x.backlog === null || BACKLOG_HOSTS.some((h) => h === x.backlog))
       );
     default:
       return false;
@@ -365,9 +367,12 @@ const words = (x: unknown, at: string, max = 400) => {
 const itemId = (x: unknown, at: string) => {
   if (!isItemId(x)) fail(at, 'expected a work item’s number');
 };
+const backlogId = (x: unknown, at: string) => {
+  if (!isBacklogId(x)) fail(at, 'expected a work item’s number, or a story’s');
+};
 const ITEM = ['id', 'type', 'title', 'state', 'category', 'assignedTo'];
 function workItem(w: Obj, at: string): void {
-  itemId(w.id, `${at}.id`);
+  backlogId(w.id, `${at}.id`);
   for (const k of ['type', 'title', 'state']) words(w[k], `${at}.${k}`);
   oneOf(w.category, `${at}.category`, KINDS);
   nullable(w.assignedTo, `${at}.assignedTo`, (s, a) => words(s, a));
@@ -537,7 +542,7 @@ const runState = (x: unknown) =>
 const itemState = (x: unknown): x is ItemState =>
   passes(() => {
     const o = fields(x, 'item', ['id', 'detail', 'problem']);
-    itemId(o.id, 'id');
+    backlogId(o.id, 'id');
     if (o.detail === null) {
       words(o.problem, 'problem', 1000);
       return;
@@ -547,7 +552,7 @@ const itemState = (x: unknown): x is ItemState =>
     workItem(d, 'detail');
     for (const k of ['iteration', 'area']) words(d[k], k, 1000);
     list(d.tags, 'tags', 100, (t, a) => words(t, a));
-    nullable(d.parent, 'parent', itemId);
+    nullable(d.parent, 'parent', backlogId);
     nullable(d.changedAt, 'changedAt', instant);
     for (const k of ['description', 'criteria']) words(d[k], k, MAX_DETAIL_CHARS);
     bool(d.cut, 'cut');

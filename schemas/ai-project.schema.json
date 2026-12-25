@@ -244,7 +244,7 @@
     },
     "backlog": {
       "type": "object",
-      "description": "Where the project’s work items are: a team’s sprint on Azure DevOps, or one repository’s issues on GitHub. The Backlog page can choose it for you.",
+      "description": "Where the project’s work items are: a team’s sprint on Azure DevOps, one repository’s issues on GitHub, or the Backlog pages of one of its wikis. The Backlog page can choose it for you.",
       "additionalProperties": false,
       "required": [
         "provider"
@@ -265,6 +265,12 @@
         "repository": {
           "type": "string",
           "description": "For a backlog on GitHub: the id of the repository in this file whose issues it is.",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+          "patternErrorMessage": "Use 1 to 40 lower-case letters, digits or dashes, starting with a letter or digit."
+        },
+        "wiki": {
+          "type": "string",
+          "description": "For a backlog kept in a wiki: the id of the wiki in this file whose Backlog pages it is.",
           "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
           "patternErrorMessage": "Use 1 to 40 lower-case letters, digits or dashes, starting with a letter or digit."
         }

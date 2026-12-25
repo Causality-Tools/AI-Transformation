@@ -13,7 +13,7 @@ export interface Plan<Provider> {
   /** What will be read. When it changes, reading starts again from nothing. */
   reads: unknown;
   source: string;
-  /** The sign-ins it uses. One of them is enough to start. */
+  /** The sign-ins it uses. One of them is enough to start; with none, it reads at once. */
   signIns: { accounts: Accounts; place: string }[];
   provider: () => Provider;
 }
@@ -56,7 +56,7 @@ export class LiveSource<Provider extends { readonly source: string }, Shown exte
     if (found.status === 'reading') return;
     const plan = found.status === 'ready' ? this.#plan(found.project) : undefined;
     const accounts = plan?.signIns.map((s) => s.accounts.state(s.place)) ?? [];
-    const out = accounts.every((a) => a.status === 'out');
+    const out = accounts.length > 0 && accounts.every((a) => a.status === 'out');
     // A sign-in that did not work changes nothing for what another one is reading.
     const following = JSON.stringify([found.status === 'ready', plan?.reads, plan?.source, accounts.map((a) => [a.status, a.turn, out && a.note])]);
     if (following === this.#following) return;
